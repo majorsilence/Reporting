@@ -165,7 +165,7 @@ namespace Majorsilence.Reporting.Rdl
                 var pi = new PageImage (ImageFormat.Png, (format, width, height) => scene.ToPng (width, height), ImageSizingEnum.Clip);
                 await SetPagePositionAndStyle (rpt, pi, row).ConfigureAwait (false);
 
-                if (IsInBody && pgs.CurrentPage.YOffset + pi.Y + pi.H >= pgs.BottomOfPage && !pgs.CurrentPage.IsEmpty ()) {
+                if (BreaksPageToFit (pgs, pi.Y, pi.H)) {
                     pgs.NextOrNew ();
                     pgs.CurrentPage.YOffset = OwnerReport.TopOfPage;
                     if (YParents != null)

@@ -1004,9 +1004,36 @@ namespace Majorsilence.Reporting.Rdl
 			set {  _DataElementOutput = value; }
 		}
 
+        // In the body's own flow: directly in the body, or in rectangles that are (#709). Such an
+        // item is paged by itself, as the body's items are; a rectangle there does not move to
+        // the next page with what it holds, so an item in it that stayed behind when the item
+        // below it moved printed past the bottom of the page, under the footer. A rectangle in
+        // a table cell, a list or a page header or footer is paged by what holds it, and the
+        // items in it are not.
         internal bool IsInBody
         {
-            get { return this.Parent.Parent is Body; }
+            get
+            {
+                object container = this.Parent.Parent;
+                while (container is Rectangle rect)
+                    container = rect.Parent.Parent;
+                return container is Body;
+            }
+        }
+
+        // Whether an item in the body's flow that runs past the bottom of the page moves to the
+        // next one. Not from an empty page, where it would print no higher. Nor, in a rectangle,
+        // when it already prints where the next page would put it: in a rectangle that starts
+        // the page, which put its own box there first, so the page is not empty.
+        internal bool BreaksPageToFit(Pages pgs, float y, float h)
+        {
+            Page p = pgs.CurrentPage;
+            if (!IsInBody || p.YOffset + y + h < pgs.BottomOfPage || p.IsEmpty())
+                return false;
+            if (this.Parent.Parent is Body)
+                return true;
+            float topOnNextPage = OwnerReport.TopOfPage + (this._YParents != null ? 0 : y);
+            return p.YOffset + y > topOnNextPage;
         }
 
 		private WorkClass GetWC(Report rpt)
