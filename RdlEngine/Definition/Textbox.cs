@@ -376,9 +376,7 @@ namespace Majorsilence.Reporting.Rdl
             if (!bHidden)
             {
                 // Force page break if it doesn't fit on a page
-                if (this.IsInBody &&                         // Only force page when object directly in body
-                    pgs.CurrentPage.YOffset + pt.Y + pt.H >= pgs.BottomOfPage && // running off end of page
-                    !pgs.CurrentPage.IsEmpty())                             // if page is already empty don't force new
+                if (this.BreaksPageToFit(pgs, pt.Y, pt.H))
                 {	// force page break if it doesn't fit on the page
                     pgs.NextOrNew();
                     pgs.CurrentPage.YOffset = OwnerReport.TopOfPage;
@@ -947,8 +945,8 @@ namespace Majorsilence.Reporting.Rdl
 			set {  _Value = value; }
 		}
 
-		// A tall textbox is only carried over to following pages when it sits directly in the body
-		// or is a row of a list, which carries on below the text.
+		// A tall textbox is only carried over to following pages when it is in the body's flow,
+		// directly or in rectangles there, or is a row of a list, which carries on below the text.
 		private bool CanSplitAcrossPages
 		{
 			get { return this.IsInBody || this.Parent.Parent is List; }
