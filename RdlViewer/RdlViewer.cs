@@ -91,6 +91,7 @@ namespace Majorsilence.Reporting.RdlViewer
         /// Last load of report failed
         /// </summary>
         private bool _loadFailed;
+        private Report _suppliedReport;     // a report the host parsed itself (SetReport); wins over the sources
         /// <summary>
         /// Left margin; calculated based on size of window & scroll style
         /// </summary>
@@ -637,7 +638,10 @@ namespace Majorsilence.Reporting.RdlViewer
         {
             _SourceFileName = value;
             if (value != null)
+            {
                 _SourceRdl = null;
+                _suppliedReport = null;
+            }
             _vScroll.Value = _hScroll.Value = 0;
             _sourceVersion++;
             _pgs = null;                // reset pages, only if SourceRdl is also unavailable
@@ -663,7 +667,10 @@ namespace Majorsilence.Reporting.RdlViewer
         {
             _SourceRdl = value;
             if (value != null)
+            {
                 _SourceFileName = null;
+                _suppliedReport = null;
+            }
             _sourceVersion++;
             _pgs = null;                // reset pages
             SetViewedPages(null);
@@ -692,6 +699,29 @@ namespace Majorsilence.Reporting.RdlViewer
         }
 
         /// <summary>
+        /// Shows a report the host has already parsed, for instance one whose data sets were filled from
+        /// code with <c>DataSet.SetData</c> -- the way to give a report its data where there is no database
+        /// or file to read (the browser). Replaces <see cref="SourceFile"/> and <see cref="SourceRdl"/>;
+        /// setting either of those replaces it.
+        /// </summary>
+        public async Task SetReport(Report report)
+        {
+            _suppliedReport = report ?? throw new ArgumentNullException(nameof(report));
+            _SourceRdl = null;
+            _SourceFileName = null;
+            _sourceVersion++;
+            _pgs = null;
+            SetViewedPages(null);
+            _loadFailed = false;
+            _vScroll.Value = _hScroll.Value = 0;
+            if (this.Visible)
+            {
+                await LoadPageIfNeeded();
+                this._DrawPanel.Invalidate();
+            }
+        }
+
+        /// <summary>
         /// Do not force report loading 
         /// </summary>
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -702,7 +732,10 @@ namespace Majorsilence.Reporting.RdlViewer
             {
                 _SourceRdl = value;
                 if (value != null)
+                {
                     _SourceFileName = null;
+                    _suppliedReport = null;
+                }
                 _sourceVersion++;
                 _pgs = null;                // reset pages
                 SetViewedPages(null);
@@ -912,8 +945,7 @@ namespace Majorsilence.Reporting.RdlViewer
             await LoadPageIfNeeded();
 
             var pd = new PrintDocument();
-            string name = SourceFile != null ? Path.GetFileNameWithoutExtension(SourceFile.LocalPath) : ReportName;
-            pd.DocumentName = string.IsNullOrWhiteSpace(name) ? "Report" : name;
+            pd.DocumentName = DefaultExportName();
 
             int pageCount = _pgs?.PageCount ?? 0;
             pd.PrinterSettings.MinimumPage = 1;
@@ -938,13 +970,19 @@ namespace Majorsilence.Reporting.RdlViewer
         }
 
         /// <summary>
-        /// Shows the print dialog for this report and prints it when the user chooses Print.
+        /// Shows the print dialog for this report and prints it when the user chooses Print. In the browser,
+        /// which cannot reach a printer, it offers the report as a PDF to download and print from there.
         /// </summary>
         /// <param name="owner">The window the dialog belongs to.</param>
         /// <returns>True when the report was printed; false when the dialog was cancelled.</returns>
         /// <exception cref="InvalidPrinterException">The printer refused the job.</exception>
         public async Task<bool> PrintWithDialog(Form owner)
         {
+            if (OperatingSystem.IsBrowser())
+            {
+                return await SavePdfForPrinting(owner);
+            }
+
             using PrintDocument pd = await CreatePrintDocument();
             using var dlg = new PrintDialog
             {
@@ -957,6 +995,23 @@ namespace Majorsilence.Reporting.RdlViewer
                 return false;
             }
             await Print(pd);
+            return true;
+        }
+
+        // The browser has no access to printers: hand over a PDF, which the browser's own viewer prints.
+        private async Task<bool> SavePdfForPrinting(IWin32Window owner)
+        {
+            using var dlg = new SaveFileDialog
+            {
+                Filter = "PDF files (*.pdf)|*.pdf",
+                FileName = DefaultExportName() + ".pdf",
+            };
+            if (await dlg.ShowDialogAsync(owner) != DialogResult.OK)
+            {
+                return false;
+            }
+            await using Stream stream = await dlg.OpenFileAsync();
+            await SaveAs(stream, OutputPresentationType.PDF);
             return true;
         }
 
@@ -1039,7 +1094,10 @@ namespace Majorsilence.Reporting.RdlViewer
             SynchronizationContext.SetSynchronizationContext(null);
             try
             {
+                // Desktop only: in the browser PrintWithDialog hands over a PDF and never prints through here.
+#pragma warning disable MFB002
                 work().GetAwaiter().GetResult();
+#pragma warning restore MFB002
             }
             finally
             {
@@ -1066,6 +1124,159 @@ namespace Majorsilence.Reporting.RdlViewer
             await LoadPageIfNeeded();
 
             OneFileStreamGen sg = new OneFileStreamGen(FileName, true); // overwrite with this name
+            try
+            {
+                await Render(sg, type, security ?? PdfSecurity, signature ?? PdfSignatureOptions);
+            }
+            finally
+            {
+                sg.CloseMainStream();
+            }
+        }
+
+        /// <summary>
+        /// Save the report to a stream, e.g. one a browser or mobile file picker opened
+        /// (SaveFileDialog.OpenFileAsync). Only formats that are a single file: not SVG (a file per page),
+        /// and HTML is written without its images (MHTML carries them).
+        /// </summary>
+        /// <param name="stream">Where the report is written; left open.</param>
+        /// <param name="type">Type of output.</param>
+        /// <param name="security">Optional PDF encryption settings; <see cref="PdfSecurity"/> when null.</param>
+        /// <param name="signature">Optional PDF signature; <see cref="PdfSignatureOptions"/> when null.</param>
+        public Task SaveAs(Stream stream, Majorsilence.Reporting.Rdl.OutputPresentationType type,
+            PdfSecurity? security = null, PdfSignatureOptions? signature = null)
+            => SaveToStream(stream, type, security ?? PdfSecurity, signature ?? PdfSignatureOptions);
+
+        private async Task SaveToStream(Stream stream, OutputPresentationType type, PdfSecurity? security, PdfSignatureOptions? signature)
+        {
+            if (stream == null)
+                throw new ArgumentNullException(nameof(stream));
+            if (type == OutputPresentationType.SVG)
+                throw new NotSupportedException("SVG is written as one file per page and cannot be saved to a single stream.");
+
+            await LoadPageIfNeeded();
+
+            using var sg = new MemoryStreamGen();
+            await Render(sg, type, security, signature);
+            Stream rendered = sg.GetStream();
+            rendered.Position = 0;
+            await rendered.CopyToAsync(stream);
+            await stream.FlushAsync();
+        }
+
+        /// <summary>
+        /// Asks for a file and saves the report to it in the format its extension names. A PDF first asks
+        /// for password protection (<see cref="PdfSecurityDialog"/>, starting from <see cref="PdfSecurity"/>).
+        /// Every dialog is awaited, so this works where blocking dialogs cannot (the browser). Where the
+        /// picker gives no local path (browser, Android, iOS) the file is written through the platform.
+        /// </summary>
+        /// <param name="owner">The window or control the dialogs belong to.</param>
+        /// <param name="suggestedFileName">The file name offered; the report's name as a PDF when null.</param>
+        /// <returns>True when the report was saved; false when the user cancelled or chose an unknown extension.</returns>
+        public async Task<bool> SaveAsWithDialog(IWin32Window owner, string? suggestedFileName = null)
+        {
+            using var dlg = new SaveFileDialog
+            {
+                Filter = SaveAsFilter,
+                FilterIndex = 1,
+                FileName = suggestedFileName ?? DefaultExportName() + ".pdf",
+            };
+            if (await dlg.ShowDialogAsync(owner) != DialogResult.OK)
+                return false;
+
+            OutputPresentationType type = OutputTypeForFileName(dlg.FileName, dlg.FilterIndex);
+            if (type == OutputPresentationType.Internal)
+            {
+                await MessageBox.ShowAsync(
+                    string.Format("{0} is not a valid file type. File extension must be PDF, XML, HTML, CSV, MHT, RTF, DOCX, PPTX, TIF, SVG, XLSX.", dlg.FileName),
+                    "Invalid File Type", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return false;
+            }
+
+            PdfSecurity? security = PdfSecurity;
+            if (type == OutputPresentationType.PDF)
+            {
+                using var securityDialog = new PdfSecurityDialog(PdfSecurity);
+                Form? ownerForm = owner as Form ?? (owner as Control)?.FindForm();
+                if (await securityDialog.ShowDialogAsync(ownerForm) != DialogResult.OK)
+                    return false;
+                security = securityDialog.Security;     // null: the user chose no protection for this file
+            }
+
+            if (Path.IsPathRooted(dlg.FileName))
+            {
+                await LoadPageIfNeeded();
+                var sg = new OneFileStreamGen(dlg.FileName, true);
+                try
+                {
+                    await Render(sg, type, security, PdfSignatureOptions);
+                }
+                finally
+                {
+                    sg.CloseMainStream();
+                }
+            }
+            else
+            {
+                await using Stream stream = await dlg.OpenFileAsync();
+                await SaveToStream(stream, type, security, PdfSignatureOptions);
+            }
+            return true;
+        }
+
+        private string DefaultExportName()
+        {
+            string name = SourceFile != null ? Path.GetFileNameWithoutExtension(SourceFile.LocalPath) : ReportName;
+            return string.IsNullOrWhiteSpace(name) ? "Report" : name;
+        }
+
+        /// <summary>
+        /// PDF protection used when a PDF is saved without explicit settings. Null for none.
+        /// </summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public PdfSecurity? PdfSecurity { get; set; }
+
+        /// <summary>
+        /// PDF signature used when a PDF is saved without explicit settings. Null for none.
+        /// </summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public PdfSignatureOptions? PdfSignatureOptions { get; set; }
+
+        /// <summary>
+        /// The output type for a file name chosen in a Save As dialog using
+        /// <see cref="SaveAsFilter"/>; <see cref="OutputPresentationType.Internal"/> when the extension is not one
+        /// the viewer can write.
+        /// </summary>
+        /// <param name="fileName">The chosen file name.</param>
+        /// <param name="filterIndex">The dialog's one-based FilterIndex: it tells the two .xlsx entries apart.</param>
+        public static OutputPresentationType OutputTypeForFileName(string fileName, int filterIndex)
+        {
+            string ext = Path.GetExtension(fileName ?? string.Empty).TrimStart('.').ToLowerInvariant();
+            return ext switch
+            {
+                "pdf" => OutputPresentationType.PDF,
+                "xml" => OutputPresentationType.XML,
+                "html" or "htm" => OutputPresentationType.HTML,
+                "csv" => OutputPresentationType.CSV,
+                "rtf" => OutputPresentationType.RTF,
+                "docx" => OutputPresentationType.Word,
+                "mht" or "mhtml" => OutputPresentationType.MHTML,
+                "xlsx" => filterIndex == 7 ? OutputPresentationType.ExcelTableOnly : OutputPresentationType.Excel2007,
+                "tif" or "tiff" => OutputPresentationType.TIF,
+                "svg" => OutputPresentationType.SVG,        // one file per page: name.svg, name2.svg, ...
+                "pptx" => OutputPresentationType.PPTX,      // one slide per page
+                _ => OutputPresentationType.Internal,
+            };
+        }
+
+        /// <summary>
+        /// The Save As dialog filter for the formats <see cref="OutputTypeForFileName"/> knows.
+        /// </summary>
+        public static string SaveAsFilter => Strings.RdlViewer_menuFileSaveAs_Click_FilesFilter;
+
+        // Renders with exactly the security and signature given: callers apply the defaults.
+        private async Task Render(IStreamGen sg, OutputPresentationType type, PdfSecurity? security, PdfSignatureOptions? signature)
+        {
             if (!(type == OutputPresentationType.PDF || type == OutputPresentationType.PDFOldStyle ||
                 type == OutputPresentationType.TIF || type == OutputPresentationType.TIFBW ||
                 type == OutputPresentationType.SVG || type == OutputPresentationType.PPTX))
@@ -1073,68 +1284,55 @@ namespace Majorsilence.Reporting.RdlViewer
                 var ld = await GetParameters();        // split parms into dictionary
                 await _Report.RunGetData(ld);                     // obtain the data (again)
             }
-            try
+            switch (type)
             {
-                switch (type)
-                {
-                    case OutputPresentationType.PDF:
-                        _Report.ItextPDF = true;
-                        await _Report.RunRenderPdf(sg, _pgs, security, signature);
-                        break;
-                    case OutputPresentationType.PDFOldStyle:
-                        _Report.ItextPDF = false;
-                        await _Report.RunRenderPdf(sg, _pgs, security, signature);
-                        break;
-                    case OutputPresentationType.TIF:
-                        await _Report.RunRenderTif(sg, _pgs, true);
-                        break;
-                    case OutputPresentationType.TIFBW:
-                        await _Report.RunRenderTif(sg, _pgs, false);
-                        break;
-                    case OutputPresentationType.SVG:    // one file per page: name.svg, name2.svg, ...
-                        await _Report.RunRenderSvg(sg, _pgs);
-                        break;
-                    case OutputPresentationType.PPTX:   // one slide per page
-                        await _Report.RunRenderPptx(sg, _pgs);
-                        break;
-                    case OutputPresentationType.CSV:
-                        await _Report.RunRender(sg, OutputPresentationType.CSV);
-                        break;
-                    case OutputPresentationType.RTF:
-                        await _Report.RunRender(sg, OutputPresentationType.RTF);
-                        break;
-                    case OutputPresentationType.Word:
-                        await _Report.RunRender(sg, OutputPresentationType.Word);
-                        break;
-                    case OutputPresentationType.ExcelTableOnly:
-                        await _Report.RunRender(sg, OutputPresentationType.ExcelTableOnly);
-                        break;
-                    case OutputPresentationType.Excel2007:
-                        await _Report.RunRender(sg, OutputPresentationType.Excel2007);
-                        break;
-                    case OutputPresentationType.XML:
-                        await _Report.RunRender(sg, OutputPresentationType.XML);
-                        break;
-                    case OutputPresentationType.HTML:
-                        await _Report.RunRender(sg, OutputPresentationType.HTML);
-                        break;
-                    case OutputPresentationType.MHTML:
-                        await _Report.RunRender(sg, OutputPresentationType.MHTML);
-                        break;
-                    default:
-                        throw new Exception(Strings.RdlViewer_Error_UnsupportedExtension);
-                }
+                case OutputPresentationType.PDF:
+                    _Report.ItextPDF = true;
+                    await _Report.RunRenderPdf(sg, _pgs, security, signature);
+                    break;
+                case OutputPresentationType.PDFOldStyle:
+                    _Report.ItextPDF = false;
+                    await _Report.RunRenderPdf(sg, _pgs, security, signature);
+                    break;
+                case OutputPresentationType.TIF:
+                    await _Report.RunRenderTif(sg, _pgs, true);
+                    break;
+                case OutputPresentationType.TIFBW:
+                    await _Report.RunRenderTif(sg, _pgs, false);
+                    break;
+                case OutputPresentationType.SVG:    // one file per page: name.svg, name2.svg, ...
+                    await _Report.RunRenderSvg(sg, _pgs);
+                    break;
+                case OutputPresentationType.PPTX:   // one slide per page
+                    await _Report.RunRenderPptx(sg, _pgs);
+                    break;
+                case OutputPresentationType.CSV:
+                    await _Report.RunRender(sg, OutputPresentationType.CSV);
+                    break;
+                case OutputPresentationType.RTF:
+                    await _Report.RunRender(sg, OutputPresentationType.RTF);
+                    break;
+                case OutputPresentationType.Word:
+                    await _Report.RunRender(sg, OutputPresentationType.Word);
+                    break;
+                case OutputPresentationType.ExcelTableOnly:
+                    await _Report.RunRender(sg, OutputPresentationType.ExcelTableOnly);
+                    break;
+                case OutputPresentationType.Excel2007:
+                    await _Report.RunRender(sg, OutputPresentationType.Excel2007);
+                    break;
+                case OutputPresentationType.XML:
+                    await _Report.RunRender(sg, OutputPresentationType.XML);
+                    break;
+                case OutputPresentationType.HTML:
+                    await _Report.RunRender(sg, OutputPresentationType.HTML);
+                    break;
+                case OutputPresentationType.MHTML:
+                    await _Report.RunRender(sg, OutputPresentationType.MHTML);
+                    break;
+                default:
+                    throw new Exception(Strings.RdlViewer_Error_UnsupportedExtension);
             }
-            finally
-            {
-                if (sg != null)
-                {
-                    sg.CloseMainStream();
-                }
-
-
-            }
-            return;
         }
 
         /// <summary>
@@ -1522,6 +1720,11 @@ namespace Majorsilence.Reporting.RdlViewer
         private async Task<Report> GetReport()
         {
             await Task.Yield();   // release UI thread before data fetch + layout
+            if (_suppliedReport != null && !_loadFailed)
+            {
+                _errorMsgs = null;
+                return await AdoptReport(_suppliedReport);
+            }
             string prog;
 
             // Obtain the source
@@ -1595,13 +1798,20 @@ namespace Majorsilence.Reporting.RdlViewer
                 r = null;
             }
 
+            return await AdoptReport(r);
+        }
+
+        // Takes a loaded report (null for none) as the one shown: its page size, details and parameters.
+        private async Task<Report> AdoptReport(Report r)
+        {
             if (r != null)
             {
                 _PageWidth = r.PageWidthPoints;
                 _PageHeight = r.PageHeightPoints;
                 _ReportDescription = r.Description;
                 _ReportAuthor = r.Author;
-                r.SubreportDataRetrieval += new EventHandler<SubreportDataRetrievalEventArgs>(r_SubreportDataRetrieval);
+                r.SubreportDataRetrieval -= r_SubreportDataRetrieval;     // a supplied report is adopted again on every load
+                r.SubreportDataRetrieval += r_SubreportDataRetrieval;
                 await ParametersBuildAsync(r);
             }
             else
@@ -1848,7 +2058,7 @@ namespace Majorsilence.Reporting.RdlViewer
                 }
                 catch (Exception)
                 {
-                    MessageBox.Show(Strings.RdlViewer_doPossibleDecryption_Incorrect_Pass_key_entered_);
+                    _ = MessageBox.ShowAsync(Strings.RdlViewer_doPossibleDecryption_Incorrect_Pass_key_entered_);
                 }
             }
 
@@ -1868,7 +2078,7 @@ namespace Majorsilence.Reporting.RdlViewer
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, Strings.RdlViewer_ShowD_Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                _ = MessageBox.ShowAsync(ex.Message, Strings.RdlViewer_ShowD_Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
         
@@ -2036,7 +2246,7 @@ namespace Majorsilence.Reporting.RdlViewer
             }
             catch (ArgumentException ae)
             {
-                MessageBox.Show(ae.Message, Strings.RdlViewer_ParametersLeave_InvalidReportParameter);
+                await MessageBox.ShowAsync(ae.Message, Strings.RdlViewer_ParametersLeave_InvalidReportParameter);
             }
         }
 
@@ -2062,7 +2272,7 @@ namespace Majorsilence.Reporting.RdlViewer
             }
             catch (ArgumentException ae)
             {
-                MessageBox.Show(ae.Message, Strings.RdlViewer_ParametersLeave_InvalidReportParameter);
+                await MessageBox.ShowAsync(ae.Message, Strings.RdlViewer_ParametersLeave_InvalidReportParameter);
             }
         }
 
@@ -2101,7 +2311,7 @@ namespace Majorsilence.Reporting.RdlViewer
                         continue;
                     if (await rp.GetValueAsync() == null && !rp.Nullable)
                     {
-                        MessageBox.Show(string.Format(Strings.RdlViewer_ParametersViewClick_RequiredParameterNotProvided, String.IsNullOrEmpty(rp.Prompt) ? rp.Name : rp.Prompt), Strings.RdlViewer_ParametersViewClick_ReportParameterMissing);
+                        await MessageBox.ShowAsync(string.Format(Strings.RdlViewer_ParametersViewClick_RequiredParameterNotProvided, String.IsNullOrEmpty(rp.Prompt) ? rp.Name : rp.Prompt), Strings.RdlViewer_ParametersViewClick_ReportParameterMissing);
                         bFail = true;
                     }
                 }
@@ -2133,14 +2343,13 @@ namespace Majorsilence.Reporting.RdlViewer
             }
         }
 
-        private void WarningClick(object sender, System.EventArgs e)
+        private async void WarningClick(object sender, System.EventArgs e)
         {
             if (_errorMsgs == null)
                 return;                     // shouldn't even be visible if no warnings
 
-            DialogMessages dm = new DialogMessages(_errorMsgs);
-            dm.ShowDialog();
-            return;
+            using DialogMessages dm = new DialogMessages(_errorMsgs);
+            await dm.ShowDialogAsync(FindForm());
         }
 
         private void SetScrollControls()

@@ -54,8 +54,6 @@
   <Project Path="Majorsilence.Pdf.Security/Majorsilence.Pdf.Security.csproj" />
   <Project Path="Majorsilence.Pdf.Tests/Majorsilence.Pdf.Tests.csproj" />
   <Project Path="Majorsilence.Pdf/Majorsilence.Pdf.csproj" />
-  <Project Path="Majorsilence.Reporting.UI.RdlAvalonia/Majorsilence.Reporting.UI.RdlAvalonia.csproj" />
-  <Project Path="Majorsilence.Reporting.UI/Majorsilence.Reporting.UI.csproj" />
   <Project Path="Majorsilence.Spreadsheet.Tests/Majorsilence.Spreadsheet.Tests.csproj" />
   <Project Path="Majorsilence.Spreadsheet/Majorsilence.Spreadsheet.csproj" />
   <Project Path="Majorsilence.WinformUtils.Tests/Majorsilence.WinformUtils.Tests.csproj" />

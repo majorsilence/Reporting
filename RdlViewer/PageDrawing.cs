@@ -498,12 +498,14 @@ namespace Majorsilence.Reporting.RdlViewer
                 }
                 try
                 {
-                    if (bInvoke)
-                        System.Diagnostics.Process.Start(hle.pi.HyperLink);
+                    // UseShellExecute: on .NET (Core) Process.Start does not open a URL without it. The browser
+                    // cannot start a process; a browser host opens links from the Hyperlink event instead.
+                    if (bInvoke && !OperatingSystem.IsBrowser())
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(hle.pi.HyperLink) { UseShellExecute = true });
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(string.Format("{3} {0}{1}{2}",
+                    _ = MessageBox.ShowAsync(string.Format("{3} {0}{1}{2}",
                         hle.pi.HyperLink, Environment.NewLine, ex.Message, Strings.PageDrawing_OnMouseDown_UnableLink), Strings.PageDrawing_OnMouseDown_HyperLinkError);
                 }
             }

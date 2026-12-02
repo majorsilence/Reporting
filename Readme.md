@@ -294,8 +294,6 @@ tri-licensed projects
 - Majorsilence.Spreadsheet
 - Majorsilence.Pdf
 - Majorsilence.Pdf.Security
-- Majorsilence.Reporting.UI
-- Majorsilence.Reporting.UI.RdlAvalonia
 - PdfNative
 - RdlCreator
 - RdlNative
