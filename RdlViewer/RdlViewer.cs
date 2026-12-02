@@ -896,20 +896,156 @@ namespace Majorsilence.Reporting.RdlViewer
             }
         }
 
-        // Print(PrintDocument) / _Print / PrintPage removed -- see MIGRATION-NOTES.md.
-        //
-        // Majorsilence.Forms.Printing.PrintPageEventArgs.Graphics is SkiaGraphics, a completely
-        // separate, much narrower type from the Majorsilence.Forms.Graphics PageDrawing.Draw is
-        // written against (no inheritance relationship, missing PageUnit/Transform/many
-        // overloads PageDrawing needs) -- reusing the screen-paint code for printing would need
-        // a large parallel rendering path. Majorsilence.Forms's own PrintDocument doesn't talk to
-        // an OS print spooler either; it always renders straight to a PDF file via SkiaSharp, and
-        // its PrintDialog is a no-op stub with no real UI. Given that, "printing" here means:
-        // SaveAs(path, OutputPresentationType.PDF) -- the same mature RunRenderPdf pipeline every
-        // other part of Majorsilence Reporting already uses -- and hand the file to the OS's own
-        // PDF viewer to actually print. Real OS print-spooler integration (printer selection,
-        // page ranges via a native dialog, duplex, etc.) is not implemented; see
-        // ViewerToolstrip.PrintClicked for the caller-side change.
+        // Printing goes through Majorsilence.Forms.Printing.PrintDocument: its PrintPage handler is
+        // handed the same Majorsilence.Forms.Graphics the screen paints with (in hundredths of an
+        // inch), so each page is drawn by PageDrawing exactly as it is on screen, and the document
+        // reaches the operating system's printing (the Windows spooler, CUPS on macOS and Linux).
+        private int printCurrentPage;   // zero-based page the next PrintPage draws
+        private int printEndPage;       // zero-based last page of the job
+
+        /// <summary>
+        /// Creates a <see cref="PrintDocument"/> for this report: named after it, with its page range
+        /// limits, and with the report's own paper size and orientation.
+        /// </summary>
+        public async Task<PrintDocument> CreatePrintDocument()
+        {
+            await LoadPageIfNeeded();
+
+            var pd = new PrintDocument();
+            string name = SourceFile != null ? Path.GetFileNameWithoutExtension(SourceFile.LocalPath) : ReportName;
+            pd.DocumentName = string.IsNullOrWhiteSpace(name) ? "Report" : name;
+
+            int pageCount = _pgs?.PageCount ?? 0;
+            pd.PrinterSettings.MinimumPage = 1;
+            pd.PrinterSettings.MaximumPage = Math.Max(1, pageCount);
+            pd.PrinterSettings.FromPage = 1;
+            pd.PrinterSettings.ToPage = Math.Max(1, pageCount);
+
+            if (_pgs != null && _pgs.PageWidth > 0 && _pgs.PageHeight > 0)
+            {
+                // The paper is the sheet (portrait); Landscape turns the drawing onto it. The printer is
+                // asked for this paper only when it lists a matching size, otherwise it uses its default.
+                int width = (int)Math.Round(_pgs.PageWidth * 100 / 72f);     // points to hundredths of an inch
+                int height = (int)Math.Round(_pgs.PageHeight * 100 / 72f);
+                bool landscape = width > height;
+                pd.DefaultPageSettings.PaperSize = landscape
+                    ? new PaperSize("Custom", height, width)
+                    : new PaperSize("Custom", width, height);
+                pd.DefaultPageSettings.Landscape = landscape;
+                pd.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);   // the report carries its own margins
+            }
+            return pd;
+        }
+
+        /// <summary>
+        /// Shows the print dialog for this report and prints it when the user chooses Print.
+        /// </summary>
+        /// <param name="owner">The window the dialog belongs to.</param>
+        /// <returns>True when the report was printed; false when the dialog was cancelled.</returns>
+        /// <exception cref="InvalidPrinterException">The printer refused the job.</exception>
+        public async Task<bool> PrintWithDialog(Form owner)
+        {
+            using PrintDocument pd = await CreatePrintDocument();
+            using var dlg = new PrintDialog
+            {
+                Document = pd,
+                AllowSomePages = true,
+                AllowCurrentPage = true,
+            };
+            if (await dlg.ShowDialogAsync(owner) != DialogResult.OK)
+            {
+                return false;
+            }
+            await Print(pd);
+            return true;
+        }
+
+        /// <summary>
+        /// Print the report to the printer, page range and copies in the document's PrinterSettings.
+        /// </summary>
+        /// <exception cref="InvalidPrinterException">The printer refused the job.</exception>
+        public async Task Print(PrintDocument pd)
+        {
+            await LoadPageIfNeeded();
+            if (_pgs == null || _pgs.PageCount == 0)
+            {
+                return;
+            }
+
+            int last = _pgs.PageCount - 1;
+            switch (pd.PrinterSettings.PrintRange)
+            {
+                case PrintRange.SomePages:
+                    printCurrentPage = Math.Clamp(pd.PrinterSettings.FromPage - 1, 0, last);
+                    printEndPage = Math.Clamp(pd.PrinterSettings.ToPage - 1, printCurrentPage, last);
+                    break;
+                case PrintRange.CurrentPage:
+                    printCurrentPage = printEndPage = Math.Clamp(PageCurrent - 1, 0, last);
+                    break;
+                case PrintRange.Selection:      // as before: the page named by FromPage
+                    printCurrentPage = printEndPage = Math.Clamp(pd.PrinterSettings.FromPage - 1, 0, last);
+                    break;
+                default:
+                    printCurrentPage = 0;
+                    printEndPage = last;
+                    break;
+            }
+
+            // Copies and collation are passed to the printer with the job, so it is printed once.
+            pd.PrintPage += PrintPage;
+            try
+            {
+                pd.Print();
+            }
+            finally
+            {
+                pd.PrintPage -= PrintPage;
+                _DrawPanel.Invalidate();    // printing borrowed the panel's drawing state
+            }
+        }
+
+        private void PrintPage(object sender, PrintPageEventArgs e)
+        {
+            var r = new System.Drawing.Rectangle(0, 0, int.MaxValue, int.MaxValue);
+
+            // Account for the non-printable area of the paper. PrintableArea is in hundredths of an
+            // inch; Draw works in the Graphics' pixels.
+            PointF pageOffset = PointF.Empty;
+            if (UseTrueMargins && _Report != null)
+            {
+                float x = e.PageSettings.PrintableArea.X * e.Graphics.DpiX / 100f;
+                float y = e.PageSettings.PrintableArea.Y * e.Graphics.DpiY / 100f;
+                float lm = _Report.LeftMarginPoints * e.Graphics.DpiX / 72f;
+                float tm = _Report.TopMarginPoints * e.Graphics.DpiY / 72f;
+                if (x > lm)      // the report's margin is inside the hardware margin
+                    x = 0;
+                if (y > tm)
+                    y = 0;
+                pageOffset = new PointF(-x, -y);
+            }
+
+            RunSynchronously(() => _DrawPanel.Draw(e.Graphics, printCurrentPage, r, false, pageOffset));
+
+            printCurrentPage++;
+            e.HasMorePages = printCurrentPage <= printEndPage;
+        }
+
+        // PrintPage is synchronous, PageDrawing.Draw is not (an HTML text box can fetch an image). With
+        // no synchronization context a continuation resumes on the thread pool rather than queueing
+        // for the UI thread this call is blocking, which would never come.
+        private static void RunSynchronously(Func<Task> work)
+        {
+            SynchronizationContext context = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(null);
+            try
+            {
+                work().GetAwaiter().GetResult();
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(context);
+            }
+        }
 
 
         /// <summary>

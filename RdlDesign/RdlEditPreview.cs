@@ -928,10 +928,15 @@ namespace Majorsilence.Reporting.RdlDesign
 				OnDesignTabChanged(this, e);
 		}
 
-        // Print(PrintDocument) removed -- rdlPreview.Print(PrintDocument) no longer exists (see
-        // RdlViewer.Forms/RdlViewer.cs and MIGRATION-NOTES.md's D2 printing-redesign writeup).
-        // "Printing" now goes through SaveAs(path, OutputPresentationType.PDF) below; see
-        // RdlDesigner.cs's menuFilePrint_Click for the caller-side change.
+        /// <summary>
+        /// Shows the print dialog for the report as it is now and prints it when the user chooses Print.
+        /// </summary>
+        /// <returns>True when the report was printed; false when the dialog was cancelled.</returns>
+        public async Task<bool> PrintWithDialog(Form owner)
+        {
+            await SyncPreview();
+            return await this.rdlPreview.PrintWithDialog(owner);
+        }
 
         public async Task SaveAs(string filename, OutputPresentationType type)
 		{
