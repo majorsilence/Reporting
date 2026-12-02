@@ -307,6 +307,27 @@ show a print dialog that wouldn't render anything anyway. Real OS print-spooler 
 (printer selection, native page-range dialog, duplex) is explicitly not implemented — consistent
 with the plan's own "printing may no-op initially" allowance, just more useful than a true no-op.
 
+**Superseded by Majorsilence.Forms 26.11.20 — printing is real again.** Forms #738 made
+`PrintPageEventArgs.Graphics` the same `Majorsilence.Forms.Graphics` controls paint with (in
+hundredths of an inch, `DpiX`/`DpiY` = 100), turned `PrintDialog`/`PageSetupDialog`/
+`PrintPreviewDialog` into real forms, and sends jobs to the OS: winspool on Windows, libcups on
+macOS/Linux (`lp` as the fallback). So `RdlViewer` has `Print(PrintDocument)` and its `PrintPage`
+handler back, drawing each page through `PageDrawing.Draw` as the WinForms viewer did, plus:
+
+- `CreatePrintDocument()` — named after the report, page-range limits set, the report's own paper
+  size and orientation (the printer is only asked for that paper when it lists a matching size).
+- `PrintWithDialog(owner)` — the print dialog (printer, copies/collate, all/some/current page, print
+  to PDF file), then `Print`. Copies and collation go to the driver with the job, so the old
+  "print once per copy when `MaximumCopies == 1`" workaround is gone.
+- `PrintPage` is synchronous while `PageDrawing.Draw` is async (an HTML text box can fetch an
+  image), so it runs with no `SynchronizationContext` while blocking, avoiding a UI-thread deadlock.
+
+The viewer toolstrip, RdlReader's File > Print, the designer's File > Print (`MDIChild` →
+`RdlEditPreview.PrintWithDialog`, which syncs the preview with the edited RDL first) and
+`RdlUserControl`'s Print button all go through `PrintWithDialog`. `RdlReader -print <printer>`
+prints to that printer again instead of writing a PDF beside the report. Covered by
+`RdlViewer.Tests/ViewerPrintTests.cs` and `RdlDesign.Tests/DesignerPrintTests.cs` (print to file).
+
 ### Migrator loose ends
 
 - The migrator doesn't copy binary embedded resources (`.png` icons etc.) that aren't part of the

@@ -947,10 +947,11 @@ namespace Majorsilence.Reporting.RdlDesign
             get { return rdlEditPreview1.PageCurrent; }
         }
 
-        // Print(PrintDocument) removed -- rdlEditPreview1.Print(PrintDocument) no longer exists
-        // per D2/D4's printing redesign (see MIGRATION-NOTES.md). Use SaveAsAsync(path,
-        // OutputPresentationType.PDF) instead; see printToolStripButton2_Click for the caller-side
-        // change.
+        /// <summary>
+        /// Shows the print dialog for the report and prints it when the user chooses Print.
+        /// </summary>
+        /// <returns>True when the report was printed; false when the dialog was cancelled.</returns>
+        public Task<bool> PrintWithDialog() => rdlEditPreview1.PrintWithDialog(FindForm());
 
 
         private void openToolStripButton1_Click(object sender, EventArgs e)
@@ -1409,9 +1410,6 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
 
-        // No real print-spooler integration under Majorsilence.Forms -- see MIGRATION-NOTES.md
-        // (D2) for the full rationale. Majorsilence.Forms.PrintDialog is a no-op stub with no
-        // real UI, so go straight to "export as PDF" instead of pretending to show one.
         private bool isPrinting = false;
         private async void printToolStripButton2_Click(object sender, EventArgs e)
         {
@@ -1425,15 +1423,7 @@ namespace Majorsilence.Reporting.RdlDesign
             isPrinting = true;
             try
             {
-                SaveFileDialog sfd = new SaveFileDialog
-                {
-                    Filter = "PDF files (*.pdf)|*.pdf",
-                    FileName = Path.GetFileNameWithoutExtension(SourceFile.LocalPath) + ".pdf",
-                };
-                if (await sfd.ShowDialogAsync(this.FindForm()) == DialogResult.OK)
-                {
-                    await SaveAsAsync(sfd.FileName, OutputPresentationType.PDF);
-                }
+                await PrintWithDialog();
             }
             catch (Exception ex)
             {

@@ -225,14 +225,10 @@ namespace Majorsilence.Reporting.RdlReader
             Application.Run(new RdlReader());
         }
 
-        // Majorsilence.Forms has no real print-spooler access (its PrintDocument always renders
-        // straight to a PDF file -- see MIGRATION-NOTES.md's D2 writeup), so the `-print
-        // <printername>` CLI flag's actual job -- silently sending a report to a named OS
-        // printer with no file left behind -- can't be done at all under this stack; there's no
-        // printer-selection API to redirect to. Best-effort replacement: render straight to a
-        // PDF next to the source report instead of throwing, so the flag still produces useful
-        // output for batch/automation use, but printerName is otherwise unused/undocumented as a
-        // known gap.
+        /// <summary>
+        /// The `-print &lt;printername&gt;` command line: prints the report to the named printer (the
+        /// system default when it is empty) without showing any window.
+        /// </summary>
         public static async Task SilentPrint(string reportPath, string parameters, string printerName = null)
         {
             var rdlViewer = new Majorsilence.Reporting.RdlViewer.RdlViewer();
@@ -241,11 +237,14 @@ namespace Majorsilence.Reporting.RdlReader
             rdlViewer.Parameters = parameters;
             await rdlViewer.Rebuild();
 
-            string outputPdfPath = Path.ChangeExtension(reportPath, ".pdf");
-
             try
             {
-                await rdlViewer.SaveAs(outputPdfPath, Majorsilence.Reporting.Rdl.OutputPresentationType.PDF);
+                using var pd = await rdlViewer.CreatePrintDocument();
+                if (!string.IsNullOrWhiteSpace(printerName))
+                {
+                    pd.PrinterSettings.PrinterName = printerName;
+                }
+                await rdlViewer.Print(pd);
             }
             catch (Exception ex)
             {
@@ -382,28 +381,18 @@ namespace Majorsilence.Reporting.RdlReader
             }
 
             printChild = mc;
-
-            // No real print-spooler integration under Majorsilence.Forms -- see MIGRATION-NOTES.md
-            // (D2) and RdlViewer.Forms/ViewerToolstrip.cs's PrintClicked for the same redesign.
-            // Majorsilence.Forms.PrintDialog is a no-op stub with no real UI, so go straight to
-            // "export as PDF" instead of pretending to show a print dialog.
-            SaveFileDialog sfd = new SaveFileDialog
+            try
             {
-                Filter = "PDF files (*.pdf)|*.pdf",
-                FileName = Path.GetFileNameWithoutExtension(mc.SourceFile.LocalPath) + ".pdf",
-            };
-            if ( sfd.ShowDialog(this) == DialogResult.OK)
-            {
-                try
-                {
-                    await mc.Viewer.SaveAs(sfd.FileName, Majorsilence.Reporting.Rdl.OutputPresentationType.PDF);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(Strings.RdlReader_ShowC_PrintError + ex.Message);
-                }
+                await mc.Viewer.PrintWithDialog(this);
             }
-            printChild = null;
+            catch (Exception ex)
+            {
+                MessageBox.Show(Strings.RdlReader_ShowC_PrintError + ex.Message);
+            }
+            finally
+            {
+                printChild = null;
+            }
         }
 
         private async void menuFileSaveAs_Click(object sender, EventArgs e)

@@ -1704,10 +1704,6 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 		}
 
-		// No real print-spooler integration under Majorsilence.Forms -- see MIGRATION-NOTES.md
-		// (D2) and RdlViewer.Forms/ViewerToolstrip.cs's PrintClicked for the same redesign.
-		// Majorsilence.Forms.PrintDialog is a no-op stub with no real UI, so go straight to
-		// "export as PDF" instead of pretending to show a print dialog.
 		private async void menuFilePrint_Click(object sender, EventArgs e)
 		{
 			MDIChild mc = this.ActiveMdiChild as MDIChild;
@@ -1722,24 +1718,18 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 
 			printChild = mc;
-
-			SaveFileDialog sfd = new SaveFileDialog
+			try
 			{
-				Filter = "PDF files (*.pdf)|*.pdf",
-				FileName = Path.GetFileNameWithoutExtension(mc.SourceFile.LocalPath) + ".pdf",
-			};
-			if (await sfd.ShowDialogAsync(this) == DialogResult.OK)
-			{
-				try
-				{
-					await mc.SaveAs(sfd.FileName, OutputPresentationType.PDF);
-				}
-				catch (Exception ex)
-				{
-					MessageBox.Show(this, Strings.RdlDesigner_Show_PrintError + ex.Message, Strings.RdlDesigner_Show_RDLDesign);
-				}
+				await mc.PrintWithDialog(this);
 			}
-			printChild = null;
+			catch (Exception ex)
+			{
+				MessageBox.Show(this, Strings.RdlDesigner_Show_PrintError + ex.Message, Strings.RdlDesigner_Show_RDLDesign);
+			}
+			finally
+			{
+				printChild = null;
+			}
 		}
 
 		private async void menuFileSave_Click(object sender, EventArgs e)

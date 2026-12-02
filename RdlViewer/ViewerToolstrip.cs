@@ -69,19 +69,13 @@ namespace Majorsilence.Reporting.RdlViewer
                 return;
             }
 
-            // No real print-spooler integration -- see MIGRATION-NOTES.md and RdlViewer.cs's
-            // comment where Print(PrintDocument) used to live. Majorsilence.Forms.PrintDialog is
-            // a no-op stub with no real UI anyway, so don't pretend to show one; go straight to
-            // "export as PDF" (the same path the Save As toolbar button already uses) and let the
-            // user print from their OS's own PDF viewer.
-            var dlg = new SaveFileDialog
+            try
             {
-                Filter = "PDF files (*.pdf)|*.pdf",
-                FileName = System.IO.Path.GetFileNameWithoutExtension(Viewer.SourceFile.LocalPath) + ".pdf",
-            };
-            if (dlg.ShowDialog() == DialogResult.OK)
+                await Viewer.PrintWithDialog(FindForm());
+            }
+            catch (Exception ex)
             {
-                await Viewer.SaveAs(dlg.FileName, Majorsilence.Reporting.Rdl.OutputPresentationType.PDF);
+                MessageBox.Show(FindForm(), ex.Message, "Print");
             }
         }
 

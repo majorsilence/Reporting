@@ -556,8 +556,11 @@ namespace Majorsilence.Reporting.RdlDesign
             set { this.rdlDesigner.ZoomMode = value; }
         }
 
-        // Print(PrintDocument) removed -- see RdlEditPreview.cs and MIGRATION-NOTES.md's D2
-        // printing-redesign writeup. Use SaveAs(path, OutputPresentationType.PDF) instead.
+        /// <summary>
+        /// Shows the print dialog for the report and prints it when the user chooses Print.
+        /// </summary>
+        /// <returns>True when the report was printed; false when the dialog was cancelled.</returns>
+        public Task<bool> PrintWithDialog(Form owner) => rdlDesigner.PrintWithDialog(owner);
 
         public async Task SaveAs(string filename, OutputPresentationType type)
         {
