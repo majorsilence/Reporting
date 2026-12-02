@@ -16,6 +16,8 @@ dotnet add package Majorsilence.Reporting.RdlCri.SkiaSharp
 
 **The core engine, report designer, and report viewer all support Linux, macOS, and Windows — the designer and viewer are built on [Majorsilence.Forms](https://github.com/majorsilence/Majorsilence.Forms), a cross-platform WinForms-API-compatible framework. Existing System.Windows.Forms host apps can still embed them as real WinForms controls via `Majorsilence.Forms.WinForms`'s `ToWinFormsControl()`, WPF, Avalonia, Uno, GTK 4 and terminal hosts follow the same pattern (see [Hosting in your UI framework](https://github.com/majorsilence/Reporting/wiki/27x-Hosting-Controls)).**
 
+**The Avalonia report viewer (`Majorsilence.Reporting.UI.RdlAvalonia`) and its desktop app (`Majorsilence.Reporting.UI`) are in maintenance mode and will be removed before 27.0.** Use the Majorsilence.Forms viewer, `Majorsilence.Reporting.RdlViewer`, which runs on Avalonia too, and RdlReader as the desktop viewer app.
+
 If you have any question about Majorsilence Reporting or want to discuss it, a discussion group is available here:
 
 https://github.com/majorsilence/Reporting/discussions

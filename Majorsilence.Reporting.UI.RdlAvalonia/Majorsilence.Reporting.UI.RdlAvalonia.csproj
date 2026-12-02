@@ -11,7 +11,7 @@
         <DefineConstants>$(DefineConstants);DRAWINGCOMPAT</DefineConstants>
         <IsPackable>true</IsPackable>
         <PackageId>Majorsilence.Reporting.UI.RdlAvalonia</PackageId>
-        <Description>Avalonia report viewer control for Majorsilence Reporting: pages, zoom, find, print and export of an RDL report, on Windows, Linux and macOS. Targets .NET 8 and .NET 10.</Description>
+        <Description>[MAINTENANCE MODE — to be removed before 27.0; use Majorsilence.Reporting.RdlViewer, the Majorsilence.Forms viewer, which also runs on Avalonia.] Avalonia report viewer control for Majorsilence Reporting: pages, zoom, find, print and export of an RDL report, on Windows, Linux and macOS. Targets .NET 8 and .NET 10.</Description>
         <PackageTags>$(PackageTags);avalonia;viewer</PackageTags>
     </PropertyGroup>
     <ItemGroup>
