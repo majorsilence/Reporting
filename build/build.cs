@@ -471,7 +471,7 @@ Task ("WasmRdl")
     if (!log.Contains ("RDL-WASM-SMOKE-TEST-OK")) throw new CakeException ("The RDL wasm smoke test did not report RDL-WASM-SMOKE-TEST-OK.");
 });
 
-// The two browser viewer hosts (Avalonia report viewer, Majorsilence.Forms report viewer) must publish.
+// The two browser hosts of the Majorsilence.Forms report viewer (the viewer app and the hosting example) must publish.
 Task ("WasmViewers")
     .IsDependentOn ("WasmWorkloads")
     .Does (() =>

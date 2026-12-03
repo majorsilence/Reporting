@@ -485,9 +485,18 @@ namespace Majorsilence.Reporting.RdlReader
                     return;
             }
 
+            Majorsilence.Pdf.Security.PdfSecurity security = null;
+            if (type == OutputPresentationType.PDF)
+            {
+                using var securityDialog = new Majorsilence.Reporting.RdlViewer.PdfSecurityDialog(mc.Viewer.PdfSecurity);
+                if (await securityDialog.ShowDialogAsync(this) != DialogResult.OK)
+                    return;
+                security = securityDialog.Security;
+            }
+
             if (type != OutputPresentationType.Internal)
             {
-                try { await mc.Viewer.SaveAs(sfd.FileName, type); }
+                try { await mc.Viewer.SaveAsExact(sfd.FileName, type, security, mc.Viewer.PdfSignatureOptions); }
                 catch (Exception ex)
                 {
                     MessageBox.Show(this,

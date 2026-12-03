@@ -48,15 +48,36 @@ namespace Majorsilence.Reporting.RdlViewer
 
         private async void OpenClicked(object sender, System.EventArgs e)
         {
-            var dlg = new OpenFileDialog();
-            var result = dlg.ShowDialog();
-            if (result != DialogResult.OK)
+            if (Viewer == null)
             {
                 return;
             }
 
-            await Viewer.SetSourceFile(new Uri(dlg.FileName));
-            await Viewer.Rebuild();
+            using var dlg = new OpenFileDialog();
+            if (await dlg.ShowDialogAsync(this) != DialogResult.OK)
+            {
+                return;
+            }
+
+            try
+            {
+                if (Path.IsPathRooted(dlg.FileName))
+                {
+                    await Viewer.SetSourceFile(new Uri(dlg.FileName));
+                }
+                else
+                {
+                    // The browser (and Android/iOS) pickers give no local path: read the file through the platform.
+                    using var reader = new StreamReader(await dlg.OpenFileAsync());
+                    await Viewer.SetSourceRdl(await reader.ReadToEndAsync());
+                }
+                await Viewer.Rebuild();
+            }
+            catch (Exception ex)
+            {
+                await MessageBox.ShowAsync(ex.Message, "Open");
+                return;
+            }
 
             currentPage.Text = Viewer.PageCurrent.ToString();
             pageCount.Text = "/" + Viewer.PageCount;
@@ -75,7 +96,7 @@ namespace Majorsilence.Reporting.RdlViewer
             }
             catch (Exception ex)
             {
-                MessageBox.Show(FindForm(), ex.Message, "Print");
+                await MessageBox.ShowAsync(ex.Message, "Print");
             }
         }
 
@@ -86,77 +107,14 @@ namespace Majorsilence.Reporting.RdlViewer
                 return;
             }
 
-            var dlg = new SaveFileDialog();
-            dlg.Filter = Strings.RdlViewer_menuFileSaveAs_Click_FilesFilter;
-            dlg.FileName = ".pdf";
-            var result = dlg.ShowDialog();
-            if (result != DialogResult.OK)
+            try
             {
-                return;
+                await Viewer.SaveAsWithDialog(this);
             }
-            // save the report in a rendered format
-            string ext = null;
-            int i = dlg.FileName.LastIndexOf('.');
-            if (i < 1)
+            catch (Exception ex)
             {
-                ext = "";
+                await MessageBox.ShowAsync(ex.Message, "Save As");
             }
-            else
-            {
-                ext = dlg.FileName.Substring(i + 1).ToLower();
-            }
-            Majorsilence.Reporting.Rdl.OutputPresentationType type = Majorsilence.Reporting.Rdl.OutputPresentationType.Internal;
-            switch (ext)
-            {
-                case "pdf":
-                    type = Majorsilence.Reporting.Rdl.OutputPresentationType.PDF;
-                    break;
-                case "xml":
-                    type = Majorsilence.Reporting.Rdl.OutputPresentationType.XML;
-                    break;
-                case "html":
-                    type = Majorsilence.Reporting.Rdl.OutputPresentationType.HTML;
-                    break;
-                case "htm":
-                    type = Majorsilence.Reporting.Rdl.OutputPresentationType.HTML;
-                    break;
-                case "csv":
-                    type = Majorsilence.Reporting.Rdl.OutputPresentationType.CSV;
-                    break;
-                case "rtf":
-                    type = Majorsilence.Reporting.Rdl.OutputPresentationType.RTF;
-                    break;
-                case "docx":
-                    type = Majorsilence.Reporting.Rdl.OutputPresentationType.Word;
-                    break;
-                case "mht":
-                    type = Majorsilence.Reporting.Rdl.OutputPresentationType.MHTML;
-                    break;
-                case "mhtml":
-                    type = Majorsilence.Reporting.Rdl.OutputPresentationType.MHTML;
-                    break;
-                case "xlsx":
-                    type = dlg.FilterIndex == 7 ? OutputPresentationType.ExcelTableOnly : OutputPresentationType.Excel2007;
-                    break;
-                case "tif":
-                    type = Majorsilence.Reporting.Rdl.OutputPresentationType.TIF;
-                    break;
-                case "tiff":
-                    type = Majorsilence.Reporting.Rdl.OutputPresentationType.TIF;
-                    break;
-                case "svg":     // one file per page: name.svg, name2.svg, ...
-                    type = Majorsilence.Reporting.Rdl.OutputPresentationType.SVG;
-                    break;
-                case "pptx":    // one slide per page
-                    type = Majorsilence.Reporting.Rdl.OutputPresentationType.PPTX;
-                    break;
-                default:
-                    MessageBox.Show(String.Format("{0} is not a valid file type. File extension must be PDF, XML, HTML, CSV, MHT, RTF, DOCX, PPTX, TIF, SVG, XLSX.", dlg.FileName),
-                        "Invalid File Type", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    break;
-            }
-
-            await Viewer.SaveAs(dlg.FileName, type);
         }
 
         private void FirstPageClicked(object sender, System.EventArgs e)

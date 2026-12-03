@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.WebAssembly">
   <!--
-    The Avalonia report viewer running in the browser (WebAssembly). Needs the wasm-tools workload
-    (dotnet workload install wasm-tools).
+    The Majorsilence.Forms report viewer (RdlViewer and its toolstrip) running in the browser
+    (WebAssembly). Majorsilence.Forms draws through its Avalonia backend, which here runs on
+    Avalonia.Browser. Needs the wasm-tools workload (dotnet workload install wasm-tools) to publish.
 
       dotnet publish -c Release
       then serve bin/Release/net10.0/publish/wwwroot with any static web server, e.g.
@@ -9,7 +10,7 @@
 
     The browser has no database sockets, no synchronous HTTP and no local files: a report gets its
     data from SetData/SetCollectionData, a file in the in-memory file system, or data the page has
-    already fetched. See App.axaml.cs.
+    already fetched. See App.cs.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -18,13 +19,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Browser" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
-    <ProjectReference Include="..\Majorsilence.Reporting.UI.RdlAvalonia\Majorsilence.Reporting.UI.RdlAvalonia.csproj" />
+    <PackageReference Include="Majorsilence.Forms" />
+    <PackageReference Include="Majorsilence.Forms.Avalonia" />
+    <ProjectReference Include="..\RdlViewer\RdlViewer.csproj" />
   </ItemGroup>
 </Project>
