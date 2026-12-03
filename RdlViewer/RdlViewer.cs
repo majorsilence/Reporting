@@ -1121,12 +1121,23 @@ namespace Majorsilence.Reporting.RdlViewer
         public async Task SaveAs(string FileName, Majorsilence.Reporting.Rdl.OutputPresentationType type,
             PdfSecurity? security = null, PdfSignatureOptions? signature = null)
         {
+            await SaveAsExact(FileName, type, security ?? PdfSecurity, signature ?? PdfSignatureOptions);
+        }
+
+        /// <summary>
+        /// Like <see cref="SaveAs(string, OutputPresentationType, PdfSecurity?, PdfSignatureOptions?)"/> but uses
+        /// the given settings exactly: a null <paramref name="security"/> or <paramref name="signature"/> means none,
+        /// not the viewer's <see cref="PdfSecurity"/>/<see cref="PdfSignatureOptions"/> defaults.
+        /// </summary>
+        public async Task SaveAsExact(string FileName, OutputPresentationType type,
+            PdfSecurity? security, PdfSignatureOptions? signature)
+        {
             await LoadPageIfNeeded();
 
             OneFileStreamGen sg = new OneFileStreamGen(FileName, true); // overwrite with this name
             try
             {
-                await Render(sg, type, security ?? PdfSecurity, signature ?? PdfSignatureOptions);
+                await Render(sg, type, security, signature);
             }
             finally
             {
@@ -1218,6 +1229,13 @@ namespace Majorsilence.Reporting.RdlViewer
             }
             else
             {
+                if (type == OutputPresentationType.SVG)
+                {
+                    await MessageBox.ShowAsync(
+                        "SVG is written as one file per page and cannot be saved to this location.",
+                        "Cannot Save SVG", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return false;
+                }
                 await using Stream stream = await dlg.OpenFileAsync();
                 await SaveToStream(stream, type, security, PdfSignatureOptions);
             }

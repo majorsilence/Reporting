@@ -496,7 +496,7 @@ namespace Majorsilence.Reporting.RdlReader
 
             if (type != OutputPresentationType.Internal)
             {
-                try { await mc.Viewer.SaveAs(sfd.FileName, type, security); }
+                try { await mc.Viewer.SaveAsExact(sfd.FileName, type, security, mc.Viewer.PdfSignatureOptions); }
                 catch (Exception ex)
                 {
                     MessageBox.Show(this,
