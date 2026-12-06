@@ -63,6 +63,7 @@ namespace Majorsilence.Reporting.RdlViewer
         private string _SourceRdl;
         // A report the caller parsed (and may have given data) itself; see SetReport.
         private Report _externalReport;
+        private Report _subscribedReport;      // the report whose subreport requests this viewer forwards
         /// <summary>
         /// Parameters to run the report
         /// </summary>
@@ -642,6 +643,7 @@ namespace Majorsilence.Reporting.RdlViewer
             {
                 _SourceRdl = null;
                 _externalReport = null;
+                DetachSubreportHandler();
             }
             _vScroll.Value = _hScroll.Value = 0;
             _sourceVersion++;
@@ -671,6 +673,7 @@ namespace Majorsilence.Reporting.RdlViewer
             {
                 _SourceFileName = null;
                 _externalReport = null;
+                DetachSubreportHandler();
             }
             _sourceVersion++;
             _pgs = null;                // reset pages
@@ -696,6 +699,8 @@ namespace Majorsilence.Reporting.RdlViewer
         public async Task SetReport(Report report)
         {
             ArgumentNullException.ThrowIfNull(report);
+            if (_subscribedReport != null && !ReferenceEquals(_subscribedReport, report))
+                DetachSubreportHandler();
             _externalReport = report;
             _SourceRdl = null;
             _SourceFileName = null;
@@ -740,6 +745,7 @@ namespace Majorsilence.Reporting.RdlViewer
                 {
                     _SourceFileName = null;
                     _externalReport = null;
+                    DetachSubreportHandler();
                 }
                 _sourceVersion++;
                 _pgs = null;                // reset pages
@@ -1563,7 +1569,20 @@ namespace Majorsilence.Reporting.RdlViewer
             string prog;
 
             if (_externalReport != null && !_loadFailed)
-                return await UseReport(_externalReport);
+            {
+                Report ext = _externalReport;
+                _errorMsgs = null;              // drop diagnostics of the previously shown report
+                if (ext.ErrorMaxSeverity > 0)
+                {
+                    _errorMsgs = ext.ErrorItems;    // keep a copy of the errors
+                    int severity = ext.ErrorMaxSeverity;
+                    ext.ErrorReset();
+                    if (severity > 4)
+                        _loadFailed = true;         // same rule as parsed sources: show the error report
+                }
+                if (!_loadFailed)
+                    return await UseReport(ext);
+            }
 
             // Obtain the source
             if (_loadFailed)
@@ -1660,10 +1679,27 @@ namespace Majorsilence.Reporting.RdlViewer
             _ReportDescription = r.Description;
             _ReportAuthor = r.Author;
             // A report given to SetReport can be loaded more than once; forward each request once.
-            r.SubreportDataRetrieval -= r_SubreportDataRetrieval;
+            DetachSubreportHandler();
             r.SubreportDataRetrieval += r_SubreportDataRetrieval;
+            _subscribedReport = r;
             await ParametersBuildAsync(r);
             return r;
+        }
+
+        private void DetachSubreportHandler()
+        {
+            if (_subscribedReport != null)
+            {
+                _subscribedReport.SubreportDataRetrieval -= r_SubreportDataRetrieval;
+                _subscribedReport = null;
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                DetachSubreportHandler();
+            base.Dispose(disposing);
         }
 
         void r_SubreportDataRetrieval(object sender, SubreportDataRetrievalEventArgs e)
@@ -2043,7 +2079,11 @@ namespace Majorsilence.Reporting.RdlViewer
                 }
                 else
                 {
-                    object[] defaultValues = await rp.GetDefaultValueAsync();
+                    // Start from the report's current value (a caller may have set one), else the default.
+                    object current = await rp.GetValueAsync();
+                    object[] defaultValues = current is object[] arr ? arr
+                        : current != null ? new object[] { current }
+                        : await rp.GetDefaultValueAsync();
                     if (defaultValues != null)
                     {
                         StringBuilder sb = new StringBuilder();
@@ -2051,9 +2091,18 @@ namespace Majorsilence.Reporting.RdlViewer
                         {
                             if (i > 0)
                                 sb.Append(", ");
-                            sb.Append(defaultValues[i].ToString());
+                            sb.Append(defaultValues[i]?.ToString());
                         }
-                        v.Text = sb.ToString();
+                        string text = sb.ToString();
+                        // A list parameter holds the data value; the combo shows the display value.
+                        if (displayValues != null && defaultValues.Length == 1)
+                        {
+                            object[] dataValues = await rp.GetDataValuesAsync();
+                            int ix = dataValues == null ? -1 : Array.FindIndex(dataValues, d => Equals(d?.ToString(), text));
+                            if (ix >= 0 && ix < displayValues.Length)
+                                text = displayValues[ix];
+                        }
+                        v.Text = text;
                     }
                 }
                 v.Tag = rp;

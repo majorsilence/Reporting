@@ -1,7 +1,9 @@
-// Copyright (C) 2026 Peter Gill <peter@majorsilence.com>
+﻿// Copyright (C) 2026 Peter Gill <peter@majorsilence.com>
 // Licensed under the Apache License, Version 2.0.
 
+using System;
 using System.Data;
+using System.Reflection;
 using System.Threading.Tasks;
 using Majorsilence.Reporting.Rdl;
 using NUnit.Framework;
@@ -92,6 +94,129 @@ namespace Majorsilence.Reporting.RdlViewer.Tests
 
             Assert.That(await viewer.Report(), Is.Not.SameAs(report));
             Assert.That(await viewer.Find("Lily"), Is.Null, "the RDL's own report has no data pushed to it");
+        }
+
+        private const string ParamRdl = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
+  <Width>400pt</Width>
+  <Body><Height>20pt</Height><ReportItems>
+    <Textbox Name=""T""><Top>0pt</Top><Left>0pt</Left><Width>200pt</Width><Height>14pt</Height>
+      <Value>=Parameters!P.Value</Value></Textbox>
+  </ReportItems></Body>
+  <ReportParameters>
+    <ReportParameter Name=""P""><DataType>String</DataType><Prompt>P</Prompt>
+      <DefaultValue><Values><Value>A</Value></Values></DefaultValue></ReportParameter>
+  </ReportParameters>
+  <PageHeight>300pt</PageHeight><PageWidth>500pt</PageWidth>
+</Report>";
+
+        private static T Field<T>(object o, string name) =>
+            (T)o.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(o);
+
+        private static int SubreportHandlers(Report r)
+        {
+            var d = (Delegate)typeof(Report).GetField("SubreportDataRetrieval", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(r);
+            return d?.GetInvocationList().Length ?? 0;
+        }
+
+        private static void LogError(Report r, int severity, string msg)
+        {
+            var rl = typeof(Report).GetField("rl", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(r);
+            rl.GetType().GetMethod("LogError", BindingFlags.NonPublic | BindingFlags.Instance, null,
+                new[] { typeof(int), typeof(string) }, null).Invoke(rl, new object[] { severity, msg });
+        }
+
+        [Test]
+        public async Task ASevereError_OnAGivenReport_ShowsTheErrorReport()
+        {
+            var report = await ParsedWithData("Lily");
+            LogError(report, 8, "severe");
+            using var viewer = NewViewer();
+
+            await viewer.SetReport(report);
+            await viewer.EnsureRendered();
+
+            Assert.That(Field<bool>(viewer, "_loadFailed"), Is.True);
+            Assert.That(Field<object>(viewer, "_errorMsgs"), Is.Not.Null);
+            Assert.That(await viewer.Find("Lily"), Is.Null, "the given report is rejected, as parsed RDL would be");
+        }
+
+        [Test]
+        public async Task AWarningFromAnEarlierReport_IsNotKept()
+        {
+            var first = await ParsedWithData("Lily");
+            LogError(first, 2, "warn");
+            using var viewer = NewViewer();
+            await viewer.SetReport(first);
+            await viewer.EnsureRendered();
+            Assert.That(Field<object>(viewer, "_errorMsgs"), Is.Not.Null);
+
+            await viewer.SetReport(await ParsedWithData("Daisy"));
+            await viewer.EnsureRendered();
+
+            Assert.That(Field<object>(viewer, "_errorMsgs"), Is.Null);
+        }
+
+        [Test]
+        public async Task ReplacingTheReport_StopsForwardingItsSubreportRequests()
+        {
+            var first = await ParsedWithData("Lily");
+            using var viewer = NewViewer();
+            await viewer.SetReport(first);
+            await viewer.EnsureRendered();
+            Assert.That(SubreportHandlers(first), Is.EqualTo(1));
+
+            await viewer.SetReport(await ParsedWithData("Daisy"));
+            await viewer.EnsureRendered();
+
+            Assert.That(SubreportHandlers(first), Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task SettingRdl_StopsForwardingTheGivenReportsSubreportRequests()
+        {
+            var report = await ParsedWithData("Lily");
+            using var viewer = NewViewer();
+            await viewer.SetReport(report);
+            await viewer.EnsureRendered();
+
+            await viewer.SetSourceRdl(Rdl);
+
+            Assert.That(SubreportHandlers(report), Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task DisposingTheViewer_StopsForwardingSubreportRequests()
+        {
+            var report = await ParsedWithData("Lily");
+            var viewer = NewViewer();
+            await viewer.SetReport(report);
+            await viewer.EnsureRendered();
+
+            viewer.Dispose();
+
+            Assert.That(SubreportHandlers(report), Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task ParameterControls_StartFromTheValueTheCallerSet()
+        {
+            var report = await new RDLParser(ParamRdl).Parse();
+            foreach (UserReportParameter rp in report.UserReportParameters)
+                if (rp.Name == "P")
+                    await rp.SetValueAsync("B");
+            using var viewer = NewViewer();
+
+            await viewer.SetReport(report);
+            await viewer.EnsureRendered();
+
+            var panel = Field<object>(viewer, "_ParameterPanel");
+            var controls = (System.Collections.IEnumerable)panel.GetType().GetProperty("Controls").GetValue(panel);
+            string text = null;
+            foreach (var c in controls)
+                if (c.GetType().Name == "TextBox")
+                    text = (string)c.GetType().GetProperty("Text").GetValue(c);
+            Assert.That(text, Is.EqualTo("B"));
         }
 
         [Test]
