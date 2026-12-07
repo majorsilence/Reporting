@@ -61,6 +61,9 @@ namespace Majorsilence.Reporting.RdlViewer
         /// Source Rdl; if provided overrides filename
         /// </summary>
         private string _SourceRdl;
+        // A report the caller parsed (and may have given data) itself; see SetReport.
+        private Report _externalReport;
+        private Report _subscribedReport;      // the report whose subreport requests this viewer forwards
         /// <summary>
         /// Parameters to run the report
         /// </summary>
@@ -637,7 +640,11 @@ namespace Majorsilence.Reporting.RdlViewer
         {
             _SourceFileName = value;
             if (value != null)
+            {
                 _SourceRdl = null;
+                _externalReport = null;
+                DetachSubreportHandler();
+            }
             _vScroll.Value = _hScroll.Value = 0;
             _sourceVersion++;
             _pgs = null;                // reset pages, only if SourceRdl is also unavailable
@@ -663,7 +670,40 @@ namespace Majorsilence.Reporting.RdlViewer
         {
             _SourceRdl = value;
             if (value != null)
+            {
                 _SourceFileName = null;
+                _externalReport = null;
+                DetachSubreportHandler();
+            }
+            _sourceVersion++;
+            _pgs = null;                // reset pages
+            SetViewedPages(null);
+            _loadFailed = false;            // attempt to load the report
+            _vScroll.Value = _hScroll.Value = 0;
+            if (this.Visible)
+            {
+                await LoadPageIfNeeded();
+                this._DrawPanel.Invalidate();
+            }
+        }
+
+        /// <summary>
+        /// Shows a report the caller has already parsed, for one whose data is pushed in code:
+        /// parse the RDL with <see cref="RDLParser"/>, give its data sets their data with
+        /// <c>DataSets[name].SetData(...)</c>, then hand it here. The pages are built from it once,
+        /// with no second parse and no load without the data first. Like <see cref="SetSourceRdl"/>,
+        /// it loads now when the control is visible and on first paint otherwise.
+        /// <see cref="Rebuild"/> runs it again, with the data still on it.
+        /// Setting <see cref="SetSourceRdl"/> or <see cref="SetSourceFile"/> replaces it.
+        /// </summary>
+        public async Task SetReport(Report report)
+        {
+            ArgumentNullException.ThrowIfNull(report);
+            if (_subscribedReport != null && !ReferenceEquals(_subscribedReport, report))
+                DetachSubreportHandler();
+            _externalReport = report;
+            _SourceRdl = null;
+            _SourceFileName = null;
             _sourceVersion++;
             _pgs = null;                // reset pages
             SetViewedPages(null);
@@ -702,7 +742,11 @@ namespace Majorsilence.Reporting.RdlViewer
             {
                 _SourceRdl = value;
                 if (value != null)
+                {
                     _SourceFileName = null;
+                    _externalReport = null;
+                    DetachSubreportHandler();
+                }
                 _sourceVersion++;
                 _pgs = null;                // reset pages
                 SetViewedPages(null);
@@ -1524,6 +1568,24 @@ namespace Majorsilence.Reporting.RdlViewer
             await Task.Yield();   // release UI thread before data fetch + layout
             string prog;
 
+            if (_externalReport != null && !_loadFailed)
+            {
+                Report ext = _externalReport;
+                _errorMsgs = null;              // drop diagnostics of the previously shown report
+                if (ext.ErrorMaxSeverity > 0)
+                {
+                    _errorMsgs = ext.ErrorItems;    // keep a copy of the errors
+                    int severity = ext.ErrorMaxSeverity;
+                    ext.ErrorReset();
+                    if (severity > 4)
+                    {
+                        _loadFailed = true;         // same rule as parsed sources: the caller's next
+                        return null;                //   call builds the error report from _errorMsgs
+                    }
+                }
+                return await UseReport(ext);
+            }
+
             // Obtain the source
             if (_loadFailed)
                 prog = GetReportErrorMsg();
@@ -1597,12 +1659,7 @@ namespace Majorsilence.Reporting.RdlViewer
 
             if (r != null)
             {
-                _PageWidth = r.PageWidthPoints;
-                _PageHeight = r.PageHeightPoints;
-                _ReportDescription = r.Description;
-                _ReportAuthor = r.Author;
-                r.SubreportDataRetrieval += new EventHandler<SubreportDataRetrievalEventArgs>(r_SubreportDataRetrieval);
-                await ParametersBuildAsync(r);
+                await UseReport(r);
             }
             else
             {
@@ -1613,6 +1670,38 @@ namespace Majorsilence.Reporting.RdlViewer
                 _ReportName = null;
             }
             return r;
+        }
+
+        // Takes the page size, description and parameters from a loaded report and forwards its
+        // subreport data requests to SubreportDataRetrieval.
+        private async Task<Report> UseReport(Report r)
+        {
+            _PageWidth = r.PageWidthPoints;
+            _PageHeight = r.PageHeightPoints;
+            _ReportDescription = r.Description;
+            _ReportAuthor = r.Author;
+            // A report given to SetReport can be loaded more than once; forward each request once.
+            DetachSubreportHandler();
+            r.SubreportDataRetrieval += r_SubreportDataRetrieval;
+            _subscribedReport = r;
+            await ParametersBuildAsync(r);
+            return r;
+        }
+
+        private void DetachSubreportHandler()
+        {
+            if (_subscribedReport != null)
+            {
+                _subscribedReport.SubreportDataRetrieval -= r_SubreportDataRetrieval;
+                _subscribedReport = null;
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                DetachSubreportHandler();
+            base.Dispose(disposing);
         }
 
         void r_SubreportDataRetrieval(object sender, SubreportDataRetrievalEventArgs e)
@@ -1992,7 +2081,20 @@ namespace Majorsilence.Reporting.RdlViewer
                 }
                 else
                 {
-                    object[] defaultValues = await rp.GetDefaultValueAsync();
+                    // Start from the report's current value (a caller may have set one), else the default.
+                    // A multivalue parameter holds a list; GetValueAsync gives only one value of it.
+                    object[] defaultValues;
+                    if (rp.MultiValue)
+                    {
+                        ArrayList current = await rp.GetValuesAsync();
+                        defaultValues = current?.ToArray() ?? await rp.GetDefaultValueAsync();
+                    }
+                    else
+                    {
+                        object current = await rp.GetValueAsync();
+                        defaultValues = current != null ? new object[] { current }
+                            : await rp.GetDefaultValueAsync();
+                    }
                     if (defaultValues != null)
                     {
                         StringBuilder sb = new StringBuilder();
@@ -2000,9 +2102,18 @@ namespace Majorsilence.Reporting.RdlViewer
                         {
                             if (i > 0)
                                 sb.Append(", ");
-                            sb.Append(defaultValues[i].ToString());
+                            sb.Append(defaultValues[i]?.ToString());
                         }
-                        v.Text = sb.ToString();
+                        string text = sb.ToString();
+                        // A list parameter holds the data value; the combo shows the display value.
+                        if (displayValues != null && defaultValues.Length == 1)
+                        {
+                            object[] dataValues = await rp.GetDataValuesAsync();
+                            int ix = dataValues == null ? -1 : Array.FindIndex(dataValues, d => Equals(d?.ToString(), text));
+                            if (ix >= 0 && ix < displayValues.Length)
+                                text = displayValues[ix];
+                        }
+                        v.Text = text;
                     }
                 }
                 v.Tag = rp;
