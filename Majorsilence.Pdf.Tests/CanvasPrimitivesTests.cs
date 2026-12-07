@@ -146,6 +146,39 @@ namespace Majorsilence.Pdf.Tests
         }
 
         [Test]
+        public void DrawRoundedRectangle_DrawsQuarterEllipsesOfBothRadii()
+        {
+            var doc = PdfDocument.Create();
+            var c = doc.AddPage(PageSizes.Letter);
+            c.DrawRoundedRectangle(100, 50, 244, 34, 12.5f, 5f, ShapeStyle.Stroked(PdfColor.Black, 2f));
+            using var pdf = PdfPig.Open(doc.ToBytes());
+            var curves = pdf.GetPage(1).Operations
+                .OfType<UglyToad.PdfPig.Graphics.Operations.PathConstruction.AppendDualControlPointBezierCurve>().ToList();
+            Assert.That(curves, Has.Count.EqualTo(4));
+            // each corner's curve ends a radius along the next edge: 12.5 in from the sides, 5 in from the top and bottom
+            Assert.That(curves.Select(k => Math.Round((double)k.X3, 1)).OrderBy(v => v),
+                Is.EqualTo(new[] { 100.0, 112.5, 331.5, 344.0 }));
+            Assert.That(curves.Select(k => Math.Round((double)k.Y3, 1)).OrderBy(v => v),
+                Is.EqualTo(new[] { 792 - 84.0, 792 - 79.0, 792 - 55.0, 792 - 50.0 }));
+        }
+
+        [Test]
+        public void DrawRoundedRectangle_HoldsRadiiToHalfTheRectangle()
+        {
+            var doc = PdfDocument.Create();
+            var c = doc.AddPage(PageSizes.Letter);
+            c.DrawRoundedRectangle(100, 50, 244, 34, 500f, 500f, ShapeStyle.Filled(PdfColor.Red));
+            using var pdf = PdfPig.Open(doc.ToBytes());
+            var curves = pdf.GetPage(1).Operations
+                .OfType<UglyToad.PdfPig.Graphics.Operations.PathConstruction.AppendDualControlPointBezierCurve>().ToList();
+            // an ellipse: the curves meet at the middle of each edge
+            Assert.That(curves.Select(k => Math.Round((double)k.X3, 1)).Distinct().OrderBy(v => v),
+                Is.EqualTo(new[] { 100.0, 222.0, 344.0 }));
+            Assert.That(curves.Select(k => Math.Round((double)k.Y3, 1)).Distinct().OrderBy(v => v),
+                Is.EqualTo(new[] { 792 - 84.0, 792 - 67.0, 792 - 50.0 }));
+        }
+
+        [Test]
         public void BreakLines_MatchesWrappingAndReportsIndexesAndWidths()
         {
             var c = PdfDocument.Create().AddPage(PageSizes.A4);

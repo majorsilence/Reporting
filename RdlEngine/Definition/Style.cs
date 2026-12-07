@@ -62,6 +62,9 @@ namespace Majorsilence.Reporting.Rdl
 		// Default: Report output format determines
 		// line height based on font size
 		// Min: 1 pt. Max: 1000 pt.
+		Expression _CornerRadius;	// (Size, or two) Radius of a rectangle's rounded corners: one size for a
+		// circular corner, or the radius along the top and bottom edges then the
+		// radius along the sides ("12.5pt 5pt"). Not part of RDL. Default: square corners.
 		Expression _Direction;		// (Enum Direction) Indicates whether text is written left-to-right (default)
 		// or right-to-left.
 		// Does not impact the alignment of text
@@ -119,6 +122,7 @@ namespace Majorsilence.Reporting.Rdl
 			_PaddingTop=null;
 			_PaddingBottom=null;
 			_LineHeight=null;
+			_CornerRadius=null;
 			_Direction=null;
 			_WritingMode=null;
 			_Language=null;
@@ -206,6 +210,9 @@ namespace Majorsilence.Reporting.Rdl
 					case "lineheight":
 						_LineHeight = new Expression(r, this, xNodeLoop, ExpressionType.ReportUnit);
 						break;
+					case "cornerradius":
+						_CornerRadius = new Expression(r, this, xNodeLoop, ExpressionType.String);
+						break;
 					case "direction":
 						_Direction = new Expression(r, this, xNodeLoop, ExpressionType.Enum);
 						break;
@@ -281,6 +288,8 @@ namespace Majorsilence.Reporting.Rdl
                 await _PaddingBottom.FinalPass().ConfigureAwait(false);
 			if (_LineHeight != null)
                 await _LineHeight.FinalPass().ConfigureAwait(false);
+			if (_CornerRadius != null)
+                await _CornerRadius.FinalPass().ConfigureAwait(false);
 			if (_Direction != null)
                 await _Direction.FinalPass().ConfigureAwait(false);
 			if (_WritingMode != null)
@@ -1166,6 +1175,13 @@ namespace Majorsilence.Reporting.Rdl
 			else if (bDefaults)
 				sb.Append("line-height:normal;");
 
+			if (_CornerRadius != null)
+			{
+				var (radiusX, radiusY) = await EvalCornerRadius(rpt, row).ConfigureAwait(false);
+				if (radiusX > 0 && radiusY > 0)
+					sb.AppendFormat(NumberFormatInfo.InvariantInfo, "border-radius:{0:0.###}pt / {1:0.###}pt;", radiusX, radiusY);
+			}
+
 			if (this._ConstantStyle)		// We'll only do this work once
 			{								//   when all are constant
 				wc.CssStyle = sb.ToString();
@@ -1272,6 +1288,7 @@ namespace Majorsilence.Reporting.Rdl
 			si.PaddingTop = await EvalPaddingTop(rpt, r).ConfigureAwait(false);
 			si.PaddingBottom = await EvalPaddingBottom(rpt, r).ConfigureAwait(false);
 			si.LineHeight = await EvalLineHeight(rpt, r).ConfigureAwait(false);
+			(si.CornerRadiusX, si.CornerRadiusY) = await EvalCornerRadius(rpt, r).ConfigureAwait(false);
 			si.Direction = await EvalDirection(rpt, r).ConfigureAwait(false);
 			si.WritingMode = await EvalWritingMode(rpt, r).ConfigureAwait(false);
 			si.Language = await EvalLanguage(rpt, r).ConfigureAwait(false);
@@ -1572,6 +1589,12 @@ namespace Majorsilence.Reporting.Rdl
 
 			if (_LineHeight != null)
 				rc = await _LineHeight.IsConstant().ConfigureAwait(false);
+
+			if (!rc)
+				return false;
+
+			if (_CornerRadius != null)
+				rc = await _CornerRadius.IsConstant().ConfigureAwait(false);
 
 			if (!rc)
 				return false;
@@ -1961,6 +1984,29 @@ namespace Majorsilence.Reporting.Rdl
 			string sz = await _LineHeight.EvaluateString(rpt, r).ConfigureAwait(false);
 			RSize rz = new RSize(OwnerReport, sz);
 			return rz.Points;
+		}
+
+		internal Expression CornerRadius
+		{
+			get { return  _CornerRadius; }
+			set {  _CornerRadius = value; }
+		}
+
+		// The corner radii in points: along the top and bottom edges, then along the sides. One size
+		// gives a circular corner. (0, 0) when unset, or when either radius is not a positive size.
+		internal async Task<(float X, float Y)> EvalCornerRadius(Report rpt, Row r)
+		{
+			if (_CornerRadius == null)
+				return (0f, 0f);
+
+			string v = await _CornerRadius.EvaluateString(rpt, r).ConfigureAwait(false);
+			string[] parts = (v ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+			if (parts.Length == 0 || parts.Length > 2)
+				return (0f, 0f);
+
+			float x = new RSize(OwnerReport, parts[0]).Points;
+			float y = parts.Length == 2 ? new RSize(OwnerReport, parts[1]).Points : x;
+			return x > 0 && y > 0 ? (x, y) : (0f, 0f);
 		}
 
 		internal Expression Direction

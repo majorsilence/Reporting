@@ -585,6 +585,45 @@ namespace Majorsilence.Pdf
             return this;
         }
 
+        /// <summary>
+        /// Draw a rectangle whose corners are quarter ellipses of the given radii: <paramref name="radiusX"/>
+        /// along the top and bottom edges, <paramref name="radiusY"/> along the sides. Each radius is held
+        /// to half the rectangle, where the shape becomes an ellipse.
+        /// </summary>
+        public PdfCanvas DrawRoundedRectangle(float x, float y, float width, float height,
+            float radiusX, float radiusY, ShapeStyle? style = null)
+        {
+            style ??= ShapeStyle.Stroked(PdfColor.Black);
+            bool wrap = NeedsWrap(style);
+            if (wrap) Content.Append("q\n");
+            AppendShapeState(style);
+            AppendRoundedRectanglePath(x, y, width, height, radiusX, radiusY);
+            Content.Append("h\n");
+            AppendPaintOp(style);
+            ResetDash();
+            if (wrap) Content.Append("Q\n");
+            return this;
+        }
+
+        private void AppendRoundedRectanglePath(float x, float y, float width, float height, float radiusX, float radiusY)
+        {
+            float rx = Math.Max(0f, Math.Min(radiusX, width / 2f));
+            float ry = Math.Max(0f, Math.Min(radiusY, height / 2f));
+            const float k = 0.5522847498f; // bezier circle approximation
+            float cx = rx * k, cy = ry * k;
+            float left = x, right = x + width, bottom = PdfY(y + height), top = PdfY(y);
+            var sb = Content;
+            sb.AppendNum(left + rx).Append(" ").AppendNum(bottom).Append(" m\n");
+            sb.AppendNum(right - rx).Append(" ").AppendNum(bottom).Append(" l\n");
+            sb.AppendNum(right - rx + cx).Append(" ").AppendNum(bottom).Append(" ").AppendNum(right).Append(" ").AppendNum(bottom + ry - cy).Append(" ").AppendNum(right).Append(" ").AppendNum(bottom + ry).Append(" c\n");
+            sb.AppendNum(right).Append(" ").AppendNum(top - ry).Append(" l\n");
+            sb.AppendNum(right).Append(" ").AppendNum(top - ry + cy).Append(" ").AppendNum(right - rx + cx).Append(" ").AppendNum(top).Append(" ").AppendNum(right - rx).Append(" ").AppendNum(top).Append(" c\n");
+            sb.AppendNum(left + rx).Append(" ").AppendNum(top).Append(" l\n");
+            sb.AppendNum(left + rx - cx).Append(" ").AppendNum(top).Append(" ").AppendNum(left).Append(" ").AppendNum(top - ry + cy).Append(" ").AppendNum(left).Append(" ").AppendNum(top - ry).Append(" c\n");
+            sb.AppendNum(left).Append(" ").AppendNum(bottom + ry).Append(" l\n");
+            sb.AppendNum(left).Append(" ").AppendNum(bottom + ry - cy).Append(" ").AppendNum(left + rx - cx).Append(" ").AppendNum(bottom).Append(" ").AppendNum(left + rx).Append(" ").AppendNum(bottom).Append(" c\n");
+        }
+
         // ── ellipses ─────────────────────────────────────────────────────────
 
         /// <summary>Draw an ellipse bounded by the given rectangle.</summary>
@@ -951,20 +990,8 @@ namespace Majorsilence.Pdf
         public PdfCanvas ClipRoundedRectangle(float x, float y, float width, float height, float radius)
         {
             float r = Math.Max(0f, Math.Min(radius, Math.Min(width, height) / 2f));
-            const float k = 0.5522847498f; // bezier circle approximation
-            float c = r * k;
-            float left = x, right = x + width, bottom = PdfY(y + height), top = PdfY(y);
-            var sb = Content;
-            sb.AppendNum(left + r).Append(" ").AppendNum(bottom).Append(" m\n");
-            sb.AppendNum(right - r).Append(" ").AppendNum(bottom).Append(" l\n");
-            sb.AppendNum(right - r + c).Append(" ").AppendNum(bottom).Append(" ").AppendNum(right).Append(" ").AppendNum(bottom + r - c).Append(" ").AppendNum(right).Append(" ").AppendNum(bottom + r).Append(" c\n");
-            sb.AppendNum(right).Append(" ").AppendNum(top - r).Append(" l\n");
-            sb.AppendNum(right).Append(" ").AppendNum(top - r + c).Append(" ").AppendNum(right - r + c).Append(" ").AppendNum(top).Append(" ").AppendNum(right - r).Append(" ").AppendNum(top).Append(" c\n");
-            sb.AppendNum(left + r).Append(" ").AppendNum(top).Append(" l\n");
-            sb.AppendNum(left + r - c).Append(" ").AppendNum(top).Append(" ").AppendNum(left).Append(" ").AppendNum(top - r + c).Append(" ").AppendNum(left).Append(" ").AppendNum(top - r).Append(" c\n");
-            sb.AppendNum(left).Append(" ").AppendNum(bottom + r).Append(" l\n");
-            sb.AppendNum(left).Append(" ").AppendNum(bottom + r - c).Append(" ").AppendNum(left + r - c).Append(" ").AppendNum(bottom).Append(" ").AppendNum(left + r).Append(" ").AppendNum(bottom).Append(" c\n");
-            sb.Append("h W n\n");
+            AppendRoundedRectanglePath(x, y, width, height, r, r);
+            Content.Append("h W n\n");
             return this;
         }
 

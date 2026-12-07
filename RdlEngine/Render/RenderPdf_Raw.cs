@@ -181,10 +181,35 @@ namespace Majorsilence.Reporting.Rdl
         protected internal override void AddRectangle(float x, float y, float height, float width,
             StyleInfo si, string url, string tooltip)
         {
+            if (height > 0 && width > 0 && HasRoundedCorners(si))
+            {
+                // One closed outline, filled and stroked: its border is the top edge's, as an ellipse's is.
+                ShapeStyle style = BuildShapeStyle(si);
+                if (style.HasFill || style.HasStroke)
+                    _currentPage.DrawRoundedRectangle(x, y, width, height, si.CornerRadiusX, si.CornerRadiusY, style);
+                AddAnnotations(x, y, height, width, url, tooltip);
+                return;
+            }
             if (height > 0 && width > 0 && !si.BackgroundColor.IsEmpty)
                 iAddFillRect(x, y, width, height, si.BackgroundColor);
             iAddBorder(si, x, y, height, width);
             AddAnnotations(x, y, height, width, url, tooltip);
+        }
+
+        // A rectangle's corners are rounded when it has corner radii and its four edges are drawn
+        // alike or not at all; one with an edge left open or styled apart keeps square corners.
+        private static bool HasRoundedCorners(StyleInfo si)
+        {
+            if (si.CornerRadiusX <= 0 || si.CornerRadiusY <= 0) return false;
+            bool Drawn(BorderStyleEnum style, float width) => style != BorderStyleEnum.None && width > 0;
+            bool top = Drawn(si.BStyleTop, si.BWidthTop);
+            if (Drawn(si.BStyleLeft, si.BWidthLeft) != top || Drawn(si.BStyleRight, si.BWidthRight) != top
+                || Drawn(si.BStyleBottom, si.BWidthBottom) != top)
+                return false;
+            return !top
+                || si.BStyleLeft == si.BStyleTop && si.BStyleRight == si.BStyleTop && si.BStyleBottom == si.BStyleTop
+                && si.BWidthLeft == si.BWidthTop && si.BWidthRight == si.BWidthTop && si.BWidthBottom == si.BWidthTop
+                && si.BColorLeft == si.BColorTop && si.BColorRight == si.BColorTop && si.BColorBottom == si.BColorTop;
         }
 
         protected internal override void AddPie(float x, float y, float height, float width,

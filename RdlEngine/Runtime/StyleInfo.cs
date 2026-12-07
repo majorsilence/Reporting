@@ -149,6 +149,14 @@ namespace Majorsilence.Reporting.Rdl
 		/// </summary>
 		public float LineHeight;		// (Size) Height of a line of text
 		/// <summary>
+		/// Radius of a rectangle's rounded corners along its top and bottom edges, in points. 0 is a square corner.
+		/// </summary>
+		public float CornerRadiusX;
+		/// <summary>
+		/// Radius of a rectangle's rounded corners along its sides, in points. 0 is a square corner.
+		/// </summary>
+		public float CornerRadiusY;
+		/// <summary>
 		/// Indicates whether text is written left-to-right (default)
 		/// </summary>
 		public DirectionEnum Direction;		// (Enum Direction) Indicates whether text is written left-to-right (default)
