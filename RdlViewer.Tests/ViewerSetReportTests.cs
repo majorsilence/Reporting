@@ -43,7 +43,9 @@ namespace Majorsilence.Reporting.RdlViewer.Tests
 
         private static async Task<Report> ParsedWithData(params string[] names)
         {
-            var report = await new RDLParser(Rdl).Parse();
+            // The caller supplies the data, so the parse does not connect: an empty connection
+            // string would otherwise leave a warning on the report.
+            var report = await new RDLParser(Rdl) { SkipDatabaseSchemaValidation = true }.Parse();
             var table = new DataTable();
             table.Columns.Add("ContactName", typeof(string));
             foreach (var name in names)
@@ -139,6 +141,7 @@ namespace Majorsilence.Reporting.RdlViewer.Tests
             Assert.That(Field<bool>(viewer, "_loadFailed"), Is.True);
             Assert.That(Field<object>(viewer, "_errorMsgs"), Is.Not.Null);
             Assert.That(await viewer.Find("Lily"), Is.Null, "the given report is rejected, as parsed RDL would be");
+            Assert.That(await viewer.Find("severe"), Is.Not.Null, "the error report lists the given report's error");
         }
 
         [Test]
@@ -210,13 +213,51 @@ namespace Majorsilence.Reporting.RdlViewer.Tests
             await viewer.SetReport(report);
             await viewer.EnsureRendered();
 
+            Assert.That(ParameterText(viewer), Is.EqualTo("B"));
+        }
+
+        private static string ParameterText(RdlViewer viewer)
+        {
             var panel = Field<object>(viewer, "_ParameterPanel");
             var controls = (System.Collections.IEnumerable)panel.GetType().GetProperty("Controls").GetValue(panel);
             string text = null;
             foreach (var c in controls)
                 if (c.GetType().Name == "TextBox")
                     text = (string)c.GetType().GetProperty("Text").GetValue(c);
-            Assert.That(text, Is.EqualTo("B"));
+            return text;
+        }
+
+        private static readonly string MultiParamRdl = ParamRdl.Replace(
+            @"<DataType>String</DataType>",
+            @"<DataType>String</DataType><MultiValue>true</MultiValue>").Replace(
+            @"<Values><Value>A</Value></Values>",
+            @"<Values><Value>A</Value><Value>B</Value></Values>");
+
+        [Test]
+        public async Task AMultivalueParameterControl_ShowsEveryDefaultValue()
+        {
+            var report = await new RDLParser(MultiParamRdl).Parse();
+            using var viewer = NewViewer();
+
+            await viewer.SetReport(report);
+            await viewer.EnsureRendered();
+
+            Assert.That(ParameterText(viewer), Is.EqualTo("A, B"));
+        }
+
+        [Test]
+        public async Task AMultivalueParameterControl_ShowsEveryValueTheCallerSet()
+        {
+            var report = await new RDLParser(MultiParamRdl).Parse();
+            foreach (UserReportParameter rp in report.UserReportParameters)
+                if (rp.Name == "P")
+                    await rp.SetValuesAsync(new System.Collections.ArrayList { "C", "D" });
+            using var viewer = NewViewer();
+
+            await viewer.SetReport(report);
+            await viewer.EnsureRendered();
+
+            Assert.That(ParameterText(viewer), Is.EqualTo("C, D"));
         }
 
         [Test]

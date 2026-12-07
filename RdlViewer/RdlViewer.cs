@@ -1578,10 +1578,12 @@ namespace Majorsilence.Reporting.RdlViewer
                     int severity = ext.ErrorMaxSeverity;
                     ext.ErrorReset();
                     if (severity > 4)
-                        _loadFailed = true;         // same rule as parsed sources: show the error report
+                    {
+                        _loadFailed = true;         // same rule as parsed sources: the caller's next
+                        return null;                //   call builds the error report from _errorMsgs
+                    }
                 }
-                if (!_loadFailed)
-                    return await UseReport(ext);
+                return await UseReport(ext);
             }
 
             // Obtain the source
@@ -2080,10 +2082,19 @@ namespace Majorsilence.Reporting.RdlViewer
                 else
                 {
                     // Start from the report's current value (a caller may have set one), else the default.
-                    object current = await rp.GetValueAsync();
-                    object[] defaultValues = current is object[] arr ? arr
-                        : current != null ? new object[] { current }
-                        : await rp.GetDefaultValueAsync();
+                    // A multivalue parameter holds a list; GetValueAsync gives only one value of it.
+                    object[] defaultValues;
+                    if (rp.MultiValue)
+                    {
+                        ArrayList current = await rp.GetValuesAsync();
+                        defaultValues = current?.ToArray() ?? await rp.GetDefaultValueAsync();
+                    }
+                    else
+                    {
+                        object current = await rp.GetValueAsync();
+                        defaultValues = current != null ? new object[] { current }
+                            : await rp.GetDefaultValueAsync();
+                    }
                     if (defaultValues != null)
                     {
                         StringBuilder sb = new StringBuilder();
