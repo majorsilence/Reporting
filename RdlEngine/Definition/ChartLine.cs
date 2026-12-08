@@ -370,7 +370,8 @@ namespace Majorsilence.Reporting.Rdl
             {
                 pen = new Draw2.Pen(brush);
                 // 20022008 AJM GJL - Added bigger points
-                DrawLegendMarker(g, brush, pen, marker, p.X - 5, p.Y - 5, 10);
+                int size = SeriesMarkerSize(iCol);
+                DrawLegendMarker(g, brush, pen, marker, p.X - size / 2, p.Y - size / 2, size);
                 await DrawDataPoint(rpt, g, new System.Drawing.Point(p.X - 5, p.Y + 5), iRow, iCol).ConfigureAwait(false);
             }
             finally
