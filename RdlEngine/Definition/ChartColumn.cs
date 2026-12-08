@@ -286,7 +286,7 @@ namespace Majorsilence.Reporting.Rdl
                                         LastPoints[iCol - 1] = p;
                                     bool DrawMarker = getNoMarkerVal(rpt, iCol, 1) == false;
                                     await DrawDataPoint(rpt, g, new System.Drawing.Point(p.X, p.Y - 14), iRow, iCol).ConfigureAwait(false);  // todo: 14 is arbitrary
-                                    if (DrawMarker) { DrawLegendLineMarker(g, await GetSeriesBrush(rpt, iRow, iCol).ConfigureAwait(false), new Draw2.Pen(await GetSeriesBrush(rpt, iRow, iCol).ConfigureAwait(false)), SeriesMarker[iCol - 1], p.X - 5, p.Y - 5, 10); }
+                                    if (DrawMarker) { DrawLegendLineMarker(g, await GetSeriesBrush(rpt, iRow, iCol).ConfigureAwait(false), new Draw2.Pen(await GetSeriesBrush(rpt, iRow, iCol).ConfigureAwait(false)), SeriesMarker[iCol - 1], p.X - SeriesMarkerSize(iCol) / 2, p.Y - SeriesMarkerSize(iCol) / 2, SeriesMarkerSize(iCol)); }
 
 
                                     if (LastPoints.ContainsKey(iCol))

@@ -1501,10 +1501,50 @@ namespace Majorsilence.Reporting.Rdl
 
             for (int i = 0; i < SeriesCount; i++)
             {
-                m[i] = (ChartMarkerEnum)(i % (int)ChartMarkerEnum.Count);
+                // a DataPoint's Marker names the shape; without one the shapes are handed out in turn
+                m[i] = MarkerShape(SeriesDataPointMarker(i + 1)?.Type ?? MarkerTypeEnum.None)
+                    ?? (ChartMarkerEnum)(i % (int)ChartMarkerEnum.Count);
             }
 
             return m;
+        }
+
+        /// <summary>
+        /// The shape drawn for a Marker Type, or null for None and Auto, which name no shape.
+        /// </summary>
+        internal static ChartMarkerEnum? MarkerShape(MarkerTypeEnum type) => type switch
+        {
+            MarkerTypeEnum.Square => ChartMarkerEnum.Square,
+            MarkerTypeEnum.Circle => ChartMarkerEnum.Circle,
+            MarkerTypeEnum.Diamond => ChartMarkerEnum.Diamond,
+            MarkerTypeEnum.Triangle => ChartMarkerEnum.Triangle,
+            MarkerTypeEnum.Cross => ChartMarkerEnum.X,
+            _ => null,
+        };
+
+        /// <summary>
+        /// The width in pixels (96 to the inch) of a marker of a given Size, 10 when it has none.
+        /// </summary>
+        internal static int MarkerPixels(RSize size) =>
+            size == null ? 10 : Math.Max(1, (int)Math.Round(size.Points * 96 / 72));
+
+        /// <summary>
+        /// The Marker a series' DataPoint asks for, or null when it has none.
+        /// </summary>
+        Marker SeriesDataPointMarker(int iCol)
+        {
+            if (_DataDefn.GetLength(0) < 2 || iCol >= _DataDefn.GetLength(1))
+                return null;
+            return (_DataDefn[1, iCol]?.DisplayItem as ChartExpression)?.DP?.Marker;
+        }
+
+        /// <summary>
+        /// The width in pixels of the marker drawn at a series' points: its DataPoint's Marker Size,
+        /// or 10 when it gives none.
+        /// </summary>
+        protected int SeriesMarkerSize(int iCol)
+        {
+            return MarkerPixels(SeriesDataPointMarker(iCol)?.Size);
         }
 
         protected async Task<(double max, double min)> GetValueMaxMin(Report rpt,  double max,  double min, int xyb, int WhichYAxis)// 20022008 AJM GJL
