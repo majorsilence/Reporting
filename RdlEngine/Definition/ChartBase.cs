@@ -286,6 +286,19 @@ namespace Majorsilence.Reporting.Rdl
                         break;
                 }
 
+                // A legend given its place is framed around its padding: room inside its border,
+                // around its entries. Without Bounds the padding stays room outside the frame.
+                int padLeft = 0, padTop = 0, padRight = 0, padBottom = 0;
+                if (s != null && l.Bounds != null)
+                {
+                    padLeft = await s.EvalPaddingLeftPx(rpt, null).ConfigureAwait(false);
+                    padTop = await s.EvalPaddingTopPx(rpt, null).ConfigureAwait(false);
+                    padRight = await s.EvalPaddingRightPx(rpt, null).ConfigureAwait(false);
+                    padBottom = await s.EvalPaddingBottomPx(rpt, null).ConfigureAwait(false);
+                }
+                totalWidth += padLeft + padRight;
+                totalHeight += padTop + padBottom;
+
                 // calculate the location of the legend rectangle
                 if (this.IsLegendInsidePlotArea())
                     switch (l.Position)
@@ -387,6 +400,8 @@ namespace Majorsilence.Reporting.Rdl
                     await s.DrawBorder(rpt, g, null, rRect).ConfigureAwait(false);      // draw (or not draw) border depending on style
                 }
 
+                x += padLeft;
+                y += padTop;
                 int saveX = x;
                 ChartMarkerEnum cm = this.ChartDefn.Type == ChartTypeEnum.Bubble ? ChartMarkerEnum.Bubble : ChartMarkerEnum.None;
                 for (int iCol = 1; iCol <= SeriesCount; iCol++)
@@ -485,7 +500,7 @@ namespace Majorsilence.Reporting.Rdl
                                 }
                                 else
                                 {
-                                    x = saveX + (rRect.Width / 2);
+                                    x = saveX + ((rRect.Width - padLeft - padRight) / 2);
                                 }
                                 break;
                             case LegendLayoutEnum.Column:
@@ -523,7 +538,7 @@ namespace Majorsilence.Reporting.Rdl
                 if (drawFormat != null)
                     drawFormat.Dispose();
             }
-            if (s != null)
+            if (s != null && l.Bounds == null)
                 rRect = await s.PaddingAdjust(rpt, null, rRect, true).ConfigureAwait(false);
             return rRect;
 
