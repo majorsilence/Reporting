@@ -22,6 +22,7 @@ namespace Majorsilence.Reporting.Rdl
 								// Default: Column
 		bool _InsidePlotArea;	//Boolean If true, draw legend inside plot area, otherwise
 								// draw outside plot area (default).
+		double[] _Bounds;	// The legend's place in the chart: left, top, right, bottom as fractions; null when not given
 	
 		internal Legend(ReportDefn r, ReportLink p, XmlNode xNode) : base(r, p)
 		{
@@ -30,6 +31,7 @@ namespace Majorsilence.Reporting.Rdl
 			_Position=LegendPositionEnum.RightTop;
 			_Layout=LegendLayoutEnum.Column;
 			_InsidePlotArea=false;
+			_Bounds=null;
 
 			// Loop thru all the child nodes
 			foreach(XmlNode xNodeLoop in xNode.ChildNodes)
@@ -52,6 +54,12 @@ namespace Majorsilence.Reporting.Rdl
 						break;
 					case "insideplotarea":
 						_InsidePlotArea = XmlUtil.Boolean(xNodeLoop.InnerText, OwnerReport.rl);
+						break;
+					case "bounds":
+					case "fyi:bounds":
+						_Bounds = PlotArea.ParseBounds(xNodeLoop.InnerText);
+						if (_Bounds == null)
+							OwnerReport.rl.LogError(4, "Legend Bounds '" + xNodeLoop.InnerText + "' is not four percentages (left top right bottom); ignored.");
 						break;
 					default:
 						break;
@@ -90,6 +98,17 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			get { return  _Layout; }
 			set {  _Layout = value; }
+		}
+
+		/// <summary>
+		/// The legend's place in the chart: the left, top, right and bottom edges of an area, as
+		/// fractions of the chart's width and height from the top left corner (the Bounds element,
+		/// four percentages). The legend is centred on that area. Null leaves it where its Position puts it.
+		/// </summary>
+		internal double[] Bounds
+		{
+			get { return  _Bounds; }
+			set {  _Bounds = value; }
 		}
 
 		internal bool InsidePlotArea
