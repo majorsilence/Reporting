@@ -296,6 +296,25 @@ namespace Majorsilence.Reporting.Rdl
                     padRight = await s.EvalPaddingRightPx(rpt, null).ConfigureAwait(false);
                     padBottom = await s.EvalPaddingBottomPx(rpt, null).ConfigureAwait(false);
                 }
+
+                // A row of entries wider than the chart is broken into rows of as many as fit,
+                // each entry in a cell as wide as the widest so the rows line up.
+                int rowEntries = int.MaxValue, legendRows = 1;
+                if (l.Layout == LegendLayoutEnum.Row)
+                {
+                    int entries = 0;
+                    foreach (System.Drawing.Size size in sizes)
+                        if (size.Width != 0)
+                            entries++;
+                    int perRow = LegendRowEntries(totalWidth, totalItemWidth, entries, Layout.Width - padLeft - padRight - 2);
+                    if (perRow < entries)
+                    {
+                        rowEntries = perRow;
+                        legendRows = (entries + perRow - 1) / perRow;
+                        totalWidth = perRow * totalItemWidth;
+                        totalHeight = h * legendRows;
+                    }
+                }
                 totalWidth += padLeft + padRight;
                 totalHeight += padTop + padBottom;
 
@@ -386,10 +405,30 @@ namespace Majorsilence.Reporting.Rdl
                     }
 
                 // A legend given its place in the chart is centred on it, whatever its Position.
+                // The place is one row's: further rows are added away from the edge of the chart
+                // the legend is at, and the legend is kept inside the chart where it fits.
                 if (l.Bounds is { } area)
                 {
+                    int rowHeight = totalHeight - (h * (legendRows - 1));
                     x = (int)Math.Round((area[0] + area[2]) / 2 * Layout.Width - totalWidth / 2.0);
-                    y = (int)Math.Round((area[1] + area[3]) / 2 * Layout.Height - totalHeight / 2.0);
+                    y = (int)Math.Round((area[1] + area[3]) / 2 * Layout.Height - rowHeight / 2.0);
+                    switch (l.Position)
+                    {
+                        case LegendPositionEnum.BottomLeft:
+                        case LegendPositionEnum.BottomCenter:
+                        case LegendPositionEnum.BottomRight:
+                            y -= totalHeight - rowHeight;
+                            break;
+                        case LegendPositionEnum.TopLeft:
+                        case LegendPositionEnum.TopCenter:
+                        case LegendPositionEnum.TopRight:
+                            break;
+                        default:
+                            y -= (totalHeight - rowHeight) / 2;
+                            break;
+                    }
+                    x = Math.Max(1, Math.Min(x, Layout.Width - totalWidth - 1));
+                    y = Math.Max(1, Math.Min(y, Layout.Height - totalHeight - 1));
                 }
 
                 // We now know enough to calc the bounding rectangle of the legend
@@ -403,6 +442,7 @@ namespace Majorsilence.Reporting.Rdl
                 x += padLeft;
                 y += padTop;
                 int saveX = x;
+                int rowDrawn = 0;       // entries drawn in the current row of a Row legend
                 ChartMarkerEnum cm = this.ChartDefn.Type == ChartTypeEnum.Bubble ? ChartMarkerEnum.Bubble : ChartMarkerEnum.None;
                 for (int iCol = 1; iCol <= SeriesCount; iCol++)
                 {
@@ -474,7 +514,16 @@ namespace Majorsilence.Reporting.Rdl
                                     }
 
 
-                                    x += (sizes[iCol - 1].Width + (boxSize * 2));
+                                    if (rowEntries == int.MaxValue)
+                                        x += (sizes[iCol - 1].Width + (boxSize * 2));
+                                    else if (++rowDrawn < rowEntries)
+                                        x += totalItemWidth;
+                                    else
+                                    {
+                                        rowDrawn = 0;
+                                        x = saveX;
+                                        y += h;
+                                    }
                                 }
                                 break;
                             case LegendLayoutEnum.Table:
@@ -542,6 +591,17 @@ namespace Majorsilence.Reporting.Rdl
                 rRect = await s.PaddingAdjust(rpt, null, rRect, true).ConfigureAwait(false);
             return rRect;
 
+        }
+
+        /// <summary>
+        /// How many entries each row of a Row legend holds: all of them while the row fits the
+        /// room it has, otherwise as many cells of the widest entry's width as fit, at least one.
+        /// </summary>
+        internal static int LegendRowEntries(int rowWidth, int cellWidth, int entries, int available)
+        {
+            if (rowWidth <= available || entries < 2 || cellWidth <= 0)
+                return entries;
+            return Math.Max(1, Math.Min(entries - 1, available / cellWidth));
         }
 
         void DrawLegendBox(Draw2.Graphics g, Draw2.Brush b, ChartMarkerEnum marker, int x, int y, int boxSize)
