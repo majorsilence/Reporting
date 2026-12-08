@@ -1652,6 +1652,16 @@ namespace Majorsilence.Reporting.Rdl
                 Layout.TopMargin = min;
             if (Layout.BottomMargin < min)
                 Layout.BottomMargin = min;
+
+            // A plot area given its place in the chart takes it, whatever room the title, the
+            // axis labels and the legend asked for: they are drawn around it as before.
+            if (ChartDefn.PlotArea?.Bounds is { } bounds)
+            {
+                Layout.LeftMargin = (int)Math.Round(bounds[0] * Layout.Width);
+                Layout.TopMargin = (int)Math.Round(bounds[1] * Layout.Height);
+                Layout.RightMargin = Layout.Width - (int)Math.Round(bounds[2] * Layout.Width);
+                Layout.BottomMargin = Layout.Height - (int)Math.Round(bounds[3] * Layout.Height);
+            }
         }
 
         protected bool IsLegendLeft()
