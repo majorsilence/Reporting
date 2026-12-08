@@ -31,7 +31,7 @@ namespace Majorsilence.Reporting.Rdl
         {
             CreateSizedBitmap();
 
-            using (Draw2.Graphics g = Draw2.Graphics.FromImage(_bm))
+            using (Draw2.Graphics g = CreateGraphics())
             {
                 // 06122007AJM Used to Force Higher Quality
                 g.InterpolationMode = Draw2.Drawing2D.InterpolationMode.HighQualityBicubic;
@@ -49,7 +49,7 @@ namespace Majorsilence.Reporting.Rdl
                 await DrawChartStyle(rpt, g).ConfigureAwait(false);
 
                 // Draw title; routine determines if necessary
-                await DrawTitle(rpt, g, ChartDefn.Title, new System.Drawing.Rectangle(0, 0, _bm.Width, Layout.TopMargin)).ConfigureAwait(false);
+                await DrawTitle(rpt, g, ChartDefn.Title, new System.Drawing.Rectangle(0, 0, Layout.Width, Layout.TopMargin)).ConfigureAwait(false);
 
                 // Adjust the left margin to depend on the Value Axis
                 System.Drawing.Size vaSize = await ValueAxisSize(rpt, g, min, max).ConfigureAwait(false);
@@ -84,7 +84,7 @@ namespace Majorsilence.Reporting.Rdl
                                     // Draw Value Axis //GJL now as by ref params to return the values to the above variables
                 if (vaSize.Width > 0)   // If we made room for the axis - we need to draw it
                     (incr, intervalCount) = await DrawValueAxis(rpt, g, min, max,
-                        new System.Drawing.Rectangle(Layout.LeftMargin - vaSize.Width, Layout.TopMargin, vaSize.Width, _bm.Height - Layout.TopMargin - Layout.BottomMargin), Layout.LeftMargin, Layout.Width - Layout.RightMargin).ConfigureAwait(false);
+                        new System.Drawing.Rectangle(Layout.LeftMargin - vaSize.Width, Layout.TopMargin, vaSize.Width, Layout.Height - Layout.TopMargin - Layout.BottomMargin), Layout.LeftMargin, Layout.Width - Layout.RightMargin).ConfigureAwait(false);
 
 
                 //********************************************************************************************************************************************
@@ -93,13 +93,13 @@ namespace Majorsilence.Reporting.Rdl
                 double ScaleFactor = 1.0;
                 //Secong value axis            
                 if (Show2ndY)
-                    ScaleFactor = await Draw2ndValueAxis(rpt, g, min, max, new System.Drawing.Rectangle(Layout.LeftMargin + Layout.PlotArea.Width, Layout.TopMargin, vaSize2.Width, _bm.Height - Layout.TopMargin - Layout.BottomMargin), Layout.LeftMargin, Layout.Width - Layout.RightMargin, incr, intervalCount, ScaleFactor).ConfigureAwait(false);
+                    ScaleFactor = await Draw2ndValueAxis(rpt, g, min, max, new System.Drawing.Rectangle(Layout.LeftMargin + Layout.PlotArea.Width, Layout.TopMargin, vaSize2.Width, Layout.Height - Layout.TopMargin - Layout.BottomMargin), Layout.LeftMargin, Layout.Width - Layout.RightMargin, incr, intervalCount, ScaleFactor).ConfigureAwait(false);
 
                 // Draw Category Axis
                 if (caSize.Height > 0)
                     // 090508ajm passing chart bounds in
                     await DrawCategoryAxis(rpt, g,
-                        new System.Drawing.Rectangle(Layout.LeftMargin, _bm.Height - Layout.BottomMargin, Layout.PlotArea.Width, caSize.Height), Layout.TopMargin, caSize.Width).ConfigureAwait(false);
+                        new System.Drawing.Rectangle(Layout.LeftMargin, Layout.Height - Layout.BottomMargin, Layout.PlotArea.Width, caSize.Height), Layout.TopMargin, caSize.Width).ConfigureAwait(false);
                 if ((ChartSubTypeEnum)Enum.Parse(typeof(ChartSubTypeEnum), await _ChartDefn.Subtype.EvaluateString(rpt, _row).ConfigureAwait(false)) == ChartSubTypeEnum.Stacked)
                     await DrawPlotAreaStacked(rpt, g, max, min).ConfigureAwait(false);
                 else if ((ChartSubTypeEnum)Enum.Parse(typeof(ChartSubTypeEnum), await _ChartDefn.Subtype.EvaluateString(rpt, _row).ConfigureAwait(false)) == ChartSubTypeEnum.PercentStacked)

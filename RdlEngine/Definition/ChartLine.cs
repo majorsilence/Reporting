@@ -25,7 +25,7 @@ namespace Majorsilence.Reporting.Rdl
         {
             CreateSizedBitmap();
 
-            using (Draw2.Graphics g = Draw2.Graphics.FromImage(_bm))
+            using (Draw2.Graphics g = CreateGraphics())
             {
                 // 06122007AJM Used to Force Higher Quality
                 g.InterpolationMode = Draw2.Drawing2D.InterpolationMode.HighQualityBicubic;
@@ -66,13 +66,13 @@ namespace Majorsilence.Reporting.Rdl
                 // Draw Value Axis
                 if (vaSize.Width > 0)   // If we made room for the axis - we need to draw it
                     (incr, intervalCount) = await DrawValueAxis(rpt, g, min, max,
-                        new System.Drawing.Rectangle(Layout.LeftMargin - vaSize.Width, Layout.TopMargin, vaSize.Width, Layout.PlotArea.Height), Layout.LeftMargin, _bm.Width - Layout.RightMargin).ConfigureAwait(false);
+                        new System.Drawing.Rectangle(Layout.LeftMargin - vaSize.Width, Layout.TopMargin, vaSize.Width, Layout.PlotArea.Height), Layout.LeftMargin, Layout.Width - Layout.RightMargin).ConfigureAwait(false);
 
                 // Draw Category Axis
                 if (caSize.Height > 0)
                     //09052008ajm passing chart bounds int
                     await DrawCategoryAxis(rpt, g,
-                        new System.Drawing.Rectangle(Layout.LeftMargin, _bm.Height - Layout.BottomMargin, Layout.PlotArea.Width, caSize.Height), Layout.TopMargin,
+                        new System.Drawing.Rectangle(Layout.LeftMargin, Layout.Height - Layout.BottomMargin, Layout.PlotArea.Width, caSize.Height), Layout.TopMargin,
                         caSize.Width).ConfigureAwait(false);
 
                 // Draw Plot area data 

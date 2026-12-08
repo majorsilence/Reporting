@@ -109,8 +109,24 @@ namespace Majorsilence.Reporting.Rdl
                 _bm.Dispose();
                 _bm = null;
             }
-            _bm = new Draw2.Bitmap(Layout.Width, Layout.Height);
+            _bm = new Draw2.Bitmap(Layout.Width * DrawScale, Layout.Height * DrawScale);
             return _bm;
+        }
+
+        /// <summary>
+        /// How many of the bitmap's pixels each pixel of the chart's layout is drawn on. The layout is
+        /// worked out in pixels at 96 to the inch; a chart going to a page is drawn finer than that,
+        /// so its lines and text are not a 96 dpi picture enlarged on paper.
+        /// </summary>
+        internal int DrawScale { get; set; } = 1;
+
+        /// <summary>The graphics every chart draws on: the bitmap's, in the layout's pixels.</summary>
+        protected Draw2.Graphics CreateGraphics()
+        {
+            Draw2.Graphics g = Draw2.Graphics.FromImage(_bm);
+            if (DrawScale != 1)
+                g.ScaleTransform(DrawScale, DrawScale);
+            return g;
         }
 
         protected Draw2.Bitmap CreateSizedBitmap(int W, int H)
@@ -120,7 +136,7 @@ namespace Majorsilence.Reporting.Rdl
                 _bm.Dispose();
                 _bm = null;
             }
-            _bm = new Draw2.Bitmap(W, H);
+            _bm = new Draw2.Bitmap(W * DrawScale, H * DrawScale);
             return _bm;
         }
 
@@ -868,7 +884,7 @@ namespace Majorsilence.Reporting.Rdl
             Layout.TopMargin = titleSize.Height;
 
             await DrawChartStyle(rpt, g).ConfigureAwait(false);
-            await DrawTitle(rpt, g, ChartDefn.Title, new System.Drawing.Rectangle(0, 0, _bm.Width, Layout.TopMargin)).ConfigureAwait(false);
+            await DrawTitle(rpt, g, ChartDefn.Title, new System.Drawing.Rectangle(0, 0, Layout.Width, Layout.TopMargin)).ConfigureAwait(false);
 
             System.Drawing.Rectangle lRect = await DrawLegend(rpt, g, false, true).ConfigureAwait(false);
             AdjustMargins(lRect, rpt, g);     // Adjust margins based on legend.

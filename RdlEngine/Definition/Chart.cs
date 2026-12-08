@@ -273,6 +273,7 @@ namespace Majorsilence.Reporting.Rdl
 			try
 			{
 				cb = await RunChartBuild(rpt, row).ConfigureAwait(false);                   // Build the chart
+                cb.DrawScale = PageDrawScale;
 
                 p = await RunPage_Bitmap(pgs, row, rpt, cb).ConfigureAwait(false);
 
@@ -290,6 +291,10 @@ namespace Majorsilence.Reporting.Rdl
             return;
 		}
 
+
+        // A chart on a page is drawn at three times its layout's 96 pixels to the inch: 288 dpi,
+        // where a 96 dpi picture printed its hairlines as blurred grey bands and its labels soft.
+        internal const int PageDrawScale = 3;
 
         // Found once: GetImageEncoders() and the search through it ran for every chart.
         private static readonly Lazy<Imaging.ImageCodecInfo> JpegCodec = new Lazy<Imaging.ImageCodecInfo>(() =>
@@ -329,6 +334,9 @@ namespace Majorsilence.Reporting.Rdl
             byte[] ba = ostrm.ToArray();
             ostrm.Close();
             PageImage pi = new PageImage(IMAGEFORMAT, ba, width, height);   // Create an image
+            // The picture has more pixels than the chart's box has at the screen's 96 to the inch,
+            // so it is fitted to the box: at its own size a viewer drew it three times too large.
+            pi.Sizing = ImageSizingEnum.Fit;
 
             await RunPageRegionBegin(pgs).ConfigureAwait(false);
 

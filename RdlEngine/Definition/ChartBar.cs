@@ -24,7 +24,7 @@ namespace Majorsilence.Reporting.Rdl
         {
             CreateSizedBitmap();
 
-            using (Draw2.Graphics g = Draw2.Graphics.FromImage(_bm))
+            using (Draw2.Graphics g = CreateGraphics())
             {
                 // 06122007AJM Used to Force Higher Quality
                 g.InterpolationMode = Draw2.Drawing2D.InterpolationMode.HighQualityBicubic;
@@ -43,7 +43,7 @@ namespace Majorsilence.Reporting.Rdl
                 await DrawChartStyle(rpt, g).ConfigureAwait(false);
 
                 // Draw title; routine determines if necessary
-                await DrawTitle(rpt, g, ChartDefn.Title, new System.Drawing.Rectangle(0, 0, _bm.Width, Layout.TopMargin)).ConfigureAwait(false);
+                await DrawTitle(rpt, g, ChartDefn.Title, new System.Drawing.Rectangle(0, 0, Layout.Width, Layout.TopMargin)).ConfigureAwait(false);
 
                 // Adjust the left margin to depend on the Category Axis
                 System.Drawing.Size caSize = await CategoryAxisSize(rpt, g).ConfigureAwait(false);
@@ -64,12 +64,12 @@ namespace Majorsilence.Reporting.Rdl
                 // Draw Value Axis
                 if (vaSize.Width > 0)   // If we made room for the axis - we need to draw it
                     await DrawValueAxis(rpt, g, min, max,
-                        new System.Drawing.Rectangle(Layout.LeftMargin, _bm.Height - Layout.BottomMargin, _bm.Width - Layout.LeftMargin - Layout.RightMargin, vaSize.Height), Layout.TopMargin, _bm.Height - Layout.BottomMargin).ConfigureAwait(false);
+                        new System.Drawing.Rectangle(Layout.LeftMargin, Layout.Height - Layout.BottomMargin, Layout.Width - Layout.LeftMargin - Layout.RightMargin, vaSize.Height), Layout.TopMargin, Layout.Height - Layout.BottomMargin).ConfigureAwait(false);
 
                 // Draw Category Axis
                 if (caSize.Height > 0)
                     await DrawCategoryAxis(rpt, g,
-                        new System.Drawing.Rectangle(Layout.LeftMargin - caSize.Width, Layout.TopMargin, caSize.Width, _bm.Height - Layout.TopMargin - Layout.BottomMargin)).ConfigureAwait(false);
+                        new System.Drawing.Rectangle(Layout.LeftMargin - caSize.Width, Layout.TopMargin, caSize.Width, Layout.Height - Layout.TopMargin - Layout.BottomMargin)).ConfigureAwait(false);
 
                 if ((ChartSubTypeEnum)Enum.Parse(typeof(ChartSubTypeEnum), await _ChartDefn.Subtype.EvaluateString(rpt, _row).ConfigureAwait(false)) == ChartSubTypeEnum.Stacked)
                     await DrawPlotAreaStacked(rpt, g, min, max).ConfigureAwait(false);

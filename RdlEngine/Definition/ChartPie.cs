@@ -24,7 +24,7 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			CreateSizedBitmap();
 
-            using (Draw2.Graphics g = Draw2.Graphics.FromImage(_bm))
+            using (Draw2.Graphics g = CreateGraphics())
             {
                 // 06122007AJM Used to Force Higher Quality
                 g.InterpolationMode = Draw2.Drawing2D.InterpolationMode.HighQualityBicubic;
@@ -39,7 +39,7 @@ namespace Majorsilence.Reporting.Rdl
                 await DrawChartStyle(rpt, g).ConfigureAwait(false);
 
                 // Draw title; routine determines if necessary
-                await DrawTitle(rpt, g, ChartDefn.Title, new System.Drawing.Rectangle(0, 0, _bm.Width, Layout.TopMargin)).ConfigureAwait(false);
+                await DrawTitle(rpt, g, ChartDefn.Title, new System.Drawing.Rectangle(0, 0, Layout.Width, Layout.TopMargin)).ConfigureAwait(false);
 
 				// Draw legend
 				System.Drawing.Rectangle lRect = await DrawLegend(rpt, g, false, true).ConfigureAwait(false);
@@ -57,7 +57,7 @@ namespace Majorsilence.Reporting.Rdl
 				// Draw Category Axis
 				if (caSize.Height > 0)
                     await DrawCategoryAxis(rpt, g,  
-						new System.Drawing.Rectangle(Layout.LeftMargin, _bm.Height-Layout.BottomMargin, _bm.Width - Layout.LeftMargin - Layout.RightMargin, caSize.Height)).ConfigureAwait(false);
+						new System.Drawing.Rectangle(Layout.LeftMargin, Layout.Height-Layout.BottomMargin, Layout.Width - Layout.LeftMargin - Layout.RightMargin, caSize.Height)).ConfigureAwait(false);
 
 				if (ChartDefn.Type == ChartTypeEnum.Doughnut)
                     await DrawPlotAreaDoughnut(rpt, g).ConfigureAwait(false);

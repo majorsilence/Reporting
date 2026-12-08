@@ -28,7 +28,7 @@ namespace Majorsilence.Reporting.Rdl
         {
             CreateSizedBitmap();
 
-            using (Draw2.Graphics g = Draw2.Graphics.FromImage(_bm))
+            using (Draw2.Graphics g = CreateGraphics())
             {
                 await DrawFrameWithoutAxes(rpt, g).ConfigureAwait(false);
 
