@@ -372,6 +372,13 @@ namespace Majorsilence.Reporting.Rdl
                             break;
                     }
 
+                // A legend given its place in the chart is centred on it, whatever its Position.
+                if (l.Bounds is { } area)
+                {
+                    x = (int)Math.Round((area[0] + area[2]) / 2 * Layout.Width - totalWidth / 2.0);
+                    y = (int)Math.Round((area[1] + area[3]) / 2 * Layout.Height - totalHeight / 2.0);
+                }
+
                 // We now know enough to calc the bounding rectangle of the legend
                 rRect = new System.Drawing.Rectangle(x - 1, y - 1, totalWidth + 2, totalHeight + 2);
                 if (s != null)
