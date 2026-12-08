@@ -1542,6 +1542,15 @@ namespace Majorsilence.Reporting.Rdl
             // OK We have to work for it;  Calculate min/max of data
             (max, min) = await GetMaxMinDataValue(rpt, xyb, 1).ConfigureAwait(false);  // 20022008 AJM GJL
 
+            bool noMax = vAxisMax == int.MinValue || vAxisMax.Equals(double.NaN);
+            bool noMin = vAxisMin == int.MinValue || vAxisMin.Equals(double.NaN);
+            if (ax != null && ax.Scale == AxisScaleEnum.Crystal && noMax && noMin && !ax.LogScale
+                && CrystalScale(max, min) is { } scale)
+            {
+                _gridIncrs = scale.intervals;
+                return (scale.max, scale.min);
+            }
+
             if (vAxisMax != int.MinValue && !vAxisMax.Equals(double.NaN))
                 max = vAxisMax;
             else
@@ -1599,6 +1608,38 @@ namespace Majorsilence.Reporting.Rdl
             }
 
             return (max, min);
+        }
+
+        /// <summary>
+        /// The value axis Crystal Reports draws for data between <paramref name="dataMin"/> and
+        /// <paramref name="dataMax"/>. The axis always holds zero. Its interval is 1, 2, 4 or 5
+        /// times a power of ten, chosen from the span it covers: with the span scaled into
+        /// 8.1 to 81, 1 below 8.1 (the decade under), 2 below 18, 4 below 31, 5 below 46 and
+        /// 10 from there. Each end is the first interval at or beyond the data: 240 gives
+        /// 0 to 240 by 40, 241 gives 0 to 280, 17 gives 0 to 18 by 2 and 18 gives 0 to 20 by 4.
+        /// Null when the data has no span.
+        /// </summary>
+        internal static (double max, double min, int intervals)? CrystalScale(double dataMax, double dataMin)
+        {
+            double hi = Math.Max(0, dataMax), lo = Math.Min(0, dataMin);
+            double span = hi - lo;
+            if (!(span > 0) || double.IsInfinity(span))
+                return null;
+
+            double power = Math.Pow(10, Math.Floor(Math.Log10(span)));
+            double mantissa = span / power;             // 1 to 10
+            if (mantissa >= 8.1 - 1e-9)
+            {
+                mantissa /= 10;                         // 0.81 to 8.1
+                power *= 10;
+            }
+            const double edge = 1e-9;
+            double step = power * (mantissa < 1.8 - edge ? 0.2 : mantissa < 3.1 - edge ? 0.4 : mantissa < 4.6 - edge ? 0.5 : 1);
+
+            double top = Math.Ceiling(hi / step - edge) * step;
+            double bottom = Math.Floor(lo / step + edge) * step;
+            int intervals = (int)Math.Round((top - bottom) / step);
+            return intervals > 0 ? (top, bottom, intervals) : null;
         }
 
         protected void AdjustMargins(System.Drawing.Rectangle legendRect, Report rpt, Draw2.Graphics g)

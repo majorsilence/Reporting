@@ -53,6 +53,7 @@ namespace Majorsilence.Reporting.Rdl
         bool _Month;
 
         
+        AxisScaleEnum _Scale = AxisScaleEnum.Default;	// How the axis picks its ends and interval from the data
         bool _CanOmit=false;	// When display values don't fit, is it OK to drop some from display
 
 		internal Axis(ReportDefn r, ReportLink p, XmlNode xNode) : base(r, p)
@@ -145,6 +146,11 @@ namespace Majorsilence.Reporting.Rdl
                     case "month":
                     case "fyi:month":
                         _Month = XmlUtil.Boolean(xNodeLoop.InnerText, OwnerReport.rl);
+                        break;
+                    case "scale":
+                    case "fyi:scale":
+                        _Scale = string.Equals(xNodeLoop.InnerText.Trim(), "Crystal", StringComparison.OrdinalIgnoreCase)
+                            ? AxisScaleEnum.Crystal : AxisScaleEnum.Default;
                         break;
                     case "fyi:canomit":
                         _CanOmit = XmlUtil.Boolean(xNodeLoop.InnerText, OwnerReport.rl);
@@ -309,10 +315,31 @@ namespace Majorsilence.Reporting.Rdl
 			set {  _LogScale = value; }
 		}
 
+        /// <summary>
+        /// How the axis picks its ends and interval when Min, Max and MajorInterval leave them to
+        /// the data (the fyi:Scale element).
+        /// </summary>
+        internal AxisScaleEnum Scale
+        {
+            get { return _Scale; }
+            set { _Scale = value; }
+        }
+
         internal bool CanOmit
         {
             get { return _CanOmit; }
             set { _CanOmit = value; }
         }
     }	
+
+    /// <summary>
+    /// How a value axis picks its ends and interval from the data.
+    /// </summary>
+    internal enum AxisScaleEnum
+    {
+        /// <summary>The engine's own scale: about ten intervals of 1, 2 or 5 times a power of ten.</summary>
+        Default,
+        /// <summary>The scale Crystal Reports gives a chart; see ChartBase.CrystalScale.</summary>
+        Crystal
+    }
 }
