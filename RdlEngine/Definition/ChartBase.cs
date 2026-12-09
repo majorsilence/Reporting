@@ -300,12 +300,27 @@ namespace Majorsilence.Reporting.Rdl
                 // A row of entries wider than the chart is broken into rows of as many as fit,
                 // each entry in a cell as wide as the widest so the rows line up.
                 int rowEntries = int.MaxValue, legendRows = 1;
-                if (l.Layout == LegendLayoutEnum.Row)
+                int entries = 0;
+                foreach (System.Drawing.Size size in sizes)
+                    if (size.Width != 0)
+                        entries++;
+
+                // A row with Crystal's metrics is measured whole from its font and widest label.
+                bool crystal = l.Metrics == LegendMetricsEnum.Crystal && l.Layout == LegendLayoutEnum.Row && entries > 0;
+                CrystalLegendRow crystalRow = default;
+                if (crystal)
                 {
-                    int entries = 0;
-                    foreach (System.Drawing.Size size in sizes)
-                        if (size.Width != 0)
-                            entries++;
+                    crystalRow = CrystalLegendRow.Measure(drawFont.SizeInPoints * 96f / 72f, maxTextWidth, entries, Layout.Width);
+                    rowEntries = crystalRow.PerRow;
+                    legendRows = crystalRow.Rows;
+                    totalWidth = crystalRow.Width;
+                    totalHeight = crystalRow.Height;
+                    h = crystalRow.RowPitch;
+                    drawFormat.Alignment = Draw2.StringAlignment.Near;
+                    drawFormat.LineAlignment = Draw2.StringAlignment.Center;
+                }
+                else if (l.Layout == LegendLayoutEnum.Row)
+                {
                     int perRow = LegendRowEntries(totalWidth, totalItemWidth, entries, Layout.Width - padLeft - padRight - 2);
                     if (perRow < entries)
                     {
@@ -432,7 +447,9 @@ namespace Majorsilence.Reporting.Rdl
                 }
 
                 // We now know enough to calc the bounding rectangle of the legend
-                rRect = new System.Drawing.Rectangle(x - 1, y - 1, totalWidth + 2, totalHeight + 2);
+                rRect = crystal
+                    ? new System.Drawing.Rectangle(x, y, totalWidth, totalHeight)
+                    : new System.Drawing.Rectangle(x - 1, y - 1, totalWidth + 2, totalHeight + 2);
                 if (s != null)
                 {
                     await s.DrawBackground(rpt, g, null, rRect).ConfigureAwait(false);  // draw (or not draw) background 
@@ -489,6 +506,18 @@ namespace Majorsilence.Reporting.Rdl
                                 break;
                         }
 
+
+                        if (crystal)
+                        {
+                            Draw2.Brush seriesBrush = await GetSeriesBrush(rpt, 1, iCol).ConfigureAwait(false);
+                            if (seriesBrush is Drawing2D.HatchBrush hatch)
+                                seriesBrush = new Draw2.SolidBrush(hatch.ForegroundColor);
+                            DrawCrystalLegendEntry(g, crystalRow, saveX + ((rowDrawn % rowEntries) * crystalRow.Cell),
+                                y + (crystalRow.RowPitch * (rowDrawn / rowEntries)), c, drawFont, drawBrush, drawFormat,
+                                seriesBrush, bMarker || isLine, NoMarker ? ChartMarkerEnum.Line : SeriesMarker[iCol - 1]);
+                            rowDrawn++;
+                            continue;
+                        }
 
                         Draw2.SolidBrush b;
                         switch (l.Layout)
@@ -602,6 +631,31 @@ namespace Majorsilence.Reporting.Rdl
             if (rowWidth <= available || entries < 2 || cellWidth <= 0)
                 return entries;
             return Math.Max(1, Math.Min(entries - 1, available / cellWidth));
+        }
+
+        // One entry of a row with Crystal's metrics, its cell's top left corner at x, y: the
+        // series' line with its marker on it (or its colour as a square, for a series that is
+        // not a line) centred on the middle of the row, then the label, its middle a part below.
+        void DrawCrystalLegendEntry(Draw2.Graphics g, CrystalLegendRow row, int x, int y, string label, Draw2.Font font,
+            Draw2.Brush textBrush, Draw2.StringFormat format, Draw2.Brush seriesBrush, bool line, ChartMarkerEnum marker)
+        {
+            int middle = y + row.RowPitch;
+            int square = row.Marker;
+            int squareX = x + row.Inset + ((row.Line - square) / 2);
+            int squareY = middle - (square / 2);
+            using (Draw2.Pen p = new Draw2.Pen(seriesBrush, row.LineWidth))
+            {
+                if (!line)
+                    g.FillRectangle(seriesBrush, squareX, squareY, square, square);
+                else
+                {
+                    g.DrawLine(p, new System.Drawing.Point(x + row.Inset, middle), new System.Drawing.Point(x + row.Inset + row.Line, middle));
+                    if (marker < ChartMarkerEnum.Count)
+                        DrawLegendMarker(g, seriesBrush, p, marker, squareX, squareY, square);
+                }
+            }
+            g.DrawString(label, font, textBrush,
+                new System.Drawing.Rectangle(x + row.TextOffset, middle - row.RowPitch + row.LineWidth, row.Cell - row.TextOffset + row.Trailing, row.RowPitch * 2), format);
         }
 
         void DrawLegendBox(Draw2.Graphics g, Draw2.Brush b, ChartMarkerEnum marker, int x, int y, int boxSize)
