@@ -1,6 +1,7 @@
 
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
@@ -238,11 +239,18 @@ namespace Majorsilence.Reporting.Rdl
             // Draw Plot area data 
             int maxPointHeight = (int)Layout.PlotArea.Height;
             double widthCat = ((double)(Layout.PlotArea.Width) / CategoryCount);
-            System.Drawing.Point[] saveP = new System.Drawing.Point[CategoryCount];   // used for drawing lines between points
+            System.Drawing.Point?[] saveP = new System.Drawing.Point?[CategoryCount];   // used for drawing lines between points
             for (int iCol = 1; iCol <= SeriesCount; iCol++)
             {
                 for (int iRow = 1; iRow <= CategoryCount; iRow++)
                 {
+                    // A series with no rows in a category has no point there, and its line
+                    // stops at the point before and starts again at the next: a point at
+                    // zero would chart a value the data does not hold.
+                    saveP[iRow - 1] = null;
+                    if (!HasDataPoint(iRow, iCol))
+                        continue;
+
                     double v = await GetDataValue(rpt, iRow, iCol).ConfigureAwait(false);
 
                     int x = (int)(Layout.PlotArea.Left + ((iRow - 1) * widthCat) + (widthCat / 2));
@@ -281,9 +289,35 @@ namespace Majorsilence.Reporting.Rdl
                         intLineSize = 5;
                         break;
                 }
-                await DrawLineBetweenPoints(g, rpt, await GetSeriesBrush(rpt, 1, iCol).ConfigureAwait(false), saveP, intLineSize).ConfigureAwait(false);
+                foreach (System.Drawing.Point[] segment in LineSegments(saveP))
+                    await DrawLineBetweenPoints(g, rpt, await GetSeriesBrush(rpt, 1, iCol).ConfigureAwait(false), segment, intLineSize).ConfigureAwait(false);
             }
             return;
+        }
+
+        /// <summary>
+        /// A series' points as the stretches a line is drawn through: each run of categories
+        /// next to one another that the series has a point in. A null is a category it has
+        /// none in.
+        /// </summary>
+        internal static List<System.Drawing.Point[]> LineSegments(System.Drawing.Point?[] points)
+        {
+            var segments = new List<System.Drawing.Point[]>();
+            var run = new List<System.Drawing.Point>();
+            foreach (System.Drawing.Point? p in points)
+            {
+                if (p.HasValue)
+                {
+                    run.Add(p.Value);
+                    continue;
+                }
+                if (run.Count > 0)
+                    segments.Add(run.ToArray());
+                run.Clear();
+            }
+            if (run.Count > 0)
+                segments.Add(run.ToArray());
+            return segments;
         }
 
         void DrawAreaBetweenPoints(Draw2.Graphics g, Draw2.Brush brush, System.Drawing.Point[] points, System.Drawing.Point[] previous)

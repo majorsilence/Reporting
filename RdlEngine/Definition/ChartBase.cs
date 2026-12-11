@@ -1050,6 +1050,17 @@ namespace Majorsilence.Reporting.Rdl
             return await GetDataValue(rpt, row, col, 0).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Whether the series has any rows in the category. A series grouping gives every
+        /// series a cell in every category, and a series that has nothing there has no value
+        /// to chart: its cell holds no rows.
+        /// </summary>
+        protected bool HasDataPoint(int row, int col)
+        {
+            MatrixCellEntry mce = _DataDefn[row, col];
+            return mce != null && mce.Data != null && mce.Data.Data != null && mce.Data.Data.Count > 0;
+        }
+
         /* Added this function to return the plot type
 		 * 05122007AJM */
         protected string GetPlotType(Report rpt, int row, int col)
