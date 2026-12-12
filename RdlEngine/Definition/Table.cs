@@ -377,6 +377,8 @@ namespace Majorsilence.Reporting.Rdl
 
 			Page p = pgs.CurrentPage;
 			p.YOffset += this.RelativeY(r);
+			if (Parent?.Parent is Body)
+				p.ColumnTop = p.YOffset;	// the body's later columns can start here (ReportItem.RunPageNew)
             await BeginBottomRows(pgs, wc, wc.Data.Data[0]).ConfigureAwait(false);
 
             // Calculate the xpositions of the columns

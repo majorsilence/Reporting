@@ -265,6 +265,7 @@ namespace Majorsilence.Reporting.Rdl
 						_Customer = new Custom(this, null, xNodeLoop);
 						_Kerning = string.Equals(CustomValue(_Customer, "Kerning"), "true", StringComparison.OrdinalIgnoreCase);
 						_ColumnsAcrossThenDown = string.Equals(CustomValue(_Customer, "ColumnDirection"), "AcrossThenDown", StringComparison.OrdinalIgnoreCase);
+						_ColumnsStartLevel = string.Equals(CustomValue(_Customer, "ColumnsStartLevel"), "true", StringComparison.OrdinalIgnoreCase);
 						break;
 					default:
 						// don't know this element - log it
@@ -609,6 +610,17 @@ namespace Majorsilence.Reporting.Rdl
 		/// default, DownThenAcross, fills a column to the foot of the page before starting the next.
 		/// </summary>
 		internal bool ColumnsAcrossThenDown => _ColumnsAcrossThenDown;
+
+		bool _ColumnsStartLevel;
+
+		/// <summary>
+		/// The report's <c>&lt;Custom&gt;&lt;ColumnsStartLevel&gt;true&lt;/ColumnsStartLevel&gt;&lt;/Custom&gt;</c>:
+		/// with the body in more than one column, each column after the first starts level with the first,
+		/// where the body's table starts on that page, below the body items above it, as Crystal Reports
+		/// prints details in columns under its report header. Off by default: a column starts at the top of
+		/// the page's body, as in Reporting Services.
+		/// </summary>
+		internal bool ColumnsStartLevel => _ColumnsStartLevel;
 
 		// The text of the named element directly under the report's Custom element, or null.
 		private static string CustomValue(Custom custom, string name)

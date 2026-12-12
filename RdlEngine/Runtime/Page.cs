@@ -178,6 +178,12 @@ namespace Majorsilence.Reporting.Rdl
 			set { _yOffset = value; }
 		}
 
+		/// <summary>
+		/// Where the body's table starts on this page, at which the body's later columns start too when
+		/// the report asks for it (ReportDefn.ColumnsStartLevel); NaN when no table starts here.
+		/// </summary>
+		internal float ColumnTop { get; set; } = float.NaN;
+
 		internal void AddPageExpressionRow(Report rpt, string exprname, Row r)
 		{
 			if (exprname == null || r == null)
