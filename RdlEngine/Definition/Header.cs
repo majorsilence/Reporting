@@ -83,6 +83,15 @@ namespace Majorsilence.Reporting.Rdl
 			bool currentPageAlreadyHasContent = !pgs.CurrentPage.IsEmpty();
 			float height = p.YOffset + await HeightOfRows(pgs, row).ConfigureAwait(false);
             height += await OwnerTable.GetPageFooterHeight(pgs, row).ConfigureAwait(false);
+			if (height > pgs.BottomOfPage && currentPageAlreadyHasContent
+				&& Parent is TableGroup && !RepeatOnNewPage && !OwnerTable.KeepsGroupHeaderRowsTogether)
+			{
+				await RunPageRowByRow(pgs, row).ConfigureAwait(false);
+				wc.OutputRow = row;
+				wc.OutputPage = pgs.CurrentPage;
+				wc.OutputXOffset = pgs.CurrentPage.XOffset;
+				return;
+			}
 			if (height > pgs.BottomOfPage && currentPageAlreadyHasContent)
 			{
 				Table t = OwnerTable;
@@ -98,6 +107,30 @@ namespace Majorsilence.Reporting.Rdl
 			wc.OutputPage = pgs.CurrentPage;
 			wc.OutputXOffset = pgs.CurrentPage.XOffset;
 			return;
+		}
+
+		// A group header whose rows are not kept together (Table.KeepsGroupHeaderRowsTogether):
+		// each row prints where it fits, and the first that does not fit starts the next page,
+		// with the rows after it.
+		private async Task RunPageRowByRow(Pages pgs, Row row)
+		{
+			Table t = OwnerTable;
+			float footerHeight = await t.GetPageFooterHeight(pgs, row).ConfigureAwait(false);
+			for (int i = 0; i < _TableRows.Items.Count; i++)
+			{
+				TableRow tr = _TableRows.Items[i];
+				Page p = pgs.CurrentPage;
+				float h = await tr.HeightOfRow(pgs, row).ConfigureAwait(false);
+				if (h > 0 && p.YOffset + h + footerHeight > pgs.BottomOfPage && !p.IsEmpty())
+				{
+					await t.RunPageFooter(pgs, row, false).ConfigureAwait(false);
+					p = t.RunPageNew(pgs, p);
+					await t.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
+					await tr.HeightOfRow(pgs, row).ConfigureAwait(false);
+				}
+				await _TableRows.PlaceAtBottom(pgs, row, i, _TableRows.Items.Count).ConfigureAwait(false);
+				await tr.RunPage(pgs, row).ConfigureAwait(false);
+			}
 		}
 
 		internal Table OwnerTable

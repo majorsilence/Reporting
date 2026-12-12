@@ -122,6 +122,8 @@ namespace Majorsilence.Reporting.Rdl
 				KeepsDetailRowsTogether = KeepDetailRowsTogether(Custom);
 			if (Custom != null)
 				KeepsFooterRowsTogether = KeepFooterRowsTogether(Custom);
+			if (Custom != null)
+				KeepsGroupHeaderRowsTogether = KeepGroupHeaderRowsTogether(Custom);
 
             // Verify Grid restrictions
             if (_IsGrid)
@@ -196,6 +198,23 @@ namespace Majorsilence.Reporting.Rdl
 			foreach (XmlNode xNode in custom.CustomXmlNode.ChildNodes)
 			{
 				if (xNode.Name == "KeepFooterRowsTogether")
+					return !string.Equals(xNode.InnerText.Trim(), "false", StringComparison.OrdinalIgnoreCase);
+			}
+			return true;
+		}
+
+		// The rows of a group's header are kept on a page together: when they do not all fit in
+		// what is left of the page, the header starts the next one.
+		// <Custom><KeepGroupHeaderRowsTogether>false</KeepGroupHeaderRowsTogether></Custom> prints
+		// each of the header's rows where it fits: the first that does not fit starts the next page,
+		// with the rows after it. A header repeated on each new page is still kept together.
+		internal bool KeepsGroupHeaderRowsTogether { get; private set; } = true;
+
+		private static bool KeepGroupHeaderRowsTogether(Custom custom)
+		{
+			foreach (XmlNode xNode in custom.CustomXmlNode.ChildNodes)
+			{
+				if (xNode.Name == "KeepGroupHeaderRowsTogether")
 					return !string.Equals(xNode.InnerText.Trim(), "false", StringComparison.OrdinalIgnoreCase);
 			}
 			return true;
