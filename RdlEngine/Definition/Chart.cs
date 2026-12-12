@@ -1,5 +1,6 @@
 using System;
 using System.Xml;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -31,6 +32,7 @@ namespace Majorsilence.Reporting.Rdl
 									//	value greater than 100 will cause columns
 									//	to overlap each other).
 		Expression _Palette;		// Determines the color palette for the chart items. //AJM GJL 14022008 Allowing Expressions
+		List<System.Drawing.Color> _CustomPaletteColors = new List<System.Drawing.Color>();	// The Custom palette's colours, in order
 		ThreeDProperties _ThreeDProperties;	//Properties for a 3D chart layout.
 		PlotArea _PlotArea;			//Properties for the plot area
 		ChartElementOutputEnum _ChartElementOutput;	// Indicates whether a DataPoints element
@@ -109,6 +111,19 @@ namespace Majorsilence.Reporting.Rdl
 						break;
 					case "palette":
                         _Palette = new Expression(r, p, xNodeLoop, ExpressionType.Enum); //AJM GJL 14082008
+						break;
+					case "custompalettecolors":
+					case "fyi:custompalettecolors":
+						foreach (XmlNode colour in xNodeLoop.ChildNodes)
+						{
+							if (colour.NodeType != XmlNodeType.Element)
+								continue;
+							var c = XmlUtil.ColorFromHtml(colour.InnerText.Trim(), System.Drawing.Color.Empty);
+							if (c.IsEmpty)
+								OwnerReport.rl.LogError(4, "CustomPaletteColor '" + colour.InnerText + "' is not a colour; ignored.");
+							else
+								_CustomPaletteColors.Add(c);
+						}
 						break;
 					case "threedproperties":
 						_ThreeDProperties = new ThreeDProperties(r, this, xNodeLoop);
@@ -856,6 +871,17 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			get { return  _Palette; }
 			//set {  _Palette = value; }
+		}
+
+		/// <summary>
+		/// The Custom palette's colours in order: CustomPaletteColors, one CustomPaletteColor
+		/// each. The palette takes the nth for the nth series, or for a chart coloured by
+		/// category the nth category, and starts over past the last. A static series with a
+		/// colour of its own keeps it.
+		/// </summary>
+		internal List<System.Drawing.Color> CustomPaletteColors
+		{
+			get { return _CustomPaletteColors; }
 		}
 
 		internal ThreeDProperties ThreeDProperties

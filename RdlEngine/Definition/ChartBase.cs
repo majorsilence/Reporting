@@ -1378,8 +1378,8 @@ namespace Majorsilence.Reporting.Rdl
 
         /// <summary>
         /// The chart palette's brush at a position: a series index, or (for the hierarchical charts) a
-        /// top-level category index. A Custom palette's colours come from the series, so past the last
-        /// series it falls back to the default palette.
+        /// top-level category index. A Custom palette's colour is the series' own, where it has one;
+        /// otherwise the chart's CustomPaletteColors in turn, and without those the default palette.
         /// </summary>
         protected async Task<Draw2.Brush> GetPaletteBrush(Report rpt, Row row, ReportDefn defn, int i)
         {
@@ -1407,9 +1407,13 @@ namespace Majorsilence.Reporting.Rdl
                 case ChartPaletteEnum.PatternedBlack:
                     return GetSeriesBrushesPatternedBlack(i);
                 case ChartPaletteEnum.Custom:
+                    string own = i < SeriesCount ? getColour(rpt, 1, i + 1) : "";
+                    var colours = ChartDefn.CustomPaletteColors;
+                    if (string.IsNullOrEmpty(own) && colours.Count > 0)
+                        return new Draw2.SolidBrush(colours[i % colours.Count]);
                     if (i >= SeriesCount)
                         return GetSeriesBrushesExcel(i);
-                    return new Draw2.SolidBrush(System.Drawing.Color.FromName(getColour(rpt, 1, i + 1)));
+                    return new Draw2.SolidBrush(System.Drawing.Color.FromName(own));
                 default:
                     return GetSeriesBrushesExcel(i);
             }

@@ -349,7 +349,6 @@ namespace ReportTests
         }
 
         [TestCase ("<ChartThreeDProperties><Enable3D>True</Enable3D></ChartThreeDProperties>", "3D properties")]
-        [TestCase ("<ChartCustomPaletteColors><ChartCustomPaletteColor>Red</ChartCustomPaletteColor></ChartCustomPaletteColors>", "custom palette colours")]
         [TestCase ("<ChartBorderSkin><FrameStyle>Emboss</FrameStyle></ChartBorderSkin>", "a border skin")]
         public async Task ChartLevelStylingWithNoEngineCounterpart_IsReported (string addedElement, string mentioned)
         {
