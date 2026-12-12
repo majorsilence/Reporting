@@ -111,10 +111,29 @@ namespace Majorsilence.Reporting.Rdl
 			return height > pgs.BottomOfPage - OwnerReport.TopOfPage;
 		}
 
-		// The bottom rows, which the table prints at the foot of each page itself.
+		// The bottom rows, which the table prints at the foot of each page itself. A textbox keeps
+		// the value it last worked out for a row, but these print on every page, often for the
+		// same row on two pages, and what they show can be the page's own (its number): each
+		// page works their values out again.
 		internal async Task RunPageBottomRows(Pages pgs, Row row)
 		{
+			for (int i = _TableRows.Items.Count - _BottomRows; i < _TableRows.Items.Count; i++)
+				foreach (TableCell tc in _TableRows.Items[i].TableCells.Items)
+					ForgetValues(pgs.Report, tc.ReportItems);
             await RunPageRows(pgs, row, _TableRows.Items.Count - _BottomRows, _TableRows.Items.Count).ConfigureAwait(false);
+		}
+
+		private static void ForgetValues(Report rpt, ReportItems items)
+		{
+			if (items == null)
+				return;
+			foreach (ReportItem ri in items.Items)
+			{
+				if (ri is Textbox tb)
+					TextboxRuntime.GetTextboxRuntime(rpt, tb).LastRow = null;
+				else if (ri is Rectangle rect)
+					ForgetValues(rpt, rect.ReportItems);
+			}
 		}
 
 		private async Task RunPageRows(Pages pgs, Row row, int start, int end)

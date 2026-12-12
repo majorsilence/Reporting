@@ -187,9 +187,14 @@ namespace Majorsilence.Reporting.Rdl
 			await RunPageRow(pgs, row).ConfigureAwait(false);
 		}
 
+		// The table leaves the page here, so the Footer's bottom rows print at its foot first, as
+		// they do where a group or a row that does not fit moves the table to the next page. Not
+		// when this row is one of those bottom rows itself: they are printing already.
 		private async Task RunPageNew(Pages pgs, Row row)
 		{
 			Table t = this.Table;
+			if (!IsBottomRow())
+				await t.RunPageBottomRows(pgs, row, false).ConfigureAwait(false);
 			t.RunPageNew(pgs, pgs.CurrentPage);
 			await t.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
 		}
@@ -437,6 +442,14 @@ namespace Majorsilence.Reporting.Rdl
                 throw new Exception(Strings.TableRow_Error_TableRowNotRelatedToTable);
             }
         }
+
+		// Whether this row is one of the table Footer's rows printed at the foot of every page.
+		private bool IsBottomRow()
+		{
+			if (this.Parent is not TableRows trs || trs.Parent is not Footer f || f.BottomRows == 0)
+				return false;
+			return trs.Items.IndexOf(this) >= trs.Items.Count - f.BottomRows;
+		}
 
             internal Visibility Visibility
 		{

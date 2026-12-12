@@ -21,7 +21,8 @@ namespace ReportTests
 
         // A 400pt page with no margins: a 20pt header, 20pt details, and a Footer of a 20pt row
         // and a 40pt row.
-        private static string Rdl(string custom) => $@"<?xml version=""1.0"" encoding=""UTF-8""?>
+        private static string Rdl(string custom, string details = DataRow, string footer = OnceRow,
+            string pageFoot = "PAGEFOOT") => $@"<?xml version=""1.0"" encoding=""UTF-8""?>
 <Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
   <Width>200pt</Width>
   <PageHeight>400pt</PageHeight><PageWidth>300pt</PageWidth>
@@ -36,20 +37,33 @@ namespace ReportTests
       <Header><TableRows><TableRow><Height>20pt</Height><TableCells>
         <TableCell><ReportItems><Textbox Name=""H""><Value>HEADER</Value></Textbox></ReportItems></TableCell>
       </TableCells></TableRow></TableRows></Header>
-      <Details><TableRows><TableRow><Height>20pt</Height><TableCells>
-        <TableCell><ReportItems><Textbox Name=""D""><Value>=Fields!Name.Value</Value></Textbox></ReportItems></TableCell>
-      </TableCells></TableRow></TableRows></Details>
-      <Footer><TableRows>
-        <TableRow><Height>20pt</Height><TableCells>
-          <TableCell><ReportItems><Textbox Name=""Once""><Value>ONCE</Value></Textbox></ReportItems></TableCell>
-        </TableCells></TableRow>
+      <Details><TableRows>{details}</TableRows></Details>
+      <Footer><TableRows>{footer}
         <TableRow><Height>40pt</Height><TableCells>
-          <TableCell><ReportItems><Textbox Name=""PageFoot""><Value>PAGEFOOT</Value></Textbox></ReportItems></TableCell>
+          <TableCell><ReportItems><Textbox Name=""PageFoot""><Value>{pageFoot}</Value></Textbox></ReportItems></TableCell>
         </TableCells></TableRow>
       </TableRows></Footer>
     </Table>
   </ReportItems></Body>
 </Report>";
+
+        private const string DataRow = @"<TableRow><Height>20pt</Height><TableCells>
+        <TableCell><ReportItems><Textbox Name=""D""><Value>=Fields!Name.Value</Value></Textbox></ReportItems></TableCell>
+      </TableCells></TableRow>";
+
+        private const string OnceRow = @"
+        <TableRow><Height>20pt</Height><TableCells>
+          <TableCell><ReportItems><Textbox Name=""Once""><Value>ONCE</Value></Textbox></ReportItems></TableCell>
+        </TableCells></TableRow>";
+
+        // A row of no height whose Rectangle breaks the page at its start or end, where hidden is
+        // false.
+        private static string BreakRow(string name, string at, string hidden = "false") => $@"
+        <TableRow><Height>0pt</Height><TableCells>
+          <TableCell><ReportItems><Rectangle Name=""{name}""><Visibility><Hidden>{hidden}</Hidden></Visibility>
+            <PageBreakAt{at}>true</PageBreakAt{at}>
+            <ReportItems><Textbox Name=""{name}T""><Value></Value></Textbox></ReportItems></Rectangle></ReportItems></TableCell>
+        </TableCells></TableRow>";
 
         private const string OneRowAtBottom = "\n      <Custom><FooterRowsAtBottomOfPage>1</FooterRowsAtBottomOfPage></Custom>";
 
@@ -116,6 +130,74 @@ namespace ReportTests
             var last = pages.Last();
             Assert.That(last.Single(t => t.Text == "PAGEFOOT").Y,
                 Is.EqualTo(last.Single(t => t.Text == "ONCE").Y + 20f).Within(0.5f));
+        }
+
+
+        // Each page ends with the bottom rows once, at its foot, and the rows on it above them.
+        private static void AssertBottomRowsOnEveryPage(List<List<PageText>> pages)
+        {
+            foreach (var page in pages)
+            {
+                var foot = page.Where(t => t.Text == "PAGEFOOT").ToList();
+                Assert.That(foot, Has.Count.EqualTo(1), "PAGEFOOT on page " + pages.IndexOf(page));
+                Assert.That(foot[0].Y, Is.EqualTo(360f).Within(0.5f));
+            }
+        }
+
+        [Test]
+        public async Task BottomRows_PrintOnAPageARowBreaksAtItsEnd()
+        {
+            // A break row after the second record ends the first page there.
+            string details = DataRow + BreakRow("Brk", "End", "=Fields!Name.Value &lt;&gt; \"ROW-1\"");
+            var pages = await Printed(Rdl(OneRowAtBottom, details), 4);
+
+            Assert.That(pages, Has.Count.EqualTo(2));
+            Assert.That(pages[0].Select(t => t.Text).Where(t => t.StartsWith("ROW-")), Is.EqualTo(new[] { "ROW-0", "ROW-1" }));
+            AssertBottomRowsOnEveryPage(pages);
+            Assert.That(pages[1].Count(t => t.Text == "ONCE"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task BottomRows_PrintOnAPageARowBreaksAtItsStart()
+        {
+            // A break row before the third record ends the first page after the second.
+            string details = BreakRow("Brk", "Start", "=Fields!Name.Value &lt;&gt; \"ROW-2\"") + DataRow;
+            var pages = await Printed(Rdl(OneRowAtBottom, details), 4);
+
+            Assert.That(pages, Has.Count.EqualTo(2));
+            Assert.That(pages[1].Select(t => t.Text).Where(t => t.StartsWith("ROW-")), Is.EqualTo(new[] { "ROW-2", "ROW-3" }));
+            AssertBottomRowsOnEveryPage(pages);
+        }
+
+        [Test]
+        public async Task BottomRows_PrintOnAPageAFooterRowBreaks()
+        {
+            // The Footer's rows above the bottom rows break the page between them.
+            string footer = OnceRow + BreakRow("Brk", "End") + @"
+        <TableRow><Height>20pt</Height><TableCells>
+          <TableCell><ReportItems><Textbox Name=""After""><Value>AFTER</Value></Textbox></ReportItems></TableCell>
+        </TableCells></TableRow>";
+            var pages = await Printed(Rdl(OneRowAtBottom, footer: footer), 3);
+
+            Assert.That(pages, Has.Count.EqualTo(2));
+            Assert.That(pages[0].Any(t => t.Text == "ONCE"), Is.True);
+            Assert.That(pages[1].Any(t => t.Text == "AFTER"), Is.True);
+            AssertBottomRowsOnEveryPage(pages);
+        }
+
+        // A break after the last record: the first page's bottom rows and the last page's are
+        // both printed for that record.
+        [TestCase("=\"PAGE \" &amp; Globals!PageNumber", "")]
+        [TestCase("=\"PAGE \" &amp; Globals!PageNumber &amp; \" OF \" &amp; Globals!TotalPages", " OF 2")]
+        public async Task BottomRows_ShowEachPagesOwnNumber_ForTheSameRow(string pageFoot, string ofTotal)
+        {
+            string details = DataRow + BreakRow("Brk", "End", "=Fields!Name.Value &lt;&gt; \"ROW-1\"");
+            var pages = await Printed(Rdl(OneRowAtBottom, details, pageFoot: pageFoot), 2);
+
+            Assert.That(pages, Has.Count.EqualTo(2));
+            for (int i = 0; i < pages.Count; i++)
+                Assert.That(pages[i].Where(t => t.Text.StartsWith("PAGE ")).Select(t => t.Text),
+                    Is.EqualTo(new[] { "PAGE " + (i + 1) + ofTotal }));
         }
     }
 }
