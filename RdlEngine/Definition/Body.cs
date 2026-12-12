@@ -188,6 +188,13 @@ namespace Majorsilence.Reporting.Rdl
 			set {  _Columns = value; }
 		}
 
+		/// <summary>
+		/// The body's columns are filled across then down (ReportDefn.ColumnsAcrossThenDown): a table's
+		/// detail records go one to a column along a line, and a full page starts a new page, not a new
+		/// column.
+		/// </summary>
+		internal bool AcrossThenDown => _Columns > 1 && OwnerReport.ColumnsAcrossThenDown;
+
 		internal int GetCurrentColumn(Report rpt)
 		{
 			OInt cc = rpt.Cache.Get(this, "currentcolumn") as OInt;
