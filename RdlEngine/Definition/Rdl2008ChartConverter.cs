@@ -67,8 +67,21 @@ namespace Majorsilence.Reporting.Rdl
             // Dropped silently until now: chart-level styling the engine has no model for.
             if (Child (chart, "ChartThreeDProperties") != null)
                 unsupported.Add ("3D properties");
-            if (Child (chart, "ChartCustomPaletteColors") != null)
-                unsupported.Add ("custom palette colours");
+            // Custom palette colours carry over in order; one given by an expression cannot.
+            var customColours = Kids (Child (chart, "ChartCustomPaletteColors"), "ChartCustomPaletteColor");
+            if (customColours.Count > 0) {
+                var list = El (doc, ns, "CustomPaletteColors");
+                foreach (var colour in customColours) {
+                    if (colour.InnerText.TrimStart ().StartsWith ("=")) {
+                        unsupported.Add ("custom palette colours given by an expression");
+                        list = null;
+                        break;
+                    }
+                    list.AppendChild (El (doc, ns, "CustomPaletteColor", colour.InnerText.Trim ()));
+                }
+                if (list != null)
+                    result.AppendChild (list);
+            }
             if (Child (chart, "ChartBorderSkin") != null)
                 unsupported.Add ("a border skin");
 
@@ -487,10 +500,18 @@ namespace Majorsilence.Reporting.Rdl
                 result.AppendChild (titles);
             }
 
+            var customColours = Kids (Child (chart, "CustomPaletteColors"), "CustomPaletteColor");
+            if (customColours.Count > 0) {
+                var colours = El (doc, ns, "ChartCustomPaletteColors");
+                foreach (var colour in customColours)
+                    colours.AppendChild (El (doc, ns, "ChartCustomPaletteColor", colour.InnerText.Trim ()));
+                result.AppendChild (colours);
+            }
+
             // Everything else (position, size, dataset, style, filters, palette, ...) is spelled the same.
             string[] engineOnly = { "Type", "Subtype", "CategoryGroupings", "SeriesGroupings", "ChartData", "CategoryAxis",
                 "ValueAxis", "Legend", "Title", "PlotArea", "PointWidth", "ThreeDProperties", "ChartElementOutput",
-                "RenderAsVector", "HyNewOnderfulVector" };
+                "RenderAsVector", "HyNewOnderfulVector", "CustomPaletteColors" };
             foreach (XmlNode node in chart.ChildNodes) {
                 if (node is XmlElement e && Array.IndexOf (engineOnly, e.LocalName) < 0)
                     result.AppendChild (e.CloneNode (true));
