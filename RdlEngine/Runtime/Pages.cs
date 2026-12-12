@@ -171,6 +171,10 @@ namespace Majorsilence.Reporting.Rdl
                 if (!placed.Contains(pt))
                     continue;
                 SetPageGlobals(pt.Page);
+                // The textbox keeps the value it last worked out for a row, and the same box can
+                // print for the same row on two pages (a table's bottom rows): each is worked out
+                // again with its own page's number.
+                TextboxRuntime.GetTextboxRuntime(Report, tb).LastRow = null;
                 string t = await tb.RunText(Report, row).ConfigureAwait(false);
                 pt.Text = t == null ? t : Textbox.LineBreaksAsLineFeeds(t);
             }
