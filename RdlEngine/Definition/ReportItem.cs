@@ -715,7 +715,9 @@ namespace Majorsilence.Reporting.Rdl
 			{		// Stay on same page but move to new column
 				p.XOffset = 
 					((OwnerReport.Width.Points + b.ColumnSpacing.Points) * ccol);
-				p.YOffset = top;
+				// Level with the first column where the table started on this page, below what is
+				// above it in the body, when the report asks for it (ReportDefn.ColumnsStartLevel).
+				p.YOffset = OwnerReport.ColumnsStartLevel && !float.IsNaN(p.ColumnTop) ? p.ColumnTop : top;
 				p.SetEmpty();			// consider this page empty
 			}
 			else
