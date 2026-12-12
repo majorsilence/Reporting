@@ -263,7 +263,8 @@ namespace Majorsilence.Reporting.Rdl
 						break;
 					case "custom":
 						_Customer = new Custom(this, null, xNodeLoop);
-						_Kerning = KerningOf(_Customer);
+						_Kerning = string.Equals(CustomValue(_Customer, "Kerning"), "true", StringComparison.OrdinalIgnoreCase);
+						_ColumnsAcrossThenDown = string.Equals(CustomValue(_Customer, "ColumnDirection"), "AcrossThenDown", StringComparison.OrdinalIgnoreCase);
 						break;
 					default:
 						// don't know this element - log it
@@ -599,14 +600,25 @@ namespace Majorsilence.Reporting.Rdl
 		/// </summary>
 		internal bool Kerning => _Kerning;
 
-		private static bool KerningOf(Custom custom)
+		bool _ColumnsAcrossThenDown;
+
+		/// <summary>
+		/// The report's <c>&lt;Custom&gt;&lt;ColumnDirection&gt;AcrossThenDown&lt;/ColumnDirection&gt;&lt;/Custom&gt;</c>:
+		/// with the body in more than one column, a table's detail rows fill a line of columns left to right,
+		/// one record to a column, before stepping down to the next line, as a sheet of labels prints. The
+		/// default, DownThenAcross, fills a column to the foot of the page before starting the next.
+		/// </summary>
+		internal bool ColumnsAcrossThenDown => _ColumnsAcrossThenDown;
+
+		// The text of the named element directly under the report's Custom element, or null.
+		private static string CustomValue(Custom custom, string name)
 		{
 			foreach (XmlNode xNode in custom.CustomXmlNode.ChildNodes)
 			{
-				if (xNode.Name == "Kerning")
-					return string.Equals(xNode.InnerText.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+				if (xNode.Name == name)
+					return xNode.InnerText.Trim();
 			}
-			return false;
+			return null;
 		}
 
 		internal string Name

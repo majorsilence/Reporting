@@ -108,10 +108,22 @@ namespace Majorsilence.Reporting.Rdl
 
 			Page p;
 
+			// Body columns filled across then down: each record prints in the next column of the
+			// line, at the line's top, and the line after the last column starts below the tallest
+			// record in it. A record that does not fit starts a new page, in its first column.
+			Body body = OwnerReport.Body;
+			bool across = body.AcrossThenDown && OwnerReport.Subreport == null && OwnerTable.Parent?.Parent == body;
+			float columnStep = across ? OwnerReport.Width.Points + body.ColumnSpacing.Points : 0;
+			int column = 0;
+			Page linePage = pgs.CurrentPage;
+			float lineTop = linePage.YOffset, lineBottom = lineTop;
+
 			Row row;
 			for (int r=start; r <= end; r++)
 			{
 				p = pgs.CurrentPage;			// this can change after running a row
+				Page recordPage = p;
+				float recordTop = p.YOffset;
 				row = rs.Data[r];
 				float hrows = await HeightOfRows(pgs, row).ConfigureAwait(false);	// height of all the rows in the details
 				float height = p.YOffset + hrows;
@@ -134,9 +146,16 @@ namespace Majorsilence.Reporting.Rdl
 				}
 				else if (height > pgs.BottomOfPage && !p.IsEmpty())
 				{
+					if (across)
+					{	// the page's footer goes below the last line, from the left edge
+						p.XOffset = 0;
+						p.YOffset = lineBottom;
+					}
                     await OwnerTable.RunPageFooter(pgs, row, false).ConfigureAwait(false);
 					p = OwnerTable.RunPageNew(pgs, p);
                     await OwnerTable.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
+					recordPage = pgs.CurrentPage;
+					recordTop = recordPage.YOffset;
 					OwnerTable.BeginBeneath(pgs.Report);
                     await _TableRows.RunPage(pgs, row, true).ConfigureAwait(false);   // force checking since header + hrows might be > BottomOfPage
                 }
@@ -148,6 +167,43 @@ namespace Majorsilence.Reporting.Rdl
 				// A record's rows print over what one of them draws beneath; the next record
 				// prints below it (see Table.HoldBeneath).
 				OwnerTable.EndBeneath(pgs);
+
+				if (across)
+				{
+					p = pgs.CurrentPage;
+					if (p != recordPage)
+					{	// the record ran on to another page: the next line starts below it
+						column = 0;
+						linePage = p;
+						lineTop = lineBottom = p.YOffset;
+						p.XOffset = 0;
+						continue;
+					}
+					if (recordPage != linePage)
+					{	// the record started a new page, in its first column
+						column = 0;
+						linePage = recordPage;
+						lineTop = lineBottom = recordTop;
+					}
+					lineBottom = Math.Max(lineBottom, p.YOffset);
+					if (++column < body.Columns)
+					{
+						p.XOffset = columnStep * column;
+						p.YOffset = lineTop;
+					}
+					else
+					{
+						column = 0;
+						p.XOffset = 0;
+						p.YOffset = lineTop = lineBottom;
+					}
+				}
+			}
+			if (across && column > 0)
+			{	// what follows the records prints below their last line, from the left edge
+				p = pgs.CurrentPage;
+				p.XOffset = 0;
+				p.YOffset = lineBottom;
 			}
 			return;
 		}

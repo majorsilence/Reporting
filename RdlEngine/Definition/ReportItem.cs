@@ -711,7 +711,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			float top = OwnerReport.TopOfPage;	// calc top of page
 
-			if (ccol < b.Columns)
+			if (ccol < b.Columns && !b.AcrossThenDown)
 			{		// Stay on same page but move to new column
 				p.XOffset = 
 					((OwnerReport.Width.Points + b.ColumnSpacing.Points) * ccol);
