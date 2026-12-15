@@ -1034,6 +1034,10 @@ namespace Majorsilence.Reporting.Rdl
 						case "varp":
 							result = new FunctionAggrRvVarp(_DataCache, args[0], scope);
 							break;
+						case "aggregate":
+							// The values so far, in order, as Aggregate gives them all.
+							result = new FunctionAggrRvArray(_DataCache, args[0], scope);
+							break;
 						default:
 							throw new ParserException(string.Format(Strings.Parser_ErrorP_RunningValueNotSupported, aggrFunc) + GetLocationInfo(curToken));
 					}
