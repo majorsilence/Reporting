@@ -21,7 +21,7 @@ namespace Majorsilence.Reporting.Rdl
 		int _Perspective;	// Represents the percent of perspective
 							//  Applies only for Perspective projection
 		int _HeightRatio;	// Ratio between height and width
-		int _DepthRatio;	// Ration between depth and width
+		double _DepthRatio;	// Ratio between depth and width, as a percentage (a pie's side: of the chart's width)
 		ThreeDPropertiesShadingEnum _Shading;	// Default: None
 		int _GapDepth;		// Percent depth gap between 3D bars and columns
 		int _WallThickness;	// Percent thickness of outer walls
@@ -72,7 +72,8 @@ namespace Majorsilence.Reporting.Rdl
 						_HeightRatio = XmlUtil.Integer(xNodeLoop.InnerText);
 						break;
 					case "depthratio":
-						_DepthRatio = XmlUtil.Integer(xNodeLoop.InnerText);
+						_DepthRatio = double.TryParse(xNodeLoop.InnerText, System.Globalization.NumberStyles.Float,
+							System.Globalization.CultureInfo.InvariantCulture, out double depth) ? depth : 0;
 						break;
 					case "shading":
 						_Shading = ThreeDPropertiesShading.GetStyle(xNodeLoop.InnerText, OwnerReport.rl);
@@ -136,7 +137,7 @@ namespace Majorsilence.Reporting.Rdl
 			set {  _HeightRatio = value; }
 		}
 
-		internal int DepthRatio
+		internal double DepthRatio
 		{
 			get { return  _DepthRatio; }
 			set {  _DepthRatio = value; }

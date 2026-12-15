@@ -62,7 +62,7 @@ namespace Majorsilence.Reporting.Rdl
 				if (ChartDefn.Type == ChartTypeEnum.Doughnut)
                     await DrawPlotAreaDoughnut(rpt, g).ConfigureAwait(false);
 				else
-                    await DrawPlotAreaPie(rpt, g).ConfigureAwait(false);
+                    await DrawPlotAreaPie(rpt, g, lRect).ConfigureAwait(false);
 
                 await DrawLegend(rpt, g, false, false).ConfigureAwait(false);
 			}
@@ -126,17 +126,48 @@ namespace Majorsilence.Reporting.Rdl
             await s.DrawBackgroundCircle(rpt, g, r, rect).ConfigureAwait(false);
 		}
 
-		async Task DrawPlotAreaPie(Report rpt, Draw2.Graphics g)
+		/// <summary>
+		/// The room the pies are drawn in: the plot area, less any part of it the legend covers.
+		/// Without Bounds the margins already keep the plot area clear of the legend; a plot
+		/// area given its place can run under it, and the pies then end a little short of it.
+		/// </summary>
+		System.Drawing.Rectangle PieRoom(System.Drawing.Rectangle legendRect)
 		{
-			int piesNeeded = CategoryCount; 
+			System.Drawing.Rectangle room = Layout.PlotArea;
+			if (ChartDefn.PlotArea?.Bounds == null || legendRect.IsEmpty || !legendRect.IntersectsWith(room))
+				return room;
+			int gap = new RSize(ChartDefn.OwnerReport, "5pt").PixelsX;
+			int roomCentre = room.Left + room.Width / 2;
+			if (legendRect.Left >= roomCentre)
+				room.Width = Math.Max(1, legendRect.Left - gap - room.Left);
+			else if (legendRect.Right <= roomCentre)
+			{
+				int right = room.Right;
+				room.X = Math.Min(right - 1, legendRect.Right + gap);
+				room.Width = right - room.X;
+			}
+			return room;
+		}
+
+		async Task DrawPlotAreaPie(Report rpt, Draw2.Graphics g, System.Drawing.Rectangle legendRect)
+		{
+			System.Drawing.Rectangle room = PieRoom(legendRect);
+			ThreeDProperties tilt = ChartDefn.ThreeDProperties;
+			if (tilt != null && tilt.Enabled)
+			{
+				await DrawPlotAreaTiltedPie(rpt, g, room, tilt).ConfigureAwait(false);
+				return;
+			}
+
+			int piesNeeded = CategoryCount;
 			int gapsNeeded = CategoryCount + 1;
 			int gapSize=13;
 
 			// Draw Plot area data
-			int widthPie = (int) ((Layout.PlotArea.Width - (gapsNeeded*gapSize)) / piesNeeded);
-			int maxHeight = (int) (Layout.PlotArea.Height);	
-			int maxPieSize = Math.Min(widthPie, maxHeight);
-			int pieLocY = Layout.PlotArea.Top + ((maxHeight - maxPieSize) / 2);
+			int widthPie = (int) ((room.Width - (gapsNeeded*gapSize)) / piesNeeded);
+			int maxHeight = (int) (room.Height);
+			int maxPieSize = PieDiameter(Math.Min(widthPie, maxHeight));
+			int pieLocY = room.Top + ((maxHeight - maxPieSize) / 2);
 
 			float startAngle;
 			float endAngle;
@@ -158,7 +189,7 @@ namespace Majorsilence.Reporting.Rdl
 			// Go and draw the pies
 			for (int iRow=1; iRow <= CategoryCount; iRow++)
 			{
-				double slotWidth = (double) (Layout.PlotArea.Width) / CategoryCount;
+				double slotWidth = (double) (room.Width) / CategoryCount;
 				double total=0;
 				for (int iCol=1; iCol <= SeriesCount; iCol++)
 				{
@@ -170,7 +201,7 @@ namespace Majorsilence.Reporting.Rdl
 				int pieSize = (int) (2 * Math.Sqrt(Math.PI * ((maxPieSize/2) * (maxPieSize/2) * total/maxCategory) / Math.PI));
 				// Each pie is centred in its category's share of the plot area, as it is centred
 				// in its height; it was drawn at the share's left edge.
-				int pieLocX=(int) (Layout.PlotArea.Left + ((iRow-1) * slotWidth) + (slotWidth - pieSize) / 2);
+				int pieLocX=(int) (room.Left + ((iRow-1) * slotWidth) + (slotWidth - pieSize) / 2);
 				for (int iCol=1; iCol <= SeriesCount; iCol++)
 				{
 					double v = await GetDataValue(rpt, iRow, iCol).ConfigureAwait(false);
@@ -183,6 +214,113 @@ namespace Majorsilence.Reporting.Rdl
 				}
 			}
 		}
+
+		// A pie's PointWidth, when it has one, is its diameter as a percentage of the room it has.
+		int PieDiameter(int room) =>
+			ChartDefn.PointWidth > 0 && ChartDefn.PointWidth < 100 ? (int) Math.Round(room * ChartDefn.PointWidth / 100.0) : room;
+
+		/// <summary>
+		/// A pie drawn as a disc seen at an angle, when its ThreeDProperties are Enabled.
+		/// Inclination is the tilt in degrees: 0 looks straight down on a circle, 90 is edge on,
+		/// and the top is drawn as an ellipse whose height is its width times (1 - Inclination / 90).
+		/// DepthRatio is the disc's thickness as a percentage of the chart's width, drawn below the
+		/// front half of the top in each slice's colour darkened. Rotation is where the first slice
+		/// starts, in degrees anticlockwise from three o'clock; the slices follow clockwise. The pie
+		/// is as wide as a flat one would be, the disc (top and side) is centred in the room, and no
+		/// slice is outlined.
+		/// </summary>
+		async Task DrawPlotAreaTiltedPie(Report rpt, Draw2.Graphics g, System.Drawing.Rectangle room, ThreeDProperties tilt)
+		{
+			double flatten = 1 - Math.Max(0, Math.Min(90, tilt.Inclination)) / 90.0;
+			float depth = (float) (Math.Max(0, tilt.DepthRatio) / 100.0 * Layout.Width);
+			double slotWidth = (double) room.Width / CategoryCount;
+			int diameter = PieDiameter((int) Math.Min(slotWidth, room.Height));
+			float a = diameter / 2f, b = (float) (a * flatten);
+			float cy = (float) (room.Top + (room.Height - (2 * b + depth)) / 2.0 + b);
+			double firstAngle = ((-tilt.Rotation % 360) + 360) % 360;
+
+			for (int iRow = 1; iRow <= CategoryCount; iRow++)
+			{
+				double total = 0;
+				for (int iCol = 1; iCol <= SeriesCount; iCol++)
+					total += await GetDataValue(rpt, iRow, iCol).ConfigureAwait(false);
+				if (!(total > 0))
+					continue;
+
+				float cx = (float) (room.Left + (iRow - 0.5) * slotWidth);
+				var brushes = new Draw2.Brush[SeriesCount];
+				var starts = new double[SeriesCount];
+				var ends = new double[SeriesCount];
+				double angle = firstAngle;
+				for (int iCol = 1; iCol <= SeriesCount; iCol++)
+				{
+					double v = await GetDataValue(rpt, iRow, iCol).ConfigureAwait(false);
+					brushes[iCol - 1] = await GetSeriesBrush(rpt, iRow, iCol).ConfigureAwait(false);
+					starts[iCol - 1] = angle;
+					angle += Math.Max(0, v) / total * 360;
+					ends[iCol - 1] = angle;
+				}
+
+				// The side shows below the front half of the top, angles 0 to 180 going clockwise
+				// from three o'clock; it is drawn first, the top over it.
+				if (depth > 0)
+				{
+					for (int i = 0; i < SeriesCount; i++)
+					{
+						for (int turn = 0; turn <= 1; turn++)
+						{
+							double lo = Math.Max(starts[i], 360 * turn), hi = Math.Min(ends[i], 360 * turn + 180);
+							if (hi > lo)
+								g.FillPolygon(Darker(brushes[i]), SidePoints(cx, cy, a, b, depth, lo, hi));
+						}
+					}
+				}
+				for (int i = 0; i < SeriesCount; i++)
+				{
+					if (ends[i] > starts[i])
+						g.FillPolygon(brushes[i], TopPoints(cx, cy, a, b, starts[i], ends[i]));
+				}
+			}
+		}
+
+		// The point at an angle round an ellipse, in degrees clockwise from three o'clock: the
+		// angle is the slice's own, round the disc, before the disc is tilted.
+		static System.Drawing.PointF Round(float cx, float cy, float a, float b, double degrees) =>
+			new System.Drawing.PointF(cx + (float) (a * Math.Cos(degrees * Math.PI / 180)), cy + (float) (b * Math.Sin(degrees * Math.PI / 180)));
+
+		static System.Drawing.PointF[] Arc(float cx, float cy, float a, float b, double from, double to)
+		{
+			int steps = Math.Max(2, (int) Math.Ceiling(Math.Abs(to - from) / 2));
+			var points = new System.Drawing.PointF[steps + 1];
+			for (int i = 0; i <= steps; i++)
+				points[i] = Round(cx, cy, a, b, from + (to - from) * i / steps);
+			return points;
+		}
+
+		static System.Drawing.PointF[] TopPoints(float cx, float cy, float a, float b, double from, double to)
+		{
+			var arc = Arc(cx, cy, a, b, from, to);
+			var points = new System.Drawing.PointF[arc.Length + 1];
+			points[0] = new System.Drawing.PointF(cx, cy);
+			Array.Copy(arc, 0, points, 1, arc.Length);
+			return points;
+		}
+
+		static System.Drawing.PointF[] SidePoints(float cx, float cy, float a, float b, float depth, double from, double to)
+		{
+			var top = Arc(cx, cy, a, b, from, to);
+			var bottom = Arc(cx, cy + depth, a, b, to, from);
+			var points = new System.Drawing.PointF[top.Length + bottom.Length];
+			top.CopyTo(points, 0);
+			bottom.CopyTo(points, top.Length);
+			return points;
+		}
+
+		// A slice's side is its colour at 78%.
+		static Draw2.Brush Darker(Draw2.Brush brush) =>
+			brush is Draw2.SolidBrush solid
+				? new Draw2.SolidBrush(System.Drawing.Color.FromArgb(solid.Color.A, (int) (solid.Color.R * 0.78), (int) (solid.Color.G * 0.78), (int) (solid.Color.B * 0.78)))
+				: brush;
 
 		// Calculate the size of the category axis
 		protected async Task<System.Drawing.Size> CategoryAxisSize(Report rpt, Draw2.Graphics g)
