@@ -155,6 +155,13 @@ namespace Majorsilence.Reporting.Rdl
 			_emptyItems = _items.Count;
 		}
 
+		// How many of the page's items are taken as no content at all (IsEmpty, SetEmpty).
+		internal int EmptyItems
+		{
+			get { return _emptyItems; }
+			set { _emptyItems = value; }
+		}
+
 		public int PageNumber
 		{
 			get { return _pageno; }

@@ -403,6 +403,10 @@ namespace Majorsilence.Reporting.Rdl
             // Calculate the xpositions of the columns
             await TableColumns.CalculateXPositions(r, GetOffsetCalc(r) + LeftCalc(r), row).ConfigureAwait(false);
 
+            // A header run on an empty page leaves the page taken as empty, so that a first row
+            // that does not fit under it is not moved off a page that holds only the header.
+            Page headerPage = pgs.CurrentPage;
+            int emptyItems = headerPage.EmptyItems;
             await RunPageHeader(pgs, FirstGroupsRow(r, wc), true, null).ConfigureAwait(false);
 
             if (wc.RecursiveGroup != null)
@@ -441,6 +445,13 @@ namespace Majorsilence.Reporting.Rdl
             //    _Footer.RunPage(pgs, lrow);
             //}
             EndBottomRows(pgs, wc);
+
+            // Once the table has run, what it printed there is content for the items after it in
+            // the body: a table of header rows alone (a band of the report above a details table,
+            // say) left the page empty, and the next table's header, or a text box, that did not
+            // fit under it was split across the page break instead of moving to the next page.
+            if (Parent?.Parent is Body && pgs.CurrentPage == headerPage && headerPage.EmptyItems > emptyItems)
+                headerPage.EmptyItems = emptyItems;
 
 			await RunPageRegionEnd(pgs).ConfigureAwait(false);
 
