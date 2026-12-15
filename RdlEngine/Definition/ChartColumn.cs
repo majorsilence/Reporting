@@ -736,6 +736,15 @@ namespace Majorsilence.Reporting.Rdl
             return;
         }
 
+        /// <summary>
+        /// Whether a column's data label is drawn in its bar, in the label's own alignment: a
+        /// stacked column's always, and a side-by-side column's when its label asks for the
+        /// Center position. Otherwise it is set above the bar, from its left edge.
+        /// </summary>
+        internal static bool LabelInBar(ChartSubTypeEnum subtype, DataLabelPositionEnum position) =>
+            subtype is ChartSubTypeEnum.Stacked or ChartSubTypeEnum.PercentStacked
+            || position == DataLabelPositionEnum.Center;
+
         async Task DrawColumnBar(Report rpt, Draw2.Graphics g, Draw2.Brush brush, System.Drawing.Rectangle rect, int iRow, int iCol)
         {
             if (rect.Height <= 0)
@@ -745,8 +754,8 @@ namespace Majorsilence.Reporting.Rdl
             g.FillRectangle(brush, rect);
             g.DrawRectangle(Draw2.Pens.Black, rect);
 
-            if ((ChartSubTypeEnum)Enum.Parse(typeof(ChartSubTypeEnum), await _ChartDefn.Subtype.EvaluateString(rpt, _row).ConfigureAwait(false)) == ChartSubTypeEnum.Stacked ||
-                (ChartSubTypeEnum)Enum.Parse(typeof(ChartSubTypeEnum), await _ChartDefn.Subtype.EvaluateString(rpt, _row).ConfigureAwait(false)) == ChartSubTypeEnum.PercentStacked)
+            var subtype = (ChartSubTypeEnum)Enum.Parse(typeof(ChartSubTypeEnum), await _ChartDefn.Subtype.EvaluateString(rpt, _row).ConfigureAwait(false));
+            if (LabelInBar(subtype, DataLabelPositionAt(iRow, iCol)))
             {
                 await DrawDataPoint(rpt, g, rect, iRow, iCol).ConfigureAwait(false);
             }

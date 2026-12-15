@@ -1222,6 +1222,10 @@ namespace Majorsilence.Reporting.Rdl
             await DrawDataPoint(rpt, g, System.Drawing.Point.Empty, rect, row, col).ConfigureAwait(false);
         }
 
+        /// <summary>The Position a data point's DataLabel asks for; Auto when it has none.</summary>
+        protected DataLabelPositionEnum DataLabelPositionAt(int row, int col) =>
+            (_DataDefn[row, col]?.DisplayItem as ChartExpression)?.DP?.DataLabel?.Position ?? DataLabelPositionEnum.Auto;
+
         async Task DrawDataPoint(Report rpt, Draw2.Graphics g, System.Drawing.Point p, System.Drawing.Rectangle rect, int row, int col)
         {
             MatrixCellEntry mce = _DataDefn[row, col];
