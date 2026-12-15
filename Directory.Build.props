@@ -45,6 +45,21 @@
     <PackageTags>rdl;rdlc;ssrs;reporting;reports;crystal-reports-alternative;cross-platform;dotnet</PackageTags>
   </PropertyGroup>
 
+  <!-- The macOS Native AOT binaries are built on Linux (build/build.cs, `-target=Aot -cross=osx`), because the
+       .NET SDK refuses to link Native AOT for another OS family ("Cross-OS native compilation is not
+       supported") and the macOS runners that could link it natively are the scarcest ones CI has.
+       StuDev.AotAnywhere does that link with zig against its own Apple linker stubs; its version is pinned in
+       global.json ("msbuild-sdks").
+
+       Only for an AOT publish of an osx-* RuntimeIdentifier from a host that is not a Mac. Left on for every
+       build, the package would also take over the link of the native Linux and macOS AOT builds, which are
+       fine as they are. PublishAot does not reach referenced projects (see below), so only the project being
+       published imports it. -->
+  <PropertyGroup>
+    <AotCrossOsx Condition="'$(AotCrossOsx)' == '' and '$(PublishAot)' == 'true' and $(RuntimeIdentifier.StartsWith('osx-')) and !$([MSBuild]::IsOSPlatform('OSX'))">true</AotCrossOsx>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="StuDev.AotAnywhere" Condition="'$(AotCrossOsx)' == 'true'" />
+
   <!-- Don't let AOT publish properties flow into referenced libraries. Passing -p:PublishAot=true on
        the command line otherwise propagates it as a global property to the multi-targeting library
        references (DataProviders, RdlCri, RdlEngine), which breaks their target-framework resolution

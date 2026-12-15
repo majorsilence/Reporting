@@ -108,6 +108,10 @@ jobs:
           path: Release-Builds/build-output/*.zip
           if-no-files-found: error
 
+  # The macOS binaries (osx-x64 and osx-arm64) are cross-built on Linux, so a release never waits for a
+  # macOS runner, the scarcest kind: `--cross=osx` links them with StuDev.AotAnywhere (see the Aot target
+  # in build/build.cs). Linux cannot run them, so that row also uploads the macOS smoke tests for
+  # verify-aot-osx below.
   aot:
     needs: version
     strategy:
@@ -121,8 +125,8 @@ jobs:
             os: ubuntu-24.04-arm
             args: --arch=arm64
           - name: osx
-            os: macos-latest
-            args: ""
+            os: ubuntu-latest
+            args: --cross=osx
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
@@ -139,6 +143,42 @@ jobs:
           name: release-aot-${{ matrix.name }}
           path: Release-Builds/build-output/*.zip
           if-no-files-found: error
+      # A .tar.gz, so the release job's "every *.zip" sweep does not attach it to the release.
+      - if: matrix.name == 'osx'
+        uses: actions/upload-artifact@v6
+        with:
+          name: aot-osx-smoke
+          path: Release-Builds/aot-osx-smoke.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  # Runs the cross-built macOS binaries on a real Mac: the AOT smoke tests, and the RdlCmd out of the
+  # release zip rendering a SQLite report (the AotVerify target).
+  #
+  # Deliberately NOT one of the release job's needs. The draft release is created without waiting for a
+  # macOS runner, and a human publishes it: check this job is green first. If it is red, the macOS zips
+  # in the draft do not work.
+  verify-aot-osx:
+    needs: aot
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-aot-osx
+          path: Release-Builds/build-output
+      - uses: actions/download-artifact@v4
+        with:
+          name: aot-osx-smoke
+          path: Release-Builds
+      - name: Run the cross-built macOS AOT binaries
+        run: dotnet build/build.cs -- --target=AotVerify
 
   release:
     needs: [version, packages, aot-windows, aot]

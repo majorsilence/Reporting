@@ -20,7 +20,10 @@
 //   Test              run the unit tests (everything except the Containers category)
 //   AllocationGate    fail when rendering allocates >20% more per report than docs/performance/allocation-baseline.json
 //   Aot               Native AOT RdlCmd / RdlNative / PdfNative for this OS, smoke-tested and zipped
-//                     (--arch=x64|arm64 picks the architecture on Linux; Windows and macOS build both)
+//                     (--arch=x64|arm64 picks the architecture on Linux; Windows and macOS build both).
+//                     --cross=osx, on Linux, builds the macOS zips instead (both architectures) and leaves
+//                     the smoke tests in Release-Builds/aot-osx-smoke.tar.gz for a Mac to run
+//   AotVerify         on a Mac: run those smoke tests and the RdlCmd out of the cross-built macOS zip
 //   AotPrecompiledCode  publish + run the build-time <Code> (RdlCodeGen) example under Native AOT (Linux)
 //   AotDatabases      the Native AOT report-engine smoke test against live PostgreSQL/MySQL/SQL Server (Linux)
 //   WasmPdf | WasmRdl | WasmViewers
@@ -36,6 +39,7 @@
 var target = Argument ("target", "Info");
 var configuration = Argument ("configuration", "Release");
 var arch = Argument ("arch", "x64");
+var cross = Argument ("cross", "");
 var wasmTestFont = Argument ("wasm-test-font", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
 
 const string framework = "net10.0";
@@ -43,6 +47,11 @@ const string mainSolution = "MajorsilenceReporting.slnx";
 const string gtkSolution = "MajorsilenceReporting-Linux-GtkViewer.slnx";
 
 var buildOutput = System.IO.Path.GetFullPath ("Release-Builds/build-output");
+// The macOS AOT smoke tests a Linux cross build could not run itself, handed to AotVerify. A .tar.gz and not a
+// .zip on purpose: release.yml attaches every *.zip among the run's artifacts to the release, and this is not
+// a release file. Outside build-output for the same reason.
+var osxSmokeTarball = System.IO.Path.GetFullPath ("Release-Builds/aot-osx-smoke.tar.gz");
+string[] aotSmokeTests = ["PdfAotSmokeTest", "RdlAotSmokeTest"];
 
 // ── Version ────────────────────────────────────────────────────────────────────────────────────────────
 // The version is the <Version> in Directory.Build.props, as it always was. A tag is a claim about that
@@ -171,6 +180,31 @@ void Publish (string project, string rid, bool aot, string outputDir = null)
     DotNetPublish (project, settings);
 }
 
+// The AOT RdlCmd must run a report against a real database: drivers are found by RegisterDataProvider
+// under AOT (RdlCmd/AotDataProviders.cs), not by loading their assemblies.
+void CheckAotRdlCmdSqliteReport (string rdlCmdExe, string label)
+{
+    var checkDir = Fresh (System.IO.Path.Combine (System.IO.Path.GetTempPath (), $"rdlcmd-aot-check-{Guid.NewGuid ():N}"));
+    try
+    {
+        CopyFile ("ReportTests/Reports/PushedDataCalculatedFieldTest.rdl", System.IO.Path.Combine (checkDir, "PushedDataCalculatedFieldTest.rdl"));
+        CopyFile ("Examples/northwindEF.db", System.IO.Path.Combine (checkDir, "northwindEF.db"));
+        Run (System.IO.Path.GetFullPath (rdlCmdExe),
+            $"\"/fPushedDataCalculatedFieldTest.rdl\" \"/tcsv\" \"/o{checkDir}\"", checkDir);
+        var csv = System.IO.File.ReadAllText (System.IO.Path.Combine (checkDir, "PushedDataCalculatedFieldTest.csv"));
+        if (!csv.Contains ("ALFKI"))
+            throw new CakeException ($"AOT RdlCmd ran but the SQLite report has no data: {csv}");
+        Information ($"AOT RdlCmd SQLite report check passed ({label}).");
+    }
+    finally
+    {
+        if (DirectoryExists (checkDir)) DeleteDirectory (checkDir, new DeleteDirectorySettings { Recursive = true, Force = true });
+    }
+}
+
+bool HostIsArm64 () =>
+    System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
+
 // ── Setup ──────────────────────────────────────────────────────────────────────────────────────────────
 Task ("Info")
     .Does (() =>
@@ -256,15 +290,31 @@ Task ("AllocationGate")
 
 // ── Native AOT ─────────────────────────────────────────────────────────────────────────────────────────
 // RdlCmd, RdlNative (rdlnative shared library) and PdfNative (pdfnative shared library) published with
-// PublishAot. AOT cannot cross-compile across OS families, so each OS builds its own: Linux one architecture
-// per run (--arch), Windows and macOS both. Before anything is zipped the AOT binaries are proven to run:
-// the Majorsilence.Pdf and report-engine smoke tests are published as AOT and executed, and the AOT RdlCmd
-// renders a SQLite report. Only the runner's own architecture can execute, so that is what gets smoke-tested.
+// PublishAot. The .NET SDK cannot link AOT for another OS family, so each OS builds its own: Linux one
+// architecture per run (--arch), Windows and macOS both. Before anything is zipped the AOT binaries are proven
+// to run: the Majorsilence.Pdf and report-engine smoke tests are published as AOT and executed, and the AOT
+// RdlCmd renders a SQLite report. Only the runner's own architecture can execute, so that is what gets
+// smoke-tested.
+//
+// --cross=osx is the exception CI uses for macOS, whose hosted runners are the ones a run waits longest for:
+// on Linux it publishes osx-x64 and osx-arm64, linked by StuDev.AotAnywhere (zig and Apple linker stubs; see
+// the AotCrossOsx comment in Directory.Build.props), and writes the same -osx.zip files a Mac would. Linux
+// cannot execute a Mach-O binary, so nothing is run here: the smoke tests are published for both
+// architectures and tarred for AotVerify to run on a Mac. Unlike a Mac's own build the output has no .dSYM
+// bundles, in line with the *.pdb and *.dbg the zips already leave out.
 Task ("Aot")
     .IsDependentOn ("Version")
     .Does (() =>
 {
-    var os = OsName ();
+    if (cross != "" && cross != "osx")
+        throw new CakeException ($"--cross must be osx, got '{cross}'.");
+    var crossOsx = cross == "osx";
+    // Proven from Linux only; a Mac needs no cross build, it links its own.
+    if (crossOsx && OsName () != "linux")
+        throw new CakeException ("--cross=osx runs on Linux. On a Mac, plain --target=Aot builds the macOS binaries.");
+
+    // The OS the binaries are FOR, which is the host's except under --cross.
+    var os = crossOsx ? "osx" : OsName ();
     var version = PropsVersion ();
     var exeSuffix = IsRunningOnWindows () ? ".exe" : "";
 
@@ -276,8 +326,7 @@ Task ("Aot")
         "windows" => new[] { "win-x64", "win-arm64" },
         _ => new[] { "osx-x64", "osx-arm64" },
     };
-    var nativeArm = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
-    var smokeRid = os switch { "linux" => rids[0], "windows" => "win-x64", _ => nativeArm ? "osx-arm64" : "osx-x64" };
+    var smokeRid = os switch { "linux" => rids[0], "windows" => "win-x64", _ => HostIsArm64 () ? "osx-arm64" : "osx-x64" };
 
     if (IsRunningOnWindows ())
         DotNetBuild (mainSolution, new DotNetBuildSettings { Configuration = configuration, MSBuildSettings = new DotNetMSBuildSettings ().WithProperty ("GeneratePackageOnBuild", "false") });
@@ -287,32 +336,30 @@ Task ("Aot")
         foreach (var rid in rids)
             Publish (project, rid, aot: true, outputDir: AotDir (project, rid));
 
-    // Native AOT verification: run the smoke tests as real AOT binaries, not just check that they compiled.
-    foreach (var smoke in new[] { "PdfAotSmokeTest", "RdlAotSmokeTest" })
+    if (crossOsx)
     {
-        var outDir = $"Examples/{smoke}/bin/{configuration}/{framework}/{smokeRid}/publish";
-        Publish ($"Examples/{smoke}", smokeRid, aot: true, outputDir: outDir);
-        Information ($"Running {smoke} ({smokeRid})...");
-        Run (System.IO.Path.GetFullPath ($"{outDir}/{smoke}{exeSuffix}"), "");
+        // Nothing built here can run here. Both architectures, so whichever Mac verifies finds its own.
+        var smokeRoot = Fresh ("Release-Builds/aot-osx-smoke");
+        foreach (var rid in rids)
+            foreach (var smoke in aotSmokeTests)
+                Publish ($"Examples/{smoke}", rid, aot: true, outputDir: $"{smokeRoot}/{rid}/{smoke}");
+        // tar, not the Zip helper: see osxSmokeTarball. It keeps the executable bit as well.
+        if (FileExists (osxSmokeTarball)) DeleteFile (osxSmokeTarball);
+        Run ("tar", $"czf \"{osxSmokeTarball}\" -C Release-Builds aot-osx-smoke");
+        Information ($"macOS smoke tests for AotVerify -> {osxSmokeTarball}");
     }
+    else
+    {
+        // Native AOT verification: run the smoke tests as real AOT binaries, not just check that they compiled.
+        foreach (var smoke in aotSmokeTests)
+        {
+            var outDir = $"Examples/{smoke}/bin/{configuration}/{framework}/{smokeRid}/publish";
+            Publish ($"Examples/{smoke}", smokeRid, aot: true, outputDir: outDir);
+            Information ($"Running {smoke} ({smokeRid})...");
+            Run (System.IO.Path.GetFullPath ($"{outDir}/{smoke}{exeSuffix}"), "");
+        }
 
-    // The AOT RdlCmd must run a report against a real database: drivers are found by RegisterDataProvider
-    // under AOT (RdlCmd/AotDataProviders.cs), not by loading their assemblies.
-    var checkDir = Fresh (System.IO.Path.Combine (System.IO.Path.GetTempPath (), $"rdlcmd-aot-check-{Guid.NewGuid ():N}"));
-    try
-    {
-        CopyFile ("ReportTests/Reports/PushedDataCalculatedFieldTest.rdl", System.IO.Path.Combine (checkDir, "PushedDataCalculatedFieldTest.rdl"));
-        CopyFile ("Examples/northwindEF.db", System.IO.Path.Combine (checkDir, "northwindEF.db"));
-        Run (System.IO.Path.GetFullPath ($"{AotDir ("RdlCmd", smokeRid)}/RdlCmd{exeSuffix}"),
-            $"\"/fPushedDataCalculatedFieldTest.rdl\" \"/tcsv\" \"/o{checkDir}\"", checkDir);
-        var csv = System.IO.File.ReadAllText (System.IO.Path.Combine (checkDir, "PushedDataCalculatedFieldTest.csv"));
-        if (!csv.Contains ("ALFKI"))
-            throw new CakeException ($"AOT RdlCmd ran but the SQLite report has no data: {csv}");
-        Information ($"AOT RdlCmd SQLite report check passed ({smokeRid}).");
-    }
-    finally
-    {
-        if (DirectoryExists (checkDir)) DeleteDirectory (checkDir, new DeleteDirectorySettings { Recursive = true, Force = true });
+        CheckAotRdlCmdSqliteReport ($"{AotDir ("RdlCmd", smokeRid)}/RdlCmd{exeSuffix}", smokeRid);
     }
 
     // Stage <folder>/<rid>/publish/... (+ the C header for the shared libraries) and zip it.
@@ -345,6 +392,36 @@ Task ("Aot")
                 Zip ($"{version}-{p.Folder}-{os}-{a}.zip", roots);
             }
     }
+});
+
+// The other half of `Aot --cross=osx`: on a Mac, run what Linux built but could not execute. Expects that
+// build's two outputs where it left them (CI downloads the artifacts there): the smoke tests in
+// Release-Builds/aot-osx-smoke.tar.gz, and the release zips in Release-Builds/build-output. RdlCmd is taken
+// out of its zip, so the binary checked is the one that ships, executable bit included. As with a native
+// build, only this Mac's own architecture is run.
+Task ("AotVerify")
+    .Does (() =>
+{
+    if (!IsRunningOnMacOs ())
+        throw new CakeException ("AotVerify runs the macOS AOT binaries, so it needs a Mac.");
+    if (!FileExists (osxSmokeTarball))
+        throw new CakeException ($"{osxSmokeTarball} not found: build it with --target=Aot --cross=osx on Linux.");
+    var rdlCmdZips = GetFiles ($"{buildOutput}/*-majorsilence-reporting-rdlcmd-aot-osx.zip");
+    if (rdlCmdZips.Count != 1)
+        throw new CakeException ($"Expected one *-majorsilence-reporting-rdlcmd-aot-osx.zip in {buildOutput}, found {rdlCmdZips.Count}.");
+
+    var rid = HostIsArm64 () ? "osx-arm64" : "osx-x64";
+    var work = TempDir ("aot-osx-verify");
+    Run ("tar", $"xzf \"{osxSmokeTarball}\" -C \"{work}\"");
+    foreach (var smoke in aotSmokeTests)
+    {
+        Information ($"Running {smoke} ({rid}, cross-built)...");
+        Run (System.IO.Path.Combine (work, "aot-osx-smoke", rid, smoke, smoke), "");
+    }
+
+    // unzip(1) restores the Unix modes the Zip helper recorded.
+    Run ("unzip", $"-q \"{rdlCmdZips.First ().FullPath}\" -d \"{work}\"");
+    CheckAotRdlCmdSqliteReport (System.IO.Path.Combine (work, "majorsilence-reporting-rdlcmd-aot", rid, "publish", "RdlCmd"), $"{rid}, cross-built");
 });
 
 // ── Release zips and NuGet packages ────────────────────────────────────────────────────────────────────

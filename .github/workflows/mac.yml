@@ -10,7 +10,41 @@ on:
     branches: [main, "release/**"]
 
 jobs:
+  # The macOS Native AOT binaries, cross-built on Linux exactly as release.yml builds them
+  # (`--cross=osx`, see the Aot target in build/build.cs), so the only thing left for a macOS runner
+  # to do with them is run them. Linux cannot.
+  aot-osx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Build AOT macOS (cross-built on Linux)
+        id: aot_build
+        run: dotnet build/build.cs -- --target=Aot --cross=osx
+      - name: Archive AOT artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: majorsilence-reporting-aot-osx-${{ steps.aot_build.outputs.version }}
+          path: Release-Builds/build-output/*.zip
+          retention-days: 1
+      - name: Archive the macOS AOT smoke tests
+        uses: actions/upload-artifact@v6
+        with:
+          name: aot-osx-smoke
+          path: Release-Builds/aot-osx-smoke.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  # Waits for aot-osx so its last steps can run what that job built. `!cancelled()` keeps the macOS
+  # build and tests running when the cross build failed; the workflow is red either way.
   mac-build:
+    needs: aot-osx
+    if: ${{ !cancelled() }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v6
@@ -33,12 +67,19 @@ jobs:
           name: unit tests
           path: "**/TestResults/*.trx"
           reporter: dotnet-trx
-      - name: Build AOT macOS
-        id: aot_build
-        run: dotnet build/build.cs -- --target=Aot
-      - name: Archive AOT artifacts
-        uses: actions/upload-artifact@v6
+      - name: Download the cross-built macOS AOT zips
+        if: needs.aot-osx.result == 'success'
+        uses: actions/download-artifact@v4
         with:
-          name: majorsilence-reporting-aot-osx-${{ steps.aot_build.outputs.version }}
-          path: Release-Builds/build-output/*.zip
-          retention-days: 1
+          pattern: majorsilence-reporting-aot-osx-*
+          merge-multiple: true
+          path: Release-Builds/build-output
+      - name: Download the macOS AOT smoke tests
+        if: needs.aot-osx.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: aot-osx-smoke
+          path: Release-Builds
+      - name: Run the cross-built macOS AOT binaries
+        if: needs.aot-osx.result == 'success'
+        run: dotnet build/build.cs -- --target=AotVerify
