@@ -59,6 +59,9 @@ namespace Majorsilence.Reporting.Rdl
 		float _TabStopPoints = TabStopPoints;	// how far apart the tab stops are; see TabStopIntervalOf
 		bool _TotalPagesLater;	// a body box reading Globals!TotalPages: run again once the page count is known
 		float? _WrapInsetPoints;	// how much narrower its lines break than they are drawn; see WrapInsetPoints
+		string _LineBreakFont;	// the report's LineBreakFont its lines break by, or null; see BreakLines
+		int _LineBreakWidth;	//   and how wide a line may be, in the font's units
+		float _LinesDrop;	//   and how much lower its lines are drawn when there is more than one
 		List<string> _ExprReferences;	// array of names of expressions that reference this Textbox;
 								//  only needed for page header/footer references 
 
@@ -113,6 +116,7 @@ namespace Majorsilence.Reporting.Rdl
 			
 			_NoWrap = NoWrapOf(Custom);
 			_TabStopPoints = TabStopIntervalOf(r, Custom);
+			ReadLineBreaks(r);
 
 			if (_Value == null)
 				OwnerReport.rl.LogError(8, "Textbox value not specified for " + (this.Name == null? "'name not specified'": this.Name.Nm));
@@ -163,6 +167,49 @@ namespace Majorsilence.Reporting.Rdl
 			}
 			return TabStopPoints;
 		}
+
+		// <Custom><LineBreaks Font="F" Width="663" Drop="1.05pt"/></Custom> breaks the box's lines by
+		// the character widths of the report's LineBreakFont F, at most 663 of its units to a line,
+		// in place of the drawn font's widths against the box's. Drop, where given, is how much
+		// lower the lines are drawn when the value prints more than one: Crystal Reports places a
+		// field of one line by one rule and a field of several as it places a text object, whose
+		// first baseline is a little lower. The box is no taller for it.
+		private void ReadLineBreaks(ReportDefn r)
+		{
+			if (Custom == null)
+				return;
+			foreach (XmlNode xNode in Custom.CustomXmlNode.ChildNodes)
+			{
+				if (xNode.Name != "LineBreaks")
+					continue;
+				if (xNode.Attributes["Font"]?.Value is { Length: > 0 } font
+					&& LineBreakFont.TryUnits(xNode, "Width", out int width) && width > 0)
+				{
+					_LineBreakFont = font;
+					_LineBreakWidth = width;
+					if (xNode.Attributes["Drop"]?.Value is { Length: > 0 } drop)
+						_LinesDrop = new RSize(r, drop).Points;
+				}
+				return;
+			}
+		}
+
+		// The text with its lines broken as the box's LineBreaks asks, each break a line feed, and
+		// whether they are: not for a box without one, a text with a tab, whose stops the widths
+		// do not say, one with a character they do not hold, or one worked out again once the
+		// page count is known. Such a text is drawn and measured as it stands, never wrapped again.
+		private bool BreakLines(ref string text)
+		{
+			if (_LineBreakFont == null || string.IsNullOrEmpty(text) || _NoWrap && !_CanGrow || _TotalPagesLater
+				|| text.IndexOf('\t') >= 0
+				|| OwnerReport.LineBreakFontOf(_LineBreakFont)?.Break(text, _LineBreakWidth) is not string broken)
+				return false;
+			text = broken;
+			return true;
+		}
+
+		// Wide enough that a text BreakLines has broken is never broken again.
+		private const float UnwrappedPoints = 1000000f;
 
 		// Handle parsing of function in final pass
 		async override internal Task FinalPass()
@@ -312,13 +359,21 @@ namespace Majorsilence.Reporting.Rdl
 			bool html = TryIsHtml(out bool pageIsHtml) ? pageIsHtml : await IsHtml(r, row).ConfigureAwait(false);
 			if (!html && t != null)
 				t = LineBreaksAsLineFeeds(t);
+			string drawn = t;
+			bool broken = !html && BreakLines(ref drawn);
 			if (!html && t != null && t.IndexOf('\t') >= 0)
-				t = await ExpandTabs(r, pgs.G, row, t).ConfigureAwait(false);
+				drawn = t = await ExpandTabs(r, pgs.G, row, t).ConfigureAwait(false);
 			if (html)
 				pt = pth = new PageTextHtml(t);
 			else
-				pt = new PageText(t);
+				pt = new PageText(drawn);
             await SetPagePositionAndStyle(r, pt, row).ConfigureAwait(false);
+			if (_LinesDrop != 0 && !html && drawn != null && drawn.TrimEnd('\n').IndexOf('\n') >= 0)
+			{
+				pt.SI = (StyleInfo) pt.SI.Clone();		// the style may be shared with other items
+				pt.SI.PaddingTop += _LinesDrop;
+				pt.SI.PaddingBottom -= _LinesDrop;
+			}
 			if (this.CanGrow && tbr.RunHeight == 0)	// when textbox is in a DataRegion this will already be called
 			{
                 await RunTextCalcHeight(r, pgs.G, row, pt as PageTextHtml).ConfigureAwait(false);
@@ -332,11 +387,11 @@ namespace Majorsilence.Reporting.Rdl
 			// laid out in narrow columns relies on a cell's text running on over the empty cells
 			// beside it - cut to the column, such a cell would print nothing at all.
 			// A box asked not to wrap is cut at its sides wherever it is: it has asked for that.
-			pt.NoWrap = _NoWrap && !this.CanGrow;
+			pt.NoWrap = _NoWrap && !this.CanGrow || broken;
 			pt.WrapInset = WrapInsetPoints;
 			if (pth != null)
 				pth.TabStopInterval = _TabStopPoints;
-			pt.ClipSides = !this.CanGrow && (pt.NoWrap || !this.IsTableOrMatrixCell(r));
+			pt.ClipSides = !this.CanGrow && (_NoWrap || !this.IsTableOrMatrixCell(r));
 
             // check TextAlign: if General then correct based on data type
             if (pt.SI.TextAlign == TextAlignEnum.General)
@@ -462,6 +517,8 @@ namespace Majorsilence.Reporting.Rdl
 				padV = await Style.EvalPaddingTop(rpt, row).ConfigureAwait(false) + await Style.EvalPaddingBottom(rpt, row).ConfigureAwait(false);
 			}
 			wrapPoints -= WrapInsetPoints;
+			if (pt.NoWrap)
+				wrapPoints = UnwrappedPoints;		// its lines are broken already (BreakLines)
 			bool html = pt is PageTextHtml;
 			float lineH = await MeasureTextHeightPoints(rpt, g, "Xg", row, wrapPoints, html).ConfigureAwait(false);
 
@@ -878,8 +935,17 @@ namespace Majorsilence.Reporting.Rdl
 					// down, nine lines 12pt apart came out 107.25pt high, short of the last line.
 					height = RSize.PointsFromPixels(g, (int) Math.Ceiling(pth.TotalHeight * g.DpiX / 72f - 0.01f));
 				}
-				else if (!Style.TryMeasureHeight(rpt, g, o = AsLineFeeds(o), tc, wrapPoints, out height))
-					height = await Style.MeasureHeight(rpt, g, o, tc, row, wrapPoints).ConfigureAwait(false);
+				else
+				{
+					o = AsLineFeeds(o);
+					if (o is string text && BreakLines(ref text))
+					{
+						o = text;
+						wrapPoints = UnwrappedPoints;
+					}
+					if (!Style.TryMeasureHeight(rpt, g, o, tc, wrapPoints, out height))
+						height = await Style.MeasureHeight(rpt, g, o, tc, row, wrapPoints).ConfigureAwait(false);
+				}
 			}
 			else	// call the class static method
 				height = await Style.MeasureHeightDefaults(rpt, g, AsLineFeeds(o), tc, row, wrapPoints).ConfigureAwait(false);

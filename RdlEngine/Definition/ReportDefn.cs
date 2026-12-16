@@ -264,6 +264,7 @@ namespace Majorsilence.Reporting.Rdl
 					case "custom":
 						_Customer = new Custom(this, null, xNodeLoop);
 						_Kerning = string.Equals(CustomValue(_Customer, "Kerning"), "true", StringComparison.OrdinalIgnoreCase);
+						_LineBreakFonts = LineBreakFont.FontsOf(_Customer.CustomXmlNode);
 						_ColumnsAcrossThenDown = string.Equals(CustomValue(_Customer, "ColumnDirection"), "AcrossThenDown", StringComparison.OrdinalIgnoreCase);
 						_ColumnsStartLevel = string.Equals(CustomValue(_Customer, "ColumnsStartLevel"), "true", StringComparison.OrdinalIgnoreCase);
 						break;
@@ -600,6 +601,12 @@ namespace Majorsilence.Reporting.Rdl
 		/// as that output's. Off by default.
 		/// </summary>
 		internal bool Kerning => _Kerning;
+
+		Dictionary<string, LineBreakFont> _LineBreakFonts;
+
+		/// <summary>The report's LineBreakFont of that name, or null.</summary>
+		internal LineBreakFont LineBreakFontOf(string name) =>
+			_LineBreakFonts != null && _LineBreakFonts.TryGetValue(name, out LineBreakFont font) ? font : null;
 
 		bool _ColumnsAcrossThenDown;
 
