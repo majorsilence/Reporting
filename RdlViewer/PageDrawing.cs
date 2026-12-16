@@ -1248,6 +1248,17 @@ namespace Majorsilence.Reporting.RdlViewer
             if (bs == BorderStyleEnum.None || c.IsEmpty || w <= 0)	// nothing to draw
                 return;
 
+            if (DoubleBorder.TrySplit(bs, w, x, y, x2, y2, out float lineWidth, out float dx, out float dy))
+            {
+                // the offsets are in points, as the width is, and the edge in the page's units
+                float scale = g.PageUnit == GraphicsUnit.Pixel ? g.DpiX / 72 : 1;
+                dx *= scale;
+                dy *= scale;
+                DrawLine(c, BorderStyleEnum.Solid, lineWidth, g, x - dx, y - dy, x2 - dx, y2 - dy);
+                DrawLine(c, BorderStyleEnum.Solid, lineWidth, g, x + dx, y + dy, x2 + dx, y2 + dy);
+                return;
+            }
+
             float widthPen = w;
             if (g.PageUnit == GraphicsUnit.Pixel)
                 widthPen=Rdl.Utility.Measurement.PixelsFromPoints(w, g.DpiX);
