@@ -120,6 +120,12 @@ namespace Majorsilence.Reporting.Rdl
             float width, System.Drawing.Color c, BorderStyleEnum ls)
         {
             if (width <= 0) return;
+            if (DoubleBorder.TrySplit(ls, width, x, y, x2, y2, out float lineWidth, out float dx, out float dy))
+            {
+                AddLine(x - dx, y - dy, x2 - dx, y2 - dy, lineWidth, c, BorderStyleEnum.Solid);
+                AddLine(x + dx, y + dy, x2 + dx, y2 + dy, lineWidth, c, BorderStyleEnum.Solid);
+                return;
+            }
             var line = ConvertLineStyle(ls);
             var key = (width, (c.R << 16) | (c.G << 8) | c.B, line);
             if (!_strokeStyles.TryGetValue(key, out var stroke))
@@ -1123,10 +1129,23 @@ namespace Majorsilence.Reporting.Rdl
         {
             if (height <= 0 || width <= 0) return;
             float xr = x + width, yb = y + height;
-            if (si.BStyleTop    != BorderStyleEnum.None && si.BWidthTop    > 0) AddLine(x,  y,  xr, y,  si.BWidthTop,    si.BColorTop,    si.BStyleTop);
-            if (si.BStyleRight  != BorderStyleEnum.None && si.BWidthRight  > 0) AddLine(xr, y,  xr, yb, si.BWidthRight,  si.BColorRight,  si.BStyleRight);
-            if (si.BStyleLeft   != BorderStyleEnum.None && si.BWidthLeft   > 0) AddLine(x,  y,  x,  yb, si.BWidthLeft,   si.BColorLeft,   si.BStyleLeft);
-            if (si.BStyleBottom != BorderStyleEnum.None && si.BWidthBottom > 0) AddLine(x,  yb, xr, yb, si.BWidthBottom, si.BColorBottom, si.BStyleBottom);
+            AddEdge(x,  y,  xr, y,  si.BWidthTop,    si.BColorTop,    si.BStyleTop);
+            AddEdge(xr, y,  xr, yb, si.BWidthRight,  si.BColorRight,  si.BStyleRight);
+            AddEdge(x,  y,  x,  yb, si.BWidthLeft,   si.BColorLeft,   si.BStyleLeft);
+            AddEdge(x,  yb, xr, yb, si.BWidthBottom, si.BColorBottom, si.BStyleBottom);
+        }
+
+        // One edge of a border. Its line is centred on the edge and runs half its width past each
+        // end, so that two edges meet in a square corner; stopped at the corner, each left half a
+        // line's width of it open.
+        private void AddEdge(float x, float y, float x2, float y2, float width, System.Drawing.Color c, BorderStyleEnum style)
+        {
+            if (style == BorderStyleEnum.None || width <= 0) return;
+            float end = DoubleBorder.TrySplit(style, width, x, y, x2, y2, out float lineWidth, out _, out _)
+                ? lineWidth / 2 : width / 2;
+            if (y == y2) { x -= end; x2 += end; }
+            else { y -= end; y2 += end; }
+            AddLine(x, y, x2, y2, width, c, style);
         }
 
         private void AddAnnotations(float x, float y, float height, float width,

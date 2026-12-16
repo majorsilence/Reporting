@@ -164,6 +164,13 @@ namespace Majorsilence.Reporting.UI.RdlAvalonia.Viewer
 
             // Default to black when the RDL omits an explicit border colour
             var effectiveColor = (color == System.Drawing.Color.Empty) ? System.Drawing.Color.Black : color;
+            if (DoubleBorder.TrySplit(style, width, from.X, from.Y, to.X, to.Y, out float lineWidth, out float dx, out float dy))
+            {
+                using var line = CreatePen(effectiveColor, BorderStyleEnum.Solid, lineWidth);
+                g.DrawLine(line!, from.X - dx, from.Y - dy, to.X - dx, to.Y - dy);
+                g.DrawLine(line!, from.X + dx, from.Y + dy, to.X + dx, to.Y + dy);
+                return;
+            }
             var pen = CreatePen(effectiveColor, style, width);
             if (pen != null)
             {
@@ -467,9 +474,6 @@ namespace Majorsilence.Reporting.UI.RdlAvalonia.Viewer
                     break;
                 case BorderStyleEnum.Dotted:
                     pen.DashStyle = Drawing.Drawing2D.DashStyle.Dot;
-                    break;
-                case BorderStyleEnum.Double:
-                    pen.DashStyle = Drawing.Drawing2D.DashStyle.DashDot;
                     break;
                 default:
                     pen.DashStyle = Drawing.Drawing2D.DashStyle.Solid;
