@@ -168,6 +168,7 @@ dotnet build/build.cs -- --target=Info              # list what this machine wou
 dotnet build/build.cs -- --target=Build
 dotnet build/build.cs -- --target=Test
 dotnet build/build.cs -- --target=Aot --arch=x64    # Native AOT RdlCmd/RdlNative/PdfNative for this OS
+dotnet build/build.cs -- --target=Aot --cross=osx   # on Linux: the macOS AOT zips (what CI ships); AotVerify runs them on a Mac
 dotnet build/build.cs -- --target=Package           # release zips and NuGet packages into Release-Builds/build-output
 ```
 

@@ -1,7 +1,8 @@
 version: 2
 
-# Deliberately narrow. The only thing this repo asks Dependabot to track is the Cake.Sdk pin in
-# global.json ("msbuild-sdks"), which is what build/build.cs resolves. Everything else (the central
+# Deliberately narrow. The only things this repo asks Dependabot to track are the two pins in
+# global.json ("msbuild-sdks"): Cake.Sdk, which is what build/build.cs resolves, and StuDev.AotAnywhere,
+# which links the macOS Native AOT binaries on Linux (Directory.Build.props). Everything else (the central
 # package versions in Directory.Packages.props, the GitHub Actions versions) is bumped by hand, and
 # `allow` keeps this file from opening a stream of PRs for them.
 #
@@ -15,3 +16,4 @@ updates:
       interval: "weekly"
     allow:
       - dependency-name: "Cake.Sdk"
+      - dependency-name: "StuDev.AotAnywhere"
