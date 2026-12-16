@@ -268,6 +268,12 @@ BuildConfiguration=Release-DrawingCompat  RunStrategy=Throughput
 The entire project is Apache 2.0 licensed with select sub projects tri-licensed.  Original code is apache 2.0 only.  New projects are tri-licensed as of 26.0.0.
 
 
+## Report viewers
+
+For new desktop integrations, use [Majorsilence.Reporting.RdlViewer](RdlViewer/RdlViewer.csproj), the Majorsilence.Forms viewer, which also runs on Avalonia and prints through the operating system. See [RdlReader](RdlReader/) for a standalone report reader.
+
+The legacy Avalonia viewer packages, `Majorsilence.Reporting.UI.RdlAvalonia` and `Majorsilence.Reporting.UI`, are maintenance-only. The GTK3 viewer library (`RdlGtk3`) is also in maintenance mode; use the Majorsilence.Forms viewer for new desktop integrations.
+
 ## Apache 2.0 Licensed
 - DataProviders
 - EncryptionProver
