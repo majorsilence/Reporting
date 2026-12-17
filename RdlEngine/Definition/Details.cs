@@ -97,6 +97,23 @@ namespace Majorsilence.Reporting.Rdl
 			return;
 		}
 		
+		// Prints the record on this page and tells whether it ran past the bottom, in which case it
+		// is taken off the page again for the next one, as a row kept together is (TableRow.RunPage).
+		private async Task<bool> RunsPastPage(Pages pgs, Row row)
+		{
+			Table.PageMark start = OwnerTable.MarkPage(pgs);
+
+			OwnerTable.BeginBeneath(pgs.Report);
+			await _TableRows.RunPage(pgs, row, false).ConfigureAwait(false);
+
+			bool past = pgs.CurrentPage == start.Page ? start.Page.YOffset > pgs.BottomOfPage : start.LastPage;
+			if (!past)
+				return false;
+			OwnerTable.EndBeneath(pgs, false);
+			OwnerTable.TakeBackTo(pgs, start);
+			return true;
+		}
+
 		internal async Task RunPage(Pages pgs, Rows rs, int start, int end, float footerHeight)
 		{
 			// if no rows output or rows just leave
@@ -137,15 +154,24 @@ namespace Majorsilence.Reporting.Rdl
 				// A page that holds nothing yet but the headers repeated at its top is not left:
 				// RunPageNew keeps it, as a new one would hold no more, so breaking would only
 				// print the headers on it again. What does not fit runs past its bottom.
-				if (height > pgs.BottomOfPage && !p.IsEmpty() && !withFooter && !OwnerTable.KeepsDetailRowsTogether)
+				// The record's rows are kept together as they grow. One that has started the page with
+				// its group's header, and does not fit there either, stays under it.
+				bool underItsHeader = r == start && OwnerTable.StaysUnderHeader(pgs.Report, row);
+				bool keepsGrown = OwnerTable.KeepsGrownDetailRowsTogether && OwnerReport.Body.Columns <= 1
+					&& !underItsHeader && !p.IsEmpty();
+				if (height > pgs.BottomOfPage && !p.IsEmpty() && !withFooter
+					&& (!OwnerTable.KeepsDetailRowsTogether || underItsHeader))
 				{
 					// The record's rows are not kept together: each prints where it fits, and the first
 					// that does not fit starts the next page with the rows after it.
 					OwnerTable.BeginBeneath(pgs.Report);
 					await _TableRows.RunPage(pgs, row, true).ConfigureAwait(false);
 				}
-				else if (height > pgs.BottomOfPage && !p.IsEmpty())
+				else if (height > pgs.BottomOfPage && !p.IsEmpty()
+					|| keepsGrown && await RunsPastPage(pgs, row).ConfigureAwait(false))
 				{
+					if (r == start && keepsGrown)
+						OwnerTable.FirstRecordMoved(pgs.Report, row, p);
 					if (across)
 					{	// the page's footer goes below the last line, from the left edge
 						p.XOffset = 0;
@@ -159,7 +185,7 @@ namespace Majorsilence.Reporting.Rdl
 					OwnerTable.BeginBeneath(pgs.Report);
                     await _TableRows.RunPage(pgs, row, true).ConfigureAwait(false);   // force checking since header + hrows might be > BottomOfPage
                 }
-                else
+                else if (!keepsGrown)	// or RunsPastPage has printed it
 				{
 					OwnerTable.BeginBeneath(pgs.Report);
                     await _TableRows.RunPage(pgs, row, hrows > pgs.BottomOfPage).ConfigureAwait(false);

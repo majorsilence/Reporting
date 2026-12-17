@@ -607,6 +607,14 @@ namespace Majorsilence.Reporting.Rdl
             _DataSets = null;           // force reload of datasets
 		}
 
+		// The definition set, with the data sets and parameters made for it, to go back to after
+		// running something of the report around a subreport in the middle of the subreport.
+		internal (ReportDefn Report, DataSets DataSets, ICollection Parameters) SaveReportDefinition() =>
+			(_Report, _DataSets, _UserParameters);
+
+		internal void RestoreReportDefinition((ReportDefn Report, DataSets DataSets, ICollection Parameters) saved) =>
+			(_Report, _DataSets, _UserParameters) = saved;
+
 		public string Description
 		{
 			get { return _Report.Description; }

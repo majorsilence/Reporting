@@ -119,7 +119,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (Custom != null)
 				KeepsGroupFootersWithLastRow = KeepGroupFootersWithLastRow(Custom);
 			if (Custom != null)
-				KeepsDetailRowsTogether = KeepDetailRowsTogether(Custom);
+				(KeepsDetailRowsTogether, KeepsGrownDetailRowsTogether) = KeepDetailRowsTogether(Custom);
 			if (Custom != null)
 				KeepsFooterRowsTogether = KeepFooterRowsTogether(Custom);
 			if (Custom != null)
@@ -174,16 +174,24 @@ namespace Majorsilence.Reporting.Rdl
 		// <Custom><KeepDetailRowsTogether>false</KeepDetailRowsTogether></Custom> prints each of
 		// the record's rows where it fits: the first that does not fit starts the next page, with
 		// the rows after it. Rows that a cell spans still move together.
+		// With true, what the rows grow to counts too: a subreport's height is not known until it has
+		// run, so a record that ran past the bottom is taken off the page and starts the next one,
+		// and with a group's first record go the headers right above it.
 		internal bool KeepsDetailRowsTogether { get; private set; } = true;
+		internal bool KeepsGrownDetailRowsTogether { get; private set; }
 
-		private static bool KeepDetailRowsTogether(Custom custom)
+		private static (bool Together, bool Grown) KeepDetailRowsTogether(Custom custom)
 		{
 			foreach (XmlNode xNode in custom.CustomXmlNode.ChildNodes)
 			{
 				if (xNode.Name == "KeepDetailRowsTogether")
-					return !string.Equals(xNode.InnerText.Trim(), "false", StringComparison.OrdinalIgnoreCase);
+				{
+					string together = xNode.InnerText.Trim();
+					return (!string.Equals(together, "false", StringComparison.OrdinalIgnoreCase),
+						string.Equals(together, "true", StringComparison.OrdinalIgnoreCase));
+				}
 			}
-			return true;
+			return (true, false);
 		}
 
 		// The rows of a footer, a group's or the table's, are kept on a page together: when they do
@@ -509,7 +517,7 @@ namespace Majorsilence.Reporting.Rdl
                 {
                     await RunPageBottomRows(pgs, row, false).ConfigureAwait(false);
                     p = RunPageNew(pgs, p);
-                    await RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
+                    await RunPageHeader(pgs, row, false, bLast ? FirstGroupNotAround(_Footer) : null).ConfigureAwait(false);
                 }
                 await _Footer.RunPage(pgs, row).ConfigureAwait(false);                
             }
@@ -542,6 +550,8 @@ namespace Majorsilence.Reporting.Rdl
         // nothing on, since the table does not leave that one.
         internal async Task RunPageBottomRows(Pages pgs, Row row, bool bLast)
         {
+            if (!bLast && pgs.EnclosingRows.Count > 0)
+                await RunEnclosingBottomRows(pgs).ConfigureAwait(false);
             if (_Footer == null || _Footer.BottomRows == 0)
                 return;
             TableWorkClass wc = GetValue(pgs.Report);
@@ -572,13 +582,37 @@ namespace Majorsilence.Reporting.Rdl
             return FooterHeight;
         }
 
+		// The outermost group that the rows of a footer are not in, or null when they are in every
+		// group: the table's own Footer comes after its groups have ended, and a group's footer
+		// after the groups within it. The headers those groups repeat on each new page are not
+		// repeated on one such a row starts: a summary under a grouped listing that moved to a page
+		// of its own printed there below the last group's header.
+		internal TableGroup FirstGroupNotAround(Footer footer)
+		{
+			if (_TableGroups == null || _TableGroups.Items.Count == 0)
+				return null;
+			if (footer.Parent is not TableGroup own)
+				return _TableGroups.Items[0];
+			int within = _TableGroups.Items.IndexOf(own) + 1;
+			return within > 0 && within < _TableGroups.Items.Count ? _TableGroups.Items[within] : null;
+		}
+
 		// The room a new page leaves for rows: from the top of the page, below the header and group
 		// headers repeated on it (up to stoptg), to the bottom of the page.
 		internal async Task<float> HeightOfNewPage(Pages pgs, Row row, TableGroup stoptg)
 		{
-			float height = pgs.BottomOfPage - OwnerReport.TopOfPage;
+			float height = pgs.BottomOfPage - OwnerReport.TopOfPage
+				- await HeightOfRepeatedHeaders(pgs, row, stoptg).ConfigureAwait(false);
+			if (pgs.EnclosingRows.Count > 0)
+				height -= await HeightOfEnclosingHeaders(pgs).ConfigureAwait(false);
+			return height;
+		}
+
+		private async Task<float> HeightOfRepeatedHeaders(Pages pgs, Row row, TableGroup stoptg)
+		{
+			float height = 0;
 			if (_Header != null && _Header.RepeatOnNewPage)
-				height -= await _Header.HeightOfRows(pgs, row).ConfigureAwait(false);
+				height += await _Header.HeightOfRows(pgs, row).ConfigureAwait(false);
 			if (_TableGroups != null)
 			{
 				foreach (TableGroup tg in _TableGroups.Items)
@@ -586,7 +620,7 @@ namespace Majorsilence.Reporting.Rdl
 					if (stoptg != null && tg == stoptg)
 						break;
 					if (tg.Header != null && tg.Header.RepeatOnNewPage)
-						height -= await tg.Header.HeightOfRows(pgs, row).ConfigureAwait(false);
+						height += await tg.Header.HeightOfRows(pgs, row).ConfigureAwait(false);
 				}
 			}
 			return height;
@@ -601,8 +635,135 @@ namespace Majorsilence.Reporting.Rdl
 			EndBeneath(pgs, false);
 		}
 
+		// The headers, on a page that something inside a row of other tables has started, of those
+		// tables: a subreport that runs on to a new page prints under the page heading there as it
+		// does on its first page. Each prints its own header and the headers repeated of the groups
+		// its row is in, from the top of the page, the outermost first; what is inside goes on
+		// below. A page a second subreport in the row comes to as well has them already.
+		private static async Task RunEnclosingHeaders(Pages pgs)
+		{
+			Page page = pgs.CurrentPage;
+			List<Pages.EnclosingRow> rows = pgs.EnclosingRows;
+			int count = rows.Count;
+			while (count > 0 && rows[count - 1].StartPage == page)
+				count--;
+			if (count == 0)
+				return;
+			if (!float.IsNaN(page.EnclosingHeadersEnd))
+			{
+				page.YOffset = Math.Max(page.YOffset, page.EnclosingHeadersEnd);
+				return;
+			}
+
+			List<Pages.EnclosingRow> running = rows.GetRange(0, count);
+			List<Pages.EnclosingRow> saved = rows.GetRange(0, rows.Count);
+			var definition = pgs.Report.SaveReportDefinition();
+			float x = page.XOffset;
+			rows.Clear();			// the headers' own rows are not inside these
+			try
+			{
+				foreach (Pages.EnclosingRow outer in running)
+				{
+					if (outer.StartPage == page)
+						continue;
+					pgs.Report.SetReportDefinition(outer.Definition);
+					page.XOffset = 0;
+					await outer.Table.RunPageHeader(pgs, outer.Row, false, outer.TableRow.FirstGroupNotAround()).ConfigureAwait(false);
+				}
+			}
+			finally
+			{
+				rows.Clear();
+				rows.AddRange(saved);
+				pgs.Report.RestoreReportDefinition(definition);
+				page.XOffset = x;
+			}
+			page.EnclosingHeadersEnd = page.YOffset;
+		}
+
+		// Where this table, and those around it, last printed their bottom rows, to put back when
+		// what ran since is taken off the page again: a subreport that runs on to another page
+		// prints them on the page it leaves.
+		internal List<(TableWorkClass Wc, Page Page, float XOffset)> MarkBottomRows(Pages pgs)
+		{
+			var mark = new List<(TableWorkClass, Page, float)>();
+			void Add(Table t)
+			{
+				TableWorkClass wc = t.GetValue(pgs.Report);
+				mark.Add((wc, wc.BottomRowsPage, wc.BottomRowsXOffset));
+			}
+			Add(this);
+			foreach (Pages.EnclosingRow outer in pgs.EnclosingRows)
+				Add(outer.Table);
+			return mark;
+		}
+
+		internal static void RestoreBottomRows(List<(TableWorkClass Wc, Page Page, float XOffset)> mark)
+		{
+			foreach (var (wc, page, x) in mark)
+			{
+				wc.BottomRowsPage = page;
+				wc.BottomRowsXOffset = x;
+			}
+		}
+
+		// The bottom rows of the tables around a row that leaves the current page, once a page.
+		private static async Task RunEnclosingBottomRows(Pages pgs)
+		{
+			Page page = pgs.CurrentPage;
+			List<Pages.EnclosingRow> rows = pgs.EnclosingRows;
+			if (rows.Count == 0 || page.EnclosingBottomRowsRun || page.IsEmpty())
+				return;
+			page.EnclosingBottomRowsRun = true;
+
+			List<Pages.EnclosingRow> saved = rows.GetRange(0, rows.Count);
+			var definition = pgs.Report.SaveReportDefinition();
+			float x = page.XOffset, y = page.YOffset;
+			rows.Clear();
+			try
+			{
+				foreach (Pages.EnclosingRow outer in saved)
+				{
+					pgs.Report.SetReportDefinition(outer.Definition);
+					page.XOffset = 0;
+					await outer.Table.RunPageBottomRows(pgs, outer.Row, false).ConfigureAwait(false);
+				}
+			}
+			finally
+			{
+				rows.Clear();
+				rows.AddRange(saved);
+				pgs.Report.RestoreReportDefinition(definition);
+				page.XOffset = x;
+				page.YOffset = y;
+			}
+		}
+
+		// The room the headers of the tables around this one take on a page it starts.
+		private static async Task<float> HeightOfEnclosingHeaders(Pages pgs)
+		{
+			float height = 0;
+			var definition = pgs.Report.SaveReportDefinition();
+			try
+			{
+				foreach (Pages.EnclosingRow outer in pgs.EnclosingRows)
+				{
+					pgs.Report.SetReportDefinition(outer.Definition);
+					height += await outer.Table.HeightOfRepeatedHeaders(pgs, outer.Row, outer.TableRow.FirstGroupNotAround()).ConfigureAwait(false);
+				}
+			}
+			finally
+			{
+				pgs.Report.RestoreReportDefinition(definition);
+			}
+			return height;
+		}
+
 		private async Task RunPageHeaderRows(Pages pgs, Row frow, bool bFirst, TableGroup stoptg)
 		{
+			if (!bFirst && pgs.EnclosingRows.Count > 0)
+				await RunEnclosingHeaders(pgs).ConfigureAwait(false);
+
 			// Do the table headers
 			bool isEmpty = pgs.CurrentPage.IsEmpty();
 
@@ -1092,6 +1253,8 @@ namespace Majorsilence.Reporting.Rdl
 
 				if (tg != null && tg.KeepTogether && !pgs.CurrentPage.IsEmpty() && !BreaksPageWithin(tg))
 					await RunGroupKeptTogether(pgs, wc, ge, tg, endRow, groupHeight, next).ConfigureAwait(false);
+				else if (tg?.Header != null && KeepsGrownDetailRowsTogether && !pgs.CurrentPage.IsEmpty())
+					await RunGroupKeptTogether(pgs, wc, ge, tg, endRow, groupHeight, next, headerOnly: true).ConfigureAwait(false);
 				else
 					await RunGroupPage(pgs, wc, ge, tg, endRow, groupHeight, next).ConfigureAwait(false);
 
@@ -1212,39 +1375,81 @@ namespace Majorsilence.Reporting.Rdl
 		// (TableRow.RunPage): its height is not known until it has run, since its rows grow and a
 		// group within it may move on itself. One that does not fit on a page of its own runs
 		// across the break from the top of the next page.
-		private async Task RunGroupKeptTogether(Pages pgs, TableWorkClass wc, GroupEntry ge, TableGroup tg, int endRow, float groupHeight, GroupEntry next)
+		//
+		// With headerOnly, only its header is kept, with the group's first record: the group is run
+		// again where that record was moved off the page the header is on (KeepsGrownDetailRowsTogether).
+		private async Task RunGroupKeptTogether(Pages pgs, TableWorkClass wc, GroupEntry ge, TableGroup tg, int endRow, float groupHeight, GroupEntry next, bool headerOnly = false)
 		{
-			Page page = pgs.CurrentPage;
-			bool lastPage = page == pgs.LastPage;
-			float x = page.XOffset;
-			float y = page.YOffset;
-			Page bottomRowsPage = wc.BottomRowsPage;
-			float bottomRowsXOffset = wc.BottomRowsXOffset;
-			Page.Contents before = page.MarkContents();
+			PageMark start = MarkPage(pgs);
+			Page page = start.Page;
+			Row first = wc.Data.Data[ge.StartRow];
+			if (headerOnly)
+				wc.MovedFrom.Remove(first);
 
 			await RunGroupPage(pgs, wc, ge, tg, endRow, groupHeight, next).ConfigureAwait(false);
 
+			if (headerOnly && !(wc.MovedFrom.TryGetValue(first, out Page from) && from == page))
+				return;
 			bool overflowed = pgs.CurrentPage == page
-				? page.XOffset == x && page.YOffset > pgs.BottomOfPage
-				: lastPage && OwnerReport.Body.Columns <= 1;	// only pages the group itself started
+				? page.XOffset == start.X && page.YOffset > pgs.BottomOfPage
+				: start.LastPage && OwnerReport.Body.Columns <= 1;	// only pages the group itself started
 			if (!overflowed)
 				return;
 
-			while (pgs.LastPage != page)
-				pgs.RemoveLastPage();
-			pgs.CurrentPage = page;
-			page.RemoveContentsAfter(before);
-			page.XOffset = x;
-			page.YOffset = y;
-			wc.BottomRowsPage = bottomRowsPage;			// the bottom rows it printed were taken off too
-			wc.BottomRowsXOffset = bottomRowsXOffset;
+			TakeBackTo(pgs, start);
 			ge.Group.ResetHideDuplicates(pgs.Report);
 
-			Row first = wc.Data.Data[ge.StartRow];
 			await RunPageBottomRows(pgs, first, false).ConfigureAwait(false);
 			RunPageNew(pgs, page);
 			await RunPageHeader(pgs, first, false, tg).ConfigureAwait(false);
+			if (headerOnly)
+				wc.MovedWithHeader = first;
 			await RunGroupPage(pgs, wc, ge, tg, endRow, groupHeight, next).ConfigureAwait(false);
+		}
+
+		// Where the table has come to on a page, to take back what it prints after that.
+		internal sealed class PageMark
+		{
+			internal Page Page;
+			internal bool LastPage;
+			internal float X, Y;
+			internal List<(TableWorkClass Wc, Page Page, float XOffset)> BottomRows;
+			internal Page.Contents Contents;
+		}
+
+		internal PageMark MarkPage(Pages pgs)
+		{
+			Page page = pgs.CurrentPage;
+			return new PageMark
+			{
+				Page = page, LastPage = page == pgs.LastPage, X = page.XOffset, Y = page.YOffset,
+				BottomRows = MarkBottomRows(pgs),
+				Contents = page.MarkContents()
+			};
+		}
+
+		// Takes off what was printed after the mark, on its page and those started since.
+		internal void TakeBackTo(Pages pgs, PageMark mark)
+		{
+			while (pgs.LastPage != mark.Page)
+				pgs.RemoveLastPage();
+			pgs.CurrentPage = mark.Page;
+			mark.Page.RemoveContentsAfter(mark.Contents);
+			mark.Page.XOffset = mark.X;
+			mark.Page.YOffset = mark.Y;
+			RestoreBottomRows(mark.BottomRows);	// the bottom rows printed since were taken off too
+		}
+
+		// Details has moved the first record of a group off a page (KeepsGrownDetailRowsTogether).
+		internal void FirstRecordMoved(Report rpt, Row record, Page from)
+		{
+			GetValue(rpt).MovedFrom[record] = from;
+		}
+
+		// Whether the record has been moved to a new page with the header of the group it is the first of.
+		internal bool StaysUnderHeader(Report rpt, Row record)
+		{
+			return GetValue(rpt).MovedWithHeader == record;
 		}
 
 		// Whether a group's footer prints a row for the instance ending at row: not all of its
@@ -1639,6 +1844,8 @@ namespace Majorsilence.Reporting.Rdl
 		internal float PageBottom;		// Runtime: the page's bottom, where the Footer's bottom rows end; 0 without them
 		internal Page BottomRowsPage;	// Runtime: the page (and column) the bottom rows last printed on
 		internal float BottomRowsXOffset;
+		internal Dictionary<Row, Page> MovedFrom = new Dictionary<Row, Page>();	// Runtime: see Table.FirstRecordMoved
+		internal Row MovedWithHeader;	// Runtime: see Table.StaysUnderHeader
 		internal List<BeneathBottom> Beneath = new List<BeneathBottom>();	// Runtime: see Table.HoldBeneath, innermost last
 		internal TableWorkClass()
 		{

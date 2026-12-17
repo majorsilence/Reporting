@@ -16,6 +16,7 @@ namespace Majorsilence.Reporting.Rdl
 		bool _PageBreakAtStart;		// Indicates the report should page break at the start of the rectangle.
 		bool _PageBreakAtEnd;		// Indicates the report should page break at the end of the rectangle.		
 		PageBreakDefn _PageBreak;	// RDL 2008+ PageBreak: Disabled and ResetPageNumber besides the location
+		bool _SubreportStartsPage;	// See SubreportStartsPageOf.
 		bool _KeepTogether;			// Indicates the rectangle should be kept on one page if it can be.
 		bool _AtBottomOfPage;		// its table row prints at the foot of the page; see AtBottomOfPageOf
 		bool _DrawBeneath;			// drawn beneath what follows it, taking no room; see DrawBeneathOf
@@ -69,6 +70,123 @@ namespace Majorsilence.Reporting.Rdl
 
 			_DrawBeneath = DrawBeneathOf(Custom);
 			_AtBottomOfPage = AtBottomOfPageOf(Custom);
+			_SubreportStartsPage = SubreportStartsPageOf(Custom);
+		}
+
+		// <Custom><SubreportStartsPage>true</SubreportStartsPage></Custom> on the Rectangle that is
+		// all a table row holds, one kept together, asks that a subreport in it that does not fit
+		// in what is left of the page start the next one on its own: the items above the subreport
+		// stay where they are, and it and the items from its top down go on. Without it the row
+		// moves whole. See TableRow.RunPageKeptTogether.
+		private static bool SubreportStartsPageOf(Custom custom)
+		{
+			if (custom == null)
+				return false;
+			foreach (XmlNode xNode in custom.CustomXmlNode.ChildNodes)
+			{
+				if (xNode.Name == "SubreportStartsPage")
+					return string.Equals(xNode.InnerText.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+			}
+			return false;
+		}
+
+		// How the band's items printed the last time they ran, in order: what is asked to place the
+		// break (FindBreak), and, when they run in two parts, which part is running.
+		private sealed class BandRun
+		{
+			internal readonly System.Collections.Generic.List<(float Top, float Bottom, bool LeftPage, bool Prints)> Items = new();
+			internal int From, To = int.MaxValue;
+			internal float Above;       // the room the items of the first part took, left out of the second
+			internal float Top;         // where the band started, on the page the first part is on
+		}
+
+		private BandRun GetBandRun(Report rpt)
+		{
+			if (rpt.Cache.Get(this, "bandrun") is BandRun run)
+				return run;
+			run = new BandRun();
+			rpt.Cache.Add(this, "bandrun", run);
+			return run;
+		}
+
+		// Sets the part of the items to run: those before index, or those from it on, which start
+		// above lower down the band than the top they are now to print at. With no index, all.
+		internal void SetPart(Report rpt, int from, int to, float above)
+		{
+			BandRun run = GetBandRun(rpt);
+			run.From = from;
+			run.To = to;
+			run.Above = above;
+		}
+
+		// The first item to go to the next page, and how far down the band it starts; null to move
+		// the band whole: something other than a subreport did not fit, or nothing above prints.
+		// A subreport beside the one that does not fit, running down past its top, goes with it.
+		internal (int Index, float Above)? FindBreak(Pages pgs)
+		{
+			BandRun run = GetBandRun(pgs.Report);
+			int over = run.Items.FindIndex(i => i.LeftPage || i.Bottom > pgs.BottomOfPage + 0.5f);
+			if (over < 0 || !HoldsSubreport(_ReportItems.Items[over]))
+				return null;
+			float top = run.Items[over].Top;
+			for (int i = over - 1; i >= 0; i--)
+			{
+				if (run.Items[i].Top < top && run.Items[i].Bottom > top + 0.5f && HoldsSubreport(_ReportItems.Items[i]))
+				{
+					top = run.Items[i].Top;
+					i = over;       // another may run down past this one's top
+				}
+			}
+			int first = run.Items.FindIndex(i => i.Top > top - 0.1f);
+			bool printsAbove = false;
+			for (int i = 0; i < first; i++)
+				printsAbove |= run.Items[i].Prints;
+			return printsAbove ? (first, top - run.Top) : null;
+		}
+
+		private static bool HoldsSubreport(ReportItem item) =>
+			item is Subreport || item is Rectangle { _ReportItems: not null } r && r._ReportItems.Items.Exists(HoldsSubreport);
+
+		private async Task RunBandItems(Pages pgs, Row row, float xOffset, float bandTop)
+		{
+			Report rpt = pgs.Report;
+			BandRun run = GetBandRun(rpt);
+			_ReportItems.SetXOffset(rpt, xOffset);
+			if (run.From > 0)
+			{
+				// What the first part printed is above the band's new top, as far as it was before.
+				float shift = bandTop - run.Above - run.Top;
+				for (int i = 0; i < run.From; i++)
+					_ReportItems.Items[i].MovePosition(rpt, pgs.CurrentPage, shift);
+				pgs.CurrentPage.YOffset = bandTop - run.Above;
+			}
+			else
+				run.Top = bandTop;
+			run.Items.Clear();
+			for (int i = run.From; i < _ReportItems.Items.Count && i < run.To; i++)
+			{
+				ReportItem item = _ReportItems.Items[i];
+				item.SetPagePositionBegin(pgs);
+				Page page = pgs.CurrentPage;
+				float top = page.YOffset + item.RelativeY(rpt);
+				int count = page.Count;
+				float outerEnd = page.SubreportEnd;
+				page.SubreportEnd = float.MinValue;
+
+				await item.RunPage(pgs, row).ConfigureAwait(false);
+
+				float bottom = Math.Max(top, page.SubreportEnd);
+				page.SubreportEnd = Math.Max(outerEnd, page.SubreportEnd);
+				bool prints = false;
+				for (int k = count; k < page.Count; k++)
+				{
+					if (!(page[k] is PageText || page[k] is PageImage))
+						continue;
+					bottom = Math.Max(bottom, page[k].Y + page[k].H);
+					prints |= page[k] is not PageText { Text: null or "" };
+				}
+				run.Items.Add((top, bottom, pgs.CurrentPage != page, prints));
+			}
 		}
 
 		// <Custom><DrawBeneath>true</DrawBeneath></Custom> asks that a rectangle be drawn beneath
@@ -173,6 +291,8 @@ namespace Majorsilence.Reporting.Rdl
             if (!bHidden)
             {
                 Page p = pgs.CurrentPage;
+                if (_SubreportStartsPage && GetBandRun(r) is var run && (run.From > 0 || run.To < int.MaxValue))
+                    pr.H = run.From > 0 ? Math.Max(0, pr.H - run.Above) : Math.Min(pr.H, run.Above);
                 p.AddObject(pr);
                 if (_DrawBeneath)
                     p.DrawBeneath(pr);
@@ -186,7 +306,11 @@ namespace Majorsilence.Reporting.Rdl
                     var itemsBefore = new System.Collections.Generic.List<int>();
                     for (int i = pageIndex; i < pgs.Count; i++)
                         itemsBefore.Add(pgs[i].Count);
-                    await _ReportItems.RunPage(pgs, row, GetOffsetCalc(pgs.Report) + LeftCalc(r)).ConfigureAwait(false);
+                    float xOffset = GetOffsetCalc(pgs.Report) + LeftCalc(r);
+                    if (_SubreportStartsPage)
+                        await RunBandItems(pgs, row, xOffset, pr.Y).ConfigureAwait(false);
+                    else
+                        await _ReportItems.RunPage(pgs, row, xOffset).ConfigureAwait(false);
                     p.YOffset = saveY;
                     if (pgs.CurrentPage == p)
                     {
@@ -374,7 +498,12 @@ namespace Majorsilence.Reporting.Rdl
 			set {  _PageBreakAtEnd = value; }
 		}
 
-		// Only a Rectangle that fills a table row acts on this: see TableRow.RunPage.
+		// Only a Rectangle that fills a table row acts on these two: see TableRow.RunPage.
+		internal bool SubreportStartsPage
+		{
+			get { return _SubreportStartsPage; }
+		}
+
 		internal bool KeepTogether
 		{
 			get { return  _KeepTogether; }

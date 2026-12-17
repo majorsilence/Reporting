@@ -83,7 +83,7 @@ namespace Majorsilence.Reporting.Rdl
 					{
 						await OwnerTable.RunPageBottomRows(pgs, row, false).ConfigureAwait(false);
 						p = OwnerTable.RunPageNew(pgs, p);
-						await OwnerTable.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
+						await OwnerTable.RunPageHeader(pgs, row, false, OwnerTable.FirstGroupNotAround(this)).ConfigureAwait(false);
 						await tr.HeightOfRow(pgs, row).ConfigureAwait(false);
 					}
 					await _TableRows.PlaceAtBottom(pgs, row, i, _TableRows.Items.Count - _BottomRows).ConfigureAwait(false);
@@ -95,7 +95,7 @@ namespace Majorsilence.Reporting.Rdl
 			{
                 await OwnerTable.RunPageBottomRows(pgs, row, false).ConfigureAwait(false);
 				p = OwnerTable.RunPageNew(pgs, p);
-                await OwnerTable.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
+                await OwnerTable.RunPageHeader(pgs, row, false, OwnerTable.FirstGroupNotAround(this)).ConfigureAwait(false);
 			}
 			if (_BottomRows == 0)
                 await _TableRows.RunPage(pgs, row).ConfigureAwait(false);

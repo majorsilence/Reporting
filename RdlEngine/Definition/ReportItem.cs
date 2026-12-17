@@ -778,6 +778,16 @@ namespace Majorsilence.Reporting.Rdl
 			return;
 		}
 
+		// Carries where this item ended over to another page, for what is placed below it there.
+		internal void MovePosition(Report rpt, Page page, float shift)
+		{
+			WorkClass wc = GetWC(rpt);
+			if (wc == null || float.IsNaN(wc.BottomPosition))
+				return;
+			wc.CurrentPage = page;
+			wc.BottomPosition += shift;
+		}
+
 		internal void SetPagePositionEnd(Pages pgs, float pos)
 		{
 			if (_TC != null || _InMatrix)			// don't mess with page if part of a table or in a matrix
