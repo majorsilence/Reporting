@@ -46,4 +46,13 @@ if [[ -z "$newest" || "$(printf '%s\nGLIBC_2.34\n' "$newest" | sort -V | tail -1
     echo "The Linux AOT binaries must not need more than glibc 2.34." >&2
     exit 1
 fi
+
+# Without this flag a host that closes the library (PHP, at the end of every script) crashes.
+for name in Rdl Pdf; do
+    library="${name}Native/bin/Release/net10.0/linux-$ARCH-aot/publish/${name,,}native.so"
+    if ! readelf -d "$library" | grep NODELETE > /dev/null; then
+        echo "$library must be linked with -z nodelete." >&2
+        exit 1
+    fi
+done
 CONTAINER
