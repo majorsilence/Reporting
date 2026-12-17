@@ -97,7 +97,10 @@ public static class RdlNativeApi
         RegisterSafe(resolver, typeof(RdlEngineConfig).Assembly);
         RegisterSafe(resolver, typeof(SkiaSharp.SKBitmap).Assembly);
         RegisterSafe(resolver, typeof(HarfBuzzSharp.Buffer).Assembly);
-        RegisterSafe(resolver, typeof(SQLitePCL.raw).Assembly);
+        // The P/Invokes into e_sqlite3 are in the provider assembly; SQLitePCL.raw only forwards to it.
+        RegisterSafe(resolver, typeof(SQLitePCL.SQLite3Provider_e_sqlite3).Assembly);
+        // Microsoft.Data.SqlClient.SNI.dll, on Windows.
+        RegisterSafe(resolver, typeof(Microsoft.Data.SqlClient.SqlConnection).Assembly);
         RegisterSafe(resolver, typeof(MySql.Data.MySqlClient.MySqlConnection).Assembly);
         RegisterSafe(resolver, typeof(Npgsql.NpgsqlConnection).Assembly);
     }

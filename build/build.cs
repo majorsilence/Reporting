@@ -202,6 +202,13 @@ void CheckAotRdlCmdSqliteReport (string rdlCmdExe, string label)
     }
 }
 
+// The same for the rdlnative shared library, loaded into another process as the language wrappers do.
+void CheckRdlNativeSqliteReport (string library, string label)
+{
+    Run (IsRunningOnWindows () ? "python" : "python3", $"build/check-rdlnative-sqlite.py \"{library}\"");
+    Information ($"rdlnative SQLite report check passed ({label}).");
+}
+
 bool HostIsArm64 () =>
     System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
 
@@ -293,8 +300,8 @@ Task ("AllocationGate")
 // PublishAot. The .NET SDK cannot link AOT for another OS family, so each OS builds its own: Linux one
 // architecture per run (--arch), Windows and macOS both. Before anything is zipped the AOT binaries are proven
 // to run: the Majorsilence.Pdf and report-engine smoke tests are published as AOT and executed, and the AOT
-// RdlCmd renders a SQLite report. Only the runner's own architecture can execute, so that is what gets
-// smoke-tested.
+// RdlCmd renders a SQLite report, as does the rdlnative library (which needs Python on the PATH). Only the
+// runner's own architecture can execute, so that is what gets smoke-tested.
 //
 // --cross=osx is the exception CI uses for macOS, whose hosted runners are the ones a run waits longest for:
 // on Linux it publishes osx-x64 and osx-arm64, linked by StuDev.AotAnywhere (zig and Apple linker stubs; see
@@ -360,6 +367,8 @@ Task ("Aot")
         }
 
         CheckAotRdlCmdSqliteReport ($"{AotDir ("RdlCmd", smokeRid)}/RdlCmd{exeSuffix}", smokeRid);
+        var libSuffix = os switch { "linux" => ".so", "windows" => ".dll", _ => ".dylib" };
+        CheckRdlNativeSqliteReport ($"{AotDir ("RdlNative", smokeRid)}/rdlnative{libSuffix}", smokeRid);
     }
 
     // Stage <folder>/<rid>/publish/... (+ the C header for the shared libraries) and zip it.
@@ -410,6 +419,10 @@ Task ("AotVerify")
     if (rdlCmdZips.Count != 1)
         throw new CakeException ($"Expected one *-majorsilence-reporting-rdlcmd-aot-osx.zip in {buildOutput}, found {rdlCmdZips.Count}.");
 
+    var rdlNativeZips = GetFiles ($"{buildOutput}/*-majorsilence-reporting-rdlnative-osx.zip");
+    if (rdlNativeZips.Count != 1)
+        throw new CakeException ($"Expected one *-majorsilence-reporting-rdlnative-osx.zip in {buildOutput}, found {rdlNativeZips.Count}.");
+
     var rid = HostIsArm64 () ? "osx-arm64" : "osx-x64";
     var work = TempDir ("aot-osx-verify");
     Run ("tar", $"xzf \"{osxSmokeTarball}\" -C \"{work}\"");
@@ -422,6 +435,8 @@ Task ("AotVerify")
     // unzip(1) restores the Unix modes the Zip helper recorded.
     Run ("unzip", $"-q \"{rdlCmdZips.First ().FullPath}\" -d \"{work}\"");
     CheckAotRdlCmdSqliteReport (System.IO.Path.Combine (work, "majorsilence-reporting-rdlcmd-aot", rid, "publish", "RdlCmd"), $"{rid}, cross-built");
+    Run ("unzip", $"-q \"{rdlNativeZips.First ().FullPath}\" -d \"{work}\"");
+    CheckRdlNativeSqliteReport (System.IO.Path.Combine (work, "majorsilence-reporting-rdlnative", rid, "publish", "rdlnative.dylib"), $"{rid}, cross-built");
 });
 
 // ── Release zips and NuGet packages ────────────────────────────────────────────────────────────────────
