@@ -16,6 +16,13 @@ import tempfile
 library = os.path.abspath(sys.argv[1])
 # Set before the library is loaded: it reads its own copy of the environment.
 os.environ["RDLNATIVE_LIB_DIR"] = os.path.dirname(library)
+if sys.platform == "linux":
+    # A host such as PHP has the system's SQLite loaded already, with its symbols visible to every library loaded
+    # later. e_sqlite3 must not end up calling it.
+    try:
+        ctypes.CDLL("libsqlite3.so.0", mode=ctypes.RTLD_GLOBAL)
+    except OSError:
+        print("No system libsqlite3.so.0: not checking that rdlnative works next to it.")
 lib = ctypes.CDLL(library)
 lib.rdl_report_open.restype = ctypes.c_void_p
 lib.rdl_report_open.argtypes = [ctypes.c_char_p, ctypes.c_char_p]

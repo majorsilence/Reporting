@@ -29,7 +29,7 @@ set -euo pipefail
 # The build runs as root; hand the files back to the caller, whether or not it worked.
 trap 'chown -R "$OWNER" .' EXIT
 
-dnf -y -q install clang zlib-devel openssl-devel krb5-libs libicu fontconfig python3 > /dev/null
+dnf -y -q install clang zlib-devel openssl-devel krb5-libs libicu fontconfig sqlite-libs python3 > /dev/null
 curl -fsSL --retry 5 https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
 for channel in 10.0 11.0; do
     bash /tmp/dotnet-install.sh --channel "$channel" --install-dir /opt/dotnet > /dev/null
