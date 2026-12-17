@@ -105,9 +105,27 @@ namespace Majorsilence.Reporting.Rdl
         protected internal override void CreatePage()
         {
             _currentPage = _doc.AddPage(PageSize.xWidth, PageSize.yHeight);
+
+            // A report that keeps its margins clear (ReportDefn.ClipToMargins) draws the whole page
+            // within them. Margins that leave no page are ignored.
+            ReportDefn rd = base.Report().ReportDefinition;
+            _clippedToMargins = false;
+            if (rd == null || !rd.ClipToMargins) return;
+            float left = rd.LeftMargin.Points, top = rd.TopMargin.Points;
+            float width = rd.PageWidth.Points - left - rd.RightMargin.Points;
+            float height = rd.PageHeight.Points - top - rd.BottomMargin.Points;
+            if (width <= 0 || height <= 0) return;
+            _currentPage.SaveState();
+            _currentPage.ClipRectangle(left, top, width, height);
+            _clippedToMargins = true;
         }
 
-        protected internal override void AfterProcessPage() { }
+        private bool _clippedToMargins;
+
+        protected internal override void AfterProcessPage()
+        {
+            if (_clippedToMargins) _currentPage.RestoreState();
+        }
         protected internal override void AddBookmark(PageText pt) { }
 
         // The document map becomes the PDF outline (the bookmarks panel).
