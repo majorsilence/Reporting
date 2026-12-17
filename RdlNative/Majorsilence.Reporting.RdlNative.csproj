@@ -34,6 +34,12 @@
 		                                Value="true"
 		                                Trim="true" />
 	</ItemGroup>
+	<!-- PHP's FFI closes the library when the script ends, while the runtime's threads (thread pool, timer, finalizer)
+	     are still running code in it, and the process crashes. Native AOT libraries do not support being unloaded, so
+	     mark the library as one that dlclose() leaves in memory. -->
+	<ItemGroup Condition="$(RuntimeIdentifier.StartsWith('linux'))">
+		<LinkerArg Include="-Wl,-z,nodelete" />
+	</ItemGroup>
 	<!-- Copy the .NET runtime shared libraries (.so/.dylib) to the publish directory.
 	     On .NET 10+, these are no longer statically linked — they must ship alongside
 	     rdlnative.so so the host wrapper can pre-load them with RTLD_GLOBAL. -->
