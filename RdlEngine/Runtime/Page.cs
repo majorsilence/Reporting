@@ -191,6 +191,13 @@ namespace Majorsilence.Reporting.Rdl
 		/// </summary>
 		internal float ColumnTop { get; set; } = float.NaN;
 
+		// Where the headers of the tables around a subreport end on a page the subreport started;
+		// NaN when none have printed (see Table.RunEnclosingHeaders).
+		internal float EnclosingHeadersEnd { get; set; } = float.NaN;
+
+		// The bottom rows of the tables around a subreport have printed on this page.
+		internal bool EnclosingBottomRowsRun { get; set; }
+
 		internal void AddPageExpressionRow(Report rpt, string exprname, Row r)
 		{
 			if (exprname == null || r == null)
@@ -234,12 +241,13 @@ namespace Majorsilence.Reporting.Rdl
 		internal sealed class Contents
 		{
 			internal int Items;
+			internal bool EnclosingBottomRowsRun;
 			internal Dictionary<string, int> ExpressionRows;
 		}
 
 		internal Contents MarkContents()
 		{
-			Contents c = new Contents { Items = _items.Count };
+			Contents c = new Contents { Items = _items.Count, EnclosingBottomRowsRun = EnclosingBottomRowsRun };
 			if (_PageExprReferences != null)
 			{
 				c.ExpressionRows = new Dictionary<string, int>();
@@ -274,6 +282,7 @@ namespace Majorsilence.Reporting.Rdl
 		internal void RemoveContentsAfter(Contents c)
 		{
 			_items.RemoveRange(c.Items, _items.Count - c.Items);
+			EnclosingBottomRowsRun = c.EnclosingBottomRowsRun;
 			if (_PageExprReferences == null)
 				return;
 			List<string> added = new List<string>();

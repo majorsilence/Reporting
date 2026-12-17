@@ -167,6 +167,7 @@ namespace Majorsilence.Reporting.Rdl
 			float x = page.XOffset;
 			float y = page.YOffset;
 			Page.Contents before = page.MarkContents();
+			var bottomRows = this.Table.MarkBottomRows(pgs);
 
 			await RunPageRow(pgs, row).ConfigureAwait(false);
 
@@ -180,8 +181,23 @@ namespace Majorsilence.Reporting.Rdl
 				pgs.RemoveLastPage();
 			pgs.CurrentPage = page;
 			page.RemoveContentsAfter(before);
+			Table.RestoreBottomRows(bottomRows);
 			page.XOffset = x;
 			page.YOffset = y;
+
+			Rectangle band = BandRectangle();
+			if (band != null && band.SubreportStartsPage && band.FindBreak(pgs) is var (index, above))
+			{
+				// What is above the subreport stays, and the subreport starts the next page.
+				band.SetPart(pgs.Report, 0, index, above);
+				await RunPageRow(pgs, row).ConfigureAwait(false);
+				page.YOffset = y + above;
+				band.SetPart(pgs.Report, index, int.MaxValue, above);
+				await RunPageNew(pgs, row).ConfigureAwait(false);
+				await RunPageRow(pgs, row, above).ConfigureAwait(false);
+				band.SetPart(pgs.Report, 0, int.MaxValue, 0);
+				return;
+			}
 
 			await RunPageNew(pgs, row).ConfigureAwait(false);
 			await RunPageRow(pgs, row).ConfigureAwait(false);
@@ -196,10 +212,16 @@ namespace Majorsilence.Reporting.Rdl
 			if (!IsBottomRow())
 				await t.RunPageBottomRows(pgs, row, false).ConfigureAwait(false);
 			t.RunPageNew(pgs, pgs.CurrentPage);
-			await t.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
+			await t.RunPageHeader(pgs, row, false, FirstGroupNotAround()).ConfigureAwait(false);
 		}
 
-		private async Task RunPageRow(Pages pgs, Row row)
+		/// <summary>The outermost group of the table that this row comes after (Table.FirstGroupNotAround),
+		/// or null for a row of no footer.</summary>
+		internal TableGroup FirstGroupNotAround() =>
+			this.Parent?.Parent is Footer footer ? this.Table.FirstGroupNotAround(footer) : null;
+
+		// above: how much of the row printed on the page before (see RunPageKeptTogether).
+		private async Task RunPageRow(Pages pgs, Row row, float above = 0)
 		{
 			// A Rectangle or Subreport in a cell grows with what it holds, which HeightOfRow
 			// does not measure ahead of drawing it: a growing textbox or a subreport's rows
@@ -229,13 +251,22 @@ namespace Majorsilence.Reporting.Rdl
 			float outerSubreportEnd = page.SubreportEnd;
 			page.SubreportEnd = float.MinValue;
 
+			// Not a header repeated on each page, nor a row kept at the bottom of it: those print on
+			// the pages the table starts and leaves, and a subreport too tall for one, leaving the
+			// page itself, would print it again without end.
+			bool encloses = before != null && !(this.Parent?.Parent is Header { RepeatOnNewPage: true }) && !IsBottomRow();
+			if (encloses)
+				pgs.EnclosingRows.Add(new Pages.EnclosingRow { Table = this.Table, TableRow = this, Row = row,
+					Definition = pgs.Report.ReportDefinition, StartPage = page });
             await _TableCells.RunPage(pgs, row).ConfigureAwait(false);
+			if (encloses)
+				pgs.EnclosingRows.RemoveAt(pgs.EnclosingRows.Count - 1);
 
 			float subreportEnd = page.SubreportEnd;
 			page.SubreportEnd = Math.Max(outerSubreportEnd, subreportEnd);
 
 			WorkClass wc = GetWC(pgs.Report);
-			float height = wc.CalcHeight;
+			float height = Math.Max(0, wc.CalcHeight - above);
 			if (before != null && pgs.CurrentPage == page)
 			{
 				float reached = height;

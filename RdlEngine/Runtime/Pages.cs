@@ -40,6 +40,21 @@ namespace Majorsilence.Reporting.Rdl
             get { return _report; }
         }
 
+        // The table rows now printing a subreport (or a Rectangle that may hold one), outermost
+        // first. What is inside moves to new pages itself, and the tables around it print their
+        // repeated headers on those pages, and their bottom rows on the ones left, as they do
+        // where they move to a new page themselves (Table.RunEnclosingHeaders).
+        internal List<EnclosingRow> EnclosingRows { get; } = new List<EnclosingRow>();
+
+        internal sealed class EnclosingRow
+        {
+            internal Table Table;
+            internal TableRow TableRow;
+            internal Row Row;
+            internal ReportDefn Definition;     // the report or subreport the table is in
+            internal Page StartPage;            // where the row started: the table's headers are on it
+        }
+
         public Page this[int index]
         {
             get { return _pages[index]; }
