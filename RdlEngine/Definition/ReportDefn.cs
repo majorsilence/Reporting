@@ -267,6 +267,7 @@ namespace Majorsilence.Reporting.Rdl
 						_LineBreakFonts = LineBreakFont.FontsOf(_Customer.CustomXmlNode);
 						_ColumnsAcrossThenDown = string.Equals(CustomValue(_Customer, "ColumnDirection"), "AcrossThenDown", StringComparison.OrdinalIgnoreCase);
 						_ColumnsStartLevel = string.Equals(CustomValue(_Customer, "ColumnsStartLevel"), "true", StringComparison.OrdinalIgnoreCase);
+						_ClipToMargins = string.Equals(CustomValue(_Customer, "ClipToMargins"), "true", StringComparison.OrdinalIgnoreCase);
 						break;
 					default:
 						// don't know this element - log it
@@ -628,6 +629,15 @@ namespace Majorsilence.Reporting.Rdl
 		/// the page's body, as in Reporting Services.
 		/// </summary>
 		internal bool ColumnsStartLevel => _ColumnsStartLevel;
+
+		bool _ClipToMargins;
+
+		/// <summary>
+		/// The report's <c>&lt;Custom&gt;&lt;ClipToMargins&gt;true&lt;/ClipToMargins&gt;&lt;/Custom&gt;</c>: nothing in its
+		/// PDF prints in the page's margins. What reaches past them is cut at their edge, as Crystal Reports
+		/// prints a rule or a fill wider than the page. Off by default: it prints to the edge of the paper.
+		/// </summary>
+		internal bool ClipToMargins => _ClipToMargins;
 
 		// The text of the named element directly under the report's Custom element, or null.
 		private static string CustomValue(Custom custom, string name)
