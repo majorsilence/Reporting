@@ -122,7 +122,7 @@ public static class RdlNativeApi
         foreach (string c in candidates)
         {
             string path = Path.Combine(dir, c);
-            if (name == "e_sqlite3" && TryLoadWithOwnSymbols(path, out nint own))
+            if (name is "e_sqlite3" or "libHarfBuzzSharp" && TryLoadWithOwnSymbols(path, out nint own))
                 return own;
             if (NativeLibrary.TryLoad(path, out nint h))
                 return h;
@@ -133,9 +133,11 @@ public static class RdlNativeApi
 
     // libe_sqlite3.so exports the usual sqlite3_* names and calls itself through them. In a process that already
     // has the system's libsqlite3 (PHP with its sqlite3 extension), those calls would go to that copy, and crash.
+    // libHarfBuzzSharp.so does the same with hb_*. The system's libharfbuzz can turn up in any process: FreeType
+    // may load it on demand, for instance while fontconfig builds its cache.
     // RTLD_DEEPBIND makes the library prefer its own symbols. It is specific to glibc; the other systems bind a
     // library to its own symbols anyway.
-    // The library also uses libm without declaring it, so it only loads where libm is visible already; a Rust
+    // libe_sqlite3.so also uses libm without declaring it, so it only loads where libm is visible already; a Rust
     // program, for one, does not have it.
     private static bool TryLoadWithOwnSymbols(string path, out nint handle)
     {
