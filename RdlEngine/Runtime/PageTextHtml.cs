@@ -998,11 +998,13 @@ namespace Majorsilence.Reporting.Rdl
 		// A justified line spread to the full width, as plain text spreads every line of a
 		// justified paragraph but its last: each run is cut into its words, a word keeping the
 		// spaces after it, and the room the line leaves at the right is shared out evenly between
-		// the gaps where a space separates two words. Lines used to be set at the left, ragged.
+		// the spaces that separate two words, so two spaces after a full stop take twice a single
+		// one's share, as Crystal Reports spreads them. Lines used to be set at the left, ragged.
 		private void SpreadLine(List<PageItem> lineItems, Draw.Graphics g)
 		{
-			var words = new List<(PageText word, bool gapBefore)>();
-			bool anyWord = false, spaced = false;	// a word set before, and a space since it
+			var words = new List<(PageText word, int spacesBefore)>();
+			bool anyWord = false;	// a word set before
+			int spaces = 0;			// and the spaces since it
 			for (int i = 0; i < lineItems.Count; i++)
 			{
 				if (lineItems[i] is not PageText run || run.Text.Length == 0)
@@ -1023,9 +1025,10 @@ namespace Majorsilence.Reporting.Rdl
 					if (word != run)
 						_items.Insert(++at, word);
 					bool blank = word.Text.Trim(' ').Length == 0;
-					words.Add((word, !blank && anyWord && (spaced || word.Text[0] == ' ')));
+					int leading = word.Text.Length - word.Text.TrimStart(' ').Length;
+					words.Add((word, !blank && anyWord ? spaces + leading : 0));
 					anyWord |= !blank;
-					spaced = blank ? spaced || anyWord : word.Text.EndsWith(' ');
+					spaces = blank ? spaces + leading : word.Text.Length - word.Text.TrimEnd(' ').Length;
 					start = k;
 				}
 			}
@@ -1043,8 +1046,7 @@ namespace Majorsilence.Reporting.Rdl
 				return;
 			int gaps = 0;
 			for (int i = 0; i <= last; i++)
-				if (words[i].gapBefore)
-					gaps++;
+				gaps += words[i].spacesBefore;
 			PageText end = words[last].word;
 			float right = end.X + this.MeasureString(end.Text.TrimEnd(), end.SI, g, out _).Width;
 			float extra = gaps == 0 ? 0 : (_textLeft + _textWidth - _blockRight - right) / gaps;
@@ -1053,8 +1055,7 @@ namespace Majorsilence.Reporting.Rdl
 			int passed = 0;
 			foreach (var w in words)
 			{
-				if (w.gapBefore)
-					passed++;
+				passed += w.spacesBefore;
 				w.word.X += extra * passed;
 			}
 		}

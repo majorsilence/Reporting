@@ -93,6 +93,26 @@ namespace ReportTests
             });
         }
 
+        // Each space of a spread line takes the same share of its room: two after a full stop,
+        // the first kept as &nbsp;, take twice what one takes. They took one share between them.
+        [Test]
+        public async Task TwoSpaces_TakeTwiceTheRoomOfOne()
+        {
+            var lines = await Lines("One two.&nbsp; Three four.&nbsp; Five " + Words,
+                "<Custom><WrapInset>60pt</WrapInset></Custom>");
+            var first = lines[0];
+            Assert.That(first.Take(3).Select(t => t.Text.Trim()), Is.EqualTo(new[] { "One", "two.", "Three" }));
+            // A word's piece holds the spaces after it, so what is left between two is the room shared out.
+            float one = first[1].X - Right(first[0]), two = first[2].X - Right(first[1]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(one, Is.GreaterThan(1f), "the line is spread");
+                Assert.That(two, Is.EqualTo(2 * one).Within(0.5f), "two spaces take two shares");
+                Assert.That(Right(first.Last()), Is.EqualTo(305f).Within(1f), "to the right edge");
+            });
+        }
+
         // The lines break WrapInset short of the right, and are spread to the full width.
         [Test]
         public async Task LinesBreakShortOfTheWrapInset_AndAreSpreadToTheFullWidth()
