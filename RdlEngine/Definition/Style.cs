@@ -389,6 +389,16 @@ namespace Majorsilence.Reporting.Rdl
 			}
 		}
 
+		// A border or line width as a chart draws it: in whole pixels, 96 to the inch, rounded down,
+		// except that one thinner than a pixel is drawn at its own width. A chart going to a page is
+		// drawn finer than that, and such a line was drawn as thin as the device can.
+		private float LineWidth(string size)
+		{
+			RSize width = new RSize(this.OwnerReport, size);
+			int whole = (int) width.PixelsX;
+			return whole == 0 ? width.Points * 96 / 72 : whole;
+		}
+
 		// Draw a border using the current style
 		internal async Task DrawBorder(Report rpt, Draw2.Graphics g, Row r, System.Drawing.Rectangle rect)
 		{
@@ -467,29 +477,29 @@ namespace Majorsilence.Reporting.Rdl
 				}
 			}
 
-			int topWidth, bottomWidth, leftWidth, rightWidth;
+			float topWidth, bottomWidth, leftWidth, rightWidth;
 			topWidth = bottomWidth = leftWidth = rightWidth = 1;
 			if (BorderWidth != null)
 			{
 				if (BorderWidth.Default != null)
 				{
-					topWidth = bottomWidth = leftWidth = rightWidth = (int) new RSize(this.OwnerReport, await BorderWidth.Default.EvaluateString(rpt, r).ConfigureAwait(false)).PixelsX;
+					topWidth = bottomWidth = leftWidth = rightWidth = LineWidth(await BorderWidth.Default.EvaluateString(rpt, r).ConfigureAwait(false));
 				}
 				if (BorderWidth.Top != null)
 				{
-					topWidth = (int) new RSize(this.OwnerReport, await BorderWidth.Top.EvaluateString(rpt, r).ConfigureAwait(false)).PixelsX;
+					topWidth = LineWidth(await BorderWidth.Top.EvaluateString(rpt, r).ConfigureAwait(false));
 				}
 				if (BorderWidth.Bottom != null)
 				{
-					bottomWidth = (int) new RSize(this.OwnerReport, await BorderWidth.Bottom.EvaluateString(rpt, r).ConfigureAwait(false)).PixelsX;
+					bottomWidth = LineWidth(await BorderWidth.Bottom.EvaluateString(rpt, r).ConfigureAwait(false));
 				}
 				if (BorderWidth.Left != null)
 				{
-					leftWidth = (int) new RSize(this.OwnerReport, await BorderWidth.Left.EvaluateString(rpt, r).ConfigureAwait(false)).PixelsY;
+					leftWidth = LineWidth(await BorderWidth.Left.EvaluateString(rpt, r).ConfigureAwait(false));
 				}
 				if (BorderWidth.Right != null)
 				{
-					rightWidth = (int) new RSize(this.OwnerReport, await BorderWidth.Right.EvaluateString(rpt, r).ConfigureAwait(false)).PixelsY;
+					rightWidth = LineWidth(await BorderWidth.Right.EvaluateString(rpt, r).ConfigureAwait(false));
 				}
 			}
 
@@ -578,13 +588,13 @@ namespace Majorsilence.Reporting.Rdl
 		// Draw a line into the specified graphics object using the current style
 		internal async Task DrawStyleLine(Report rpt, Draw2.Graphics g, Row r, System.Drawing.Point s, System.Drawing.Point e)
 		{
-			int width;
+			float width;
 			System.Drawing.Color color;
 			BorderStyleEnum bs;
 
 			// Border Width default is used for the line width
 			if (BorderWidth != null && BorderWidth.Default != null)
-				width = (int) new RSize(this.OwnerReport, await BorderWidth.Default.EvaluateString(rpt, r).ConfigureAwait(false)).PixelsX;
+				width = LineWidth(await BorderWidth.Default.EvaluateString(rpt, r).ConfigureAwait(false));
 			else
 				width = 1;
 
