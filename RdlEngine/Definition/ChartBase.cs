@@ -204,6 +204,16 @@ namespace Majorsilence.Reporting.Rdl
             return;
         }
 
+        // What the legend lists: the series, or the categories of a chart coloured by them.
+        int LegendEntries => ChartDefn.ColorByCategory ? CategoryCount : SeriesCount;
+
+        async Task<string> LegendLabel(Report rpt, int entry) => ChartDefn.ColorByCategory
+            ? LabelText((await GetCategoryLabel(rpt, entry).ConfigureAwait(false)).value)
+            : await GetSeriesValue(rpt, entry).ConfigureAwait(false);
+
+        Task<Draw2.Brush> LegendBrush(Report rpt, int entry) => ChartDefn.ColorByCategory
+            ? GetSeriesBrush(rpt, entry, 1) : GetSeriesBrush(rpt, 1, entry);
+
         // Draws the Legend and then returns the rectangle it drew in
         protected async Task<System.Drawing.Rectangle> DrawLegend(Report rpt, Draw2.Graphics g, bool bMarker, bool bBeforePlotDrawn)
         {
@@ -262,7 +272,7 @@ namespace Majorsilence.Reporting.Rdl
                     case LegendLayoutEnum.Row:
                         // we need to loop thru all the width
                         totalWidth = 0;
-                        for (int i = 0; i < SeriesCount; i++)
+                        for (int i = 0; i < LegendEntries; i++)
                         {
                             if (sizes[i].Width != 0)  //14052008WRP when legend valeus are 0 don't add extra boxsize
                                 totalWidth += (sizes[i].Width + (boxSize * 2));
@@ -276,13 +286,13 @@ namespace Majorsilence.Reporting.Rdl
                         // for table we simplify to have TWO columns (i.e. don't do anything too tricky
                         totalWidth = totalItemWidth = (maxTextWidth + (boxSize * 2)) * 2;     // make width twice as big as longest entry
                         h = (int)(maxTextHeight + (maxTextHeight * .1));
-                        totalHeight = h * (SeriesCount + (SeriesCount % 2)) / 2;
+                        totalHeight = h * (LegendEntries + (LegendEntries % 2)) / 2;
                         break;
                     case LegendLayoutEnum.Column:
                     default:
                         totalWidth = totalItemWidth = maxTextWidth + (boxSize * 2);
                         h = (int)(maxTextHeight + (maxTextHeight * .1));
-                        totalHeight = h * SeriesCount;
+                        totalHeight = h * LegendEntries;
                         break;
                 }
 
@@ -461,22 +471,22 @@ namespace Majorsilence.Reporting.Rdl
                 int saveX = x;
                 int rowDrawn = 0;       // entries drawn in the current row of a Row legend
                 ChartMarkerEnum cm = this.ChartDefn.Type == ChartTypeEnum.Bubble ? ChartMarkerEnum.Bubble : ChartMarkerEnum.None;
-                for (int iCol = 1; iCol <= SeriesCount; iCol++)
+                for (int iCol = 1; iCol <= LegendEntries; iCol++)
                 {
-                    string c = await GetSeriesValue(rpt, iCol).ConfigureAwait(false);
+                    string c = await LegendLabel(rpt, iCol).ConfigureAwait(false);
                     if (c != "") //14052008WRP Cater for empty strings in the legend
                     {
                         System.Drawing.Rectangle rect;
                         // 20022008 AJM GJL - Draw correct legend icon (Column\Line)
                         Type t = null;
-                        t = GetSeriesBrush(rpt, 1, iCol).GetType();
+                        t = LegendBrush(rpt, iCol).GetType();
                         /* The following 2 lines have been added to draw the correct legend for column chart with line plot types
                          * 06122007AJM */
                         cm = ChartMarkerEnum.None;
                         bool isLine = GetPlotType(rpt, iCol, 1).ToUpper() == "LINE";
 
                         if ((bMarker || isLine) || (this.ChartDefn.Type == ChartTypeEnum.Scatter && t == typeof(Drawing2D.HatchBrush)))
-                            cm = SeriesMarker[iCol - 1];
+                            cm = SeriesMarker[(iCol - 1) % SeriesCount];
                         if (isLine && this.ChartDefn.Type == ChartTypeEnum.Scatter)
                         {
                             cm = ChartMarkerEnum.Line;
@@ -509,12 +519,12 @@ namespace Majorsilence.Reporting.Rdl
 
                         if (crystal)
                         {
-                            Draw2.Brush seriesBrush = await GetSeriesBrush(rpt, 1, iCol).ConfigureAwait(false);
+                            Draw2.Brush seriesBrush = await LegendBrush(rpt, iCol).ConfigureAwait(false);
                             if (seriesBrush is Drawing2D.HatchBrush hatch)
                                 seriesBrush = new Draw2.SolidBrush(hatch.ForegroundColor);
                             DrawCrystalLegendEntry(g, crystalRow, saveX + ((rowDrawn % rowEntries) * crystalRow.Cell),
                                 y + (crystalRow.RowPitch * (rowDrawn / rowEntries)), c, drawFont, drawBrush, drawFormat,
-                                seriesBrush, bMarker || isLine, NoMarker ? ChartMarkerEnum.Line : SeriesMarker[iCol - 1]);
+                                seriesBrush, bMarker || isLine, NoMarker ? ChartMarkerEnum.Line : SeriesMarker[(iCol - 1) % SeriesCount]);
                             rowDrawn++;
                             continue;
                         }
@@ -530,7 +540,7 @@ namespace Majorsilence.Reporting.Rdl
 
                                     if ((cm != ChartMarkerEnum.None || this.ChartDefn.Type == ChartTypeEnum.Scatter) && (t == typeof(Drawing2D.HatchBrush))) //GJL 110208 - Don't draw pattern for lines or Bubbles
                                     {
-                                        Drawing2D.HatchBrush hb = (Drawing2D.HatchBrush)await GetSeriesBrush(rpt, 1, iCol).ConfigureAwait(false);
+                                        Drawing2D.HatchBrush hb = (Drawing2D.HatchBrush)await LegendBrush(rpt, iCol).ConfigureAwait(false);
                                         b = new Draw2.SolidBrush(hb.ForegroundColor);
 
                                         DrawLegendBox(g, b,
@@ -538,7 +548,7 @@ namespace Majorsilence.Reporting.Rdl
                                     }
                                     else
                                     {
-                                        DrawLegendBox(g, await GetSeriesBrush(rpt, 1, iCol).ConfigureAwait(false),
+                                        DrawLegendBox(g, await LegendBrush(rpt, iCol).ConfigureAwait(false),
                                             cm, x, y + 1, boxSize, intLineSize);
                                     }
 
@@ -561,14 +571,14 @@ namespace Majorsilence.Reporting.Rdl
 
                                 if (cm != ChartMarkerEnum.None && (t == typeof(Drawing2D.HatchBrush))) //GJL 110208 - Don't draw pattern for lines
                                 {
-                                    Drawing2D.HatchBrush hb = (Drawing2D.HatchBrush)await GetSeriesBrush(rpt, 1, iCol).ConfigureAwait(false);
+                                    Drawing2D.HatchBrush hb = (Drawing2D.HatchBrush)await LegendBrush(rpt, iCol).ConfigureAwait(false);
                                     b = new Draw2.SolidBrush(hb.ForegroundColor);
 
                                     DrawLegendBox(g, /*GetSeriesBrushesExcel(iCol - 1)*/ b,
                                     cm, x, y + 1, boxSize, intLineSize);
                                 }
                                 else
-                                { DrawLegendBox(g, await GetSeriesBrush(rpt, 1, iCol).ConfigureAwait(false), cm, x + 1, y, boxSize, intLineSize); }
+                                { DrawLegendBox(g, await LegendBrush(rpt, iCol).ConfigureAwait(false), cm, x + 1, y, boxSize, intLineSize); }
 
 
                                 if (iCol % 2 == 0)
@@ -589,7 +599,7 @@ namespace Majorsilence.Reporting.Rdl
 
                                 if (cm != ChartMarkerEnum.None && (t == typeof(Drawing2D.HatchBrush)))       //GJL 110208 - Don't draw pattern for lines                          
                                 {
-                                    Drawing2D.HatchBrush hb = (Drawing2D.HatchBrush)await GetSeriesBrush(rpt, 1, iCol).ConfigureAwait(false);
+                                    Drawing2D.HatchBrush hb = (Drawing2D.HatchBrush)await LegendBrush(rpt, iCol).ConfigureAwait(false);
                                     b = new Draw2.SolidBrush(hb.ForegroundColor);
 
                                     DrawLegendBox(g, /*GetSeriesBrushesExcel(iCol - 1)*/ b,
@@ -597,7 +607,7 @@ namespace Majorsilence.Reporting.Rdl
                                 }
                                 else
                                 {
-                                    DrawLegendBox(g, await GetSeriesBrush(rpt, 1, iCol).ConfigureAwait(false),
+                                    DrawLegendBox(g, await LegendBrush(rpt, iCol).ConfigureAwait(false),
                                         cm, x + 1, y, boxSize, intLineSize);
                                 }
 
@@ -753,13 +763,13 @@ namespace Majorsilence.Reporting.Rdl
         // Measures the Legend and then returns the rectangle it drew in
         protected async Task<(System.Drawing.Size[] sizes, int maxWidth, int maxHeight)> DrawLegendMeasure(Report rpt, Draw2.Graphics g, Draw2.Font f, Draw2.StringFormat sf, System.Drawing.SizeF maxSize)
         {
-            System.Drawing.Size[] sizes = new System.Drawing.Size[SeriesCount];
+            System.Drawing.Size[] sizes = new System.Drawing.Size[LegendEntries];
             int maxHeight = 0;
             int maxWidth = maxHeight = 0;
 
-            for (int iCol = 1; iCol <= SeriesCount; iCol++)
+            for (int iCol = 1; iCol <= LegendEntries; iCol++)
             {
-                string c = await GetSeriesValue(rpt, iCol).ConfigureAwait(false);
+                string c = await LegendLabel(rpt, iCol).ConfigureAwait(false);
                 if (c != "")  //14052008WRP cater for empty strings in legend names
                 {
                     System.Drawing.SizeF ms = g.MeasureString(c, f, maxSize, sf);
@@ -820,6 +830,13 @@ namespace Majorsilence.Reporting.Rdl
 
             Row r = FirstChartRow(rpt);
             object title = await t.Caption.Evaluate(rpt, r).ConfigureAwait(false);
+            if (t.Bounds is { } place)
+            {
+                // Centred on its place, and no smaller than its text.
+                System.Drawing.Size size = await DrawTitleMeasure(rpt, g, t).ConfigureAwait(false);
+                int x = (int)Math.Round((place[0] + place[2]) / 2 * Layout.Width), y = (int)Math.Round((place[1] + place[3]) / 2 * Layout.Height);
+                rect = new System.Drawing.Rectangle(x - (size.Width / 2), y - (size.Height / 2), size.Width, size.Height);
+            }
             if (t.Style != null)
             {
                 await t.Style.DrawString(rpt, g, title, t.Caption.GetTypeCode(), r, rect).ConfigureAwait(false);
@@ -1079,13 +1096,18 @@ namespace Majorsilence.Reporting.Rdl
             return "Auto";
         }
         // 20022008 AJM GJL
+        // "LastRight" is this engine's own: a series grouping has one ChartSeries for all the series
+        // it makes, and reads the last of them on the right axis and the others on the left.
         protected string GetYAxis(Report rpt, int row, int col)
         {
             try
             {
                 if (this is ChartColumn)
                 {
-                    return ((ChartExpression)_DataDefn[col, row].DisplayItem).YAxis.Source;
+                    string axis = ((ChartExpression)_DataDefn[col, row].DisplayItem).YAxis.Source;
+                    if (string.Equals(axis, "LastRight", StringComparison.OrdinalIgnoreCase))
+                        return SeriesCount > 1 && row == SeriesCount ? "Right" : "Left";
+                    return axis;
                 }
             }
             catch //(Exception e)
@@ -1188,7 +1210,10 @@ namespace Majorsilence.Reporting.Rdl
 
         protected async Task<Draw2.Brush> GetSeriesBrush(Report rpt, int row, int col)
         {
-            Draw2.Brush br = (await SeriesBrush(rpt, _row, ChartDefn.OwnerReport).ConfigureAwait(false))[col - 1];            // this will be the default brush
+            // this will be the default brush
+            Draw2.Brush br = ChartDefn.ColorByCategory
+                ? await GetPaletteBrush(rpt, _row, ChartDefn.OwnerReport, row - 1).ConfigureAwait(false)
+                : (await SeriesBrush(rpt, _row, ChartDefn.OwnerReport).ConfigureAwait(false))[col - 1];
 
             //  obtain the rows we're acting upon
             MatrixCellEntry mce = _DataDefn[row, col];

@@ -17,6 +17,7 @@ namespace Majorsilence.Reporting.Rdl
 								// properties for the title.
 								// All Textbox properties apply.
 		TitlePositionEnum _Position;	// The position of the title; Default: center
+		double[] _Bounds;		// A chart title's place in the chart: left, top, right, bottom as fractions; null when not given
 	
 		internal Title(ReportDefn r, ReportLink p, XmlNode xNode) : base(r, p)
 		{
@@ -39,6 +40,12 @@ namespace Majorsilence.Reporting.Rdl
 						break;
 					case "position":
 						_Position = TitlePosition.GetStyle(xNodeLoop.InnerText, OwnerReport.rl);
+						break;
+					case "bounds":
+					case "fyi:bounds":
+						_Bounds = PlotArea.ParseBounds(xNodeLoop.InnerText);
+						if (_Bounds == null)
+							OwnerReport.rl.LogError(4, "Title Bounds '" + xNodeLoop.InnerText + "' is not four percentages (left top right bottom); ignored.");
 						break;
 					default:
 						// don't know this element - log it
@@ -68,6 +75,17 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			get { return  _Style; }
 			set {  _Style = value; }
+		}
+
+		/// <summary>
+		/// Where a chart's or an axis's title is drawn: the left, top, right and bottom of its place
+		/// as fractions of the chart's width and height from the top left corner (the Bounds element,
+		/// four percentages). Its text is centred there. Null leaves it where the chart puts it.
+		/// </summary>
+		internal double[] Bounds
+		{
+			get { return _Bounds; }
+			set { _Bounds = value; }
 		}
 
 		internal TitlePositionEnum Position

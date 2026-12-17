@@ -154,7 +154,8 @@ namespace Majorsilence.Reporting.Rdl
                         rect = new System.Drawing.Rectangle(p, new System.Drawing.Size(widthBar, h));
                     else
                         rect = new System.Drawing.Rectangle(p, new System.Drawing.Size(widthBar, saveP.Y - p.Y));
-                    await DrawColumnBar(rpt, g, await GetSeriesBrush(rpt, iRow, iCol).ConfigureAwait(false), rect, iRow, iCol).ConfigureAwait(false);
+                    await DrawColumnBar(rpt, g, await GetSeriesBrush(rpt, iRow, iCol).ConfigureAwait(false),
+                        ColumnRect(iRow, 1, 0, rect.Left, rect.Width, rect.Top, rect.Height), iRow, iCol).ConfigureAwait(false);
 
                     //Add a metafilecomment to use as a tooltip GJL 26092008
                     //if (_showToolTips)
@@ -216,6 +217,7 @@ namespace Majorsilence.Reporting.Rdl
 
                 barLoc += _GapSize;	// space before series
                 lineLoc = barLoc + (widthBar * ColumnCount / 2);
+                int column = 0;     // how many of this category's columns are drawn
                 for (int z = 0; z < 2; z++)
                 {
                     for (int iCol = 1; iCol <= SeriesCount; iCol++)
@@ -240,7 +242,7 @@ namespace Majorsilence.Reporting.Rdl
                                 int h = (int)(((Math.Min(v, max) - min) / (max - min)) * maxBarHeight);
 
                                 await DrawColumnBar(rpt, g, await GetSeriesBrush(rpt, iRow, iCol).ConfigureAwait(false),
-                                    new System.Drawing.Rectangle(barLoc, Layout.PlotArea.Top + (maxBarHeight - h), widthBar, h), iRow, iCol).ConfigureAwait(false);
+                                    ColumnRect(iRow, ColumnCount, column++, barLoc, widthBar, Layout.PlotArea.Top + (maxBarHeight - h), h), iRow, iCol).ConfigureAwait(false);
 
                                 //Add a metafilecomment to use as a tooltip GJL 26092008
                                 if (_showToolTips)
@@ -462,7 +464,8 @@ namespace Majorsilence.Reporting.Rdl
                         rect = new System.Drawing.Rectangle(p, new System.Drawing.Size(widthBar, h));
                     else
                         rect = new System.Drawing.Rectangle(p, new System.Drawing.Size(widthBar, saveP.Y - p.Y));
-                    await DrawColumnBar(rpt, g, await GetSeriesBrush(rpt, iRow, iCol).ConfigureAwait(false), rect, iRow, iCol).ConfigureAwait(false);
+                    await DrawColumnBar(rpt, g, await GetSeriesBrush(rpt, iRow, iCol).ConfigureAwait(false),
+                        ColumnRect(iRow, 1, 0, rect.Left, rect.Width, rect.Top, rect.Height), iRow, iCol).ConfigureAwait(false);
 
                     //Add a metafilecomment to use as a tooltip GJL 26092008
                     if (_showToolTips)
@@ -745,14 +748,97 @@ namespace Majorsilence.Reporting.Rdl
             subtype is ChartSubTypeEnum.Stacked or ChartSubTypeEnum.PercentStacked
             || position == DataLabelPositionEnum.Center;
 
-        async Task DrawColumnBar(Report rpt, Draw2.Graphics g, Draw2.Brush brush, System.Drawing.Rectangle rect, int iRow, int iCol)
+        /// <summary>
+        /// Where a column stands across the plot area: its left edge and its width. Columns fill their
+        /// category, less a pixel or two, unless the chart has a PointWidth: then the category's
+        /// columns share that percentage of its width, centred in it, and each leaves PointGap
+        /// percent of its share empty, half on either side.
+        /// </summary>
+        internal static (double left, double width) ColumnSpan(double plotLeft, double plotWidth, int categories,
+            int category, int columns, int column, double pointWidth, double pointGap)
         {
-            if (rect.Height <= 0)
+            double each = plotWidth / categories;
+            double used = each * Math.Min(pointWidth, 100) / 100;
+            double share = used / columns;
+            double gap = share * pointGap / 100;
+            return (plotLeft + (category * each) + ((each - used) / 2) + (column * share) + (gap / 2), share - gap);
+        }
+
+        // A column at its place: from barLoc, widthBar wide, set out the engine's way, or where
+        // PointWidth puts it.
+        System.Drawing.RectangleF ColumnRect(int iRow, int columns, int column, double barLoc, double widthBar, double top, double height)
+        {
+            if (ChartDefn.PointWidth > 0)
+                (barLoc, widthBar) = ColumnSpan(Layout.PlotArea.Left, Layout.PlotArea.Width, CategoryCount, iRow - 1,
+                    columns, column, ChartDefn.PointWidth, ChartDefn.PointGap);
+            return new System.Drawing.RectangleF((float)barLoc, (float)top, (float)widthBar, (float)height);
+        }
+
+        /// <summary>
+        /// How far a chart drawn in depth goes back, right and up, in the layout's pixels: with
+        /// ThreeDProperties Enabled, DepthRatio percent of the chart's width and of its height. The
+        /// plot area is the front of the space the columns stand in; its back wall, with the grid
+        /// lines, is the same size, moved by this. Zero for a flat chart.
+        /// </summary>
+        protected System.Drawing.SizeF Depth
+        {
+            get
+            {
+                ThreeDProperties d = ChartDefn.ThreeDProperties;
+                if (d == null || !d.Enabled || !(d.DepthRatio > 0) || ChartDefn.Type != ChartTypeEnum.Column)
+                    return System.Drawing.SizeF.Empty;
+                return new System.Drawing.SizeF((float)(d.DepthRatio / 100 * Layout.Width), (float)(d.DepthRatio / 100 * Layout.Height));
+            }
+        }
+
+        // A column's brush at a part of its brightness, for the faces of one drawn in depth.
+        static Draw2.Brush Shaded(Draw2.Brush brush, double part) =>
+            brush is Draw2.SolidBrush solid
+                ? new Draw2.SolidBrush(System.Drawing.Color.FromArgb(solid.Color.A, (int)(solid.Color.R * part), (int)(solid.Color.G * part), (int)(solid.Color.B * part)))
+                : brush;
+
+        // Whether a data point's own style says its column has no outline: a BorderStyle of None.
+        // A column without one is outlined in black.
+        async Task<bool> NoOutline(Report rpt, int iRow, int iCol)
+        {
+            Expression style = (DataDefn[iRow, iCol]?.DisplayItem as ChartExpression)?.DP?.Style?.BorderStyle?.Default;
+            return style != null && string.Equals(await style.EvaluateString(rpt, _row).ConfigureAwait(false), "None", StringComparison.OrdinalIgnoreCase);
+        }
+
+        async Task DrawColumnBar(Report rpt, Draw2.Graphics g, Draw2.Brush brush, System.Drawing.RectangleF place, int iRow, int iCol)
+        {
+            if (place.Height <= 0)
                 return;
             //we want to separate the bars with some whitespace.. GJL 080208
-            rect = new System.Drawing.Rectangle(rect.Left + 2, rect.Top, rect.Width - 3, rect.Height);
-            g.FillRectangle(brush, rect);
-            g.DrawRectangle(Draw2.Pens.Black, rect);
+            if (ChartDefn.PointWidth <= 0)
+                place = new System.Drawing.RectangleF(place.Left + 2, place.Top, place.Width - 3, place.Height);
+            bool outline = !await NoOutline(rpt, iRow, iCol).ConfigureAwait(false);
+            g.FillRectangle(brush, place.X, place.Y, place.Width, place.Height);
+            if (outline)
+                g.DrawRectangle(Draw2.Pens.Black, place.X, place.Y, place.Width, place.Height);
+            System.Drawing.SizeF depth = Depth;
+            if (depth != System.Drawing.SizeF.Empty)
+            {
+                // The side and the top of a column that goes back to the wall, darker than its front.
+                System.Drawing.PointF[] side =
+                {
+                    new(place.Right, place.Top), new(place.Right + depth.Width, place.Top - depth.Height),
+                    new(place.Right + depth.Width, place.Bottom - depth.Height), new(place.Right, place.Bottom)
+                };
+                System.Drawing.PointF[] top =
+                {
+                    new(place.Left, place.Top), new(place.Left + depth.Width, place.Top - depth.Height),
+                    new(place.Right + depth.Width, place.Top - depth.Height), new(place.Right, place.Top)
+                };
+                g.FillPolygon(Shaded(brush, 0.797), side);
+                g.FillPolygon(Shaded(brush, 0.6), top);
+                if (outline)
+                {
+                    g.DrawPolygon(Draw2.Pens.Black, side);
+                    g.DrawPolygon(Draw2.Pens.Black, top);
+                }
+            }
+            System.Drawing.Rectangle rect = System.Drawing.Rectangle.Round(place);
 
             var subtype = (ChartSubTypeEnum)Enum.Parse(typeof(ChartSubTypeEnum), await _ChartDefn.Subtype.EvaluateString(rpt, _row).ConfigureAwait(false));
             if (LabelInBar(subtype, DataLabelPositionAt(iRow, iCol)))
@@ -788,6 +874,9 @@ namespace Majorsilence.Reporting.Rdl
             System.Drawing.Size tSize = await DrawTitleMeasure(rpt, g, a.Title).ConfigureAwait(false);
             await DrawTitle(rpt, g, a.Title, new System.Drawing.Rectangle(rect.Left, rect.Top, tSize.Width, rect.Height)).ConfigureAwait(false);
 
+            // How far the back wall is moved from the plot area: nothing for a flat chart.
+            System.Drawing.Size depth = new((int)Math.Round(Depth.Width), -(int)Math.Round(Depth.Height));
+
             double v = min;
             for (int i = 0; i < intervalCount + 1; i++)
             {
@@ -817,16 +906,38 @@ namespace Majorsilence.Reporting.Rdl
                     Style.DrawStringDefaults(g, v, vRect);
                 }
 
-                await DrawValueAxisGrid(rpt, g, a.MajorGridLines, new System.Drawing.Point(plotLeft, rect.Top + rect.Height - h), new System.Drawing.Point(plotRight, rect.Top + rect.Height - h)).ConfigureAwait(false);
+                if (depth == System.Drawing.Size.Empty)
+                    await DrawValueAxisGrid(rpt, g, a.MajorGridLines, new System.Drawing.Point(plotLeft, rect.Top + rect.Height - h), new System.Drawing.Point(plotRight, rect.Top + rect.Height - h)).ConfigureAwait(false);
+                else
+                {
+                    // In depth a grid line runs back along the left wall and then across the back one.
+                    System.Drawing.Point front = new(plotLeft, rect.Bottom - h), back = front + depth;
+                    if (i < intervalCount)
+                        await DrawValueAxisGrid(rpt, g, a.MajorGridLines, front, back).ConfigureAwait(false);
+                    await DrawValueAxisGrid(rpt, g, a.MajorGridLines, back, new System.Drawing.Point(plotRight + depth.Width, back.Y)).ConfigureAwait(false);
+                }
                 await DrawValueAxisTick(rpt, g, true, a.MajorTickMarks, a.MajorGridLines, new System.Drawing.Point(plotLeft, rect.Top + rect.Height - h)).ConfigureAwait(false);
 
                 v += incr;
             }
 
+            if (depth != System.Drawing.Size.Empty)
+            {
+                // The front edges of the left wall and the floor, and the floor's right end, are hairlines.
+                using (Draw2.Pen thin = new Draw2.Pen(Draw2.Brushes.Black, 0.35f))
+                {
+                    g.DrawLines(thin, new System.Drawing.PointF[]
+                    {
+                        new(plotLeft + depth.Width, rect.Top + depth.Height), new(plotLeft, rect.Top), new(plotLeft, rect.Bottom),
+                        new(plotRight, rect.Bottom), new(plotRight + depth.Width, rect.Bottom + depth.Height)
+                    });
+                }
+            }
+
             // Draw the end points of the major grid lines
-            await DrawValueAxisGrid(rpt, g, a.MajorGridLines, new System.Drawing.Point(plotLeft, rect.Top), new System.Drawing.Point(plotLeft, rect.Bottom)).ConfigureAwait(false);
+            await DrawValueAxisGrid(rpt, g, a.MajorGridLines, new System.Drawing.Point(plotLeft, rect.Top) + depth, new System.Drawing.Point(plotLeft, rect.Bottom) + depth).ConfigureAwait(false);
             await DrawValueAxisTick(rpt, g, true, a.MajorTickMarks, a.MajorGridLines, new System.Drawing.Point(plotLeft, rect.Top)).ConfigureAwait(false);
-            await DrawValueAxisGrid(rpt, g, a.MajorGridLines, new System.Drawing.Point(plotRight, rect.Top), new System.Drawing.Point(plotRight, rect.Bottom)).ConfigureAwait(false);
+            await DrawValueAxisGrid(rpt, g, a.MajorGridLines, new System.Drawing.Point(plotRight, rect.Top) + depth, new System.Drawing.Point(plotRight, rect.Bottom) + depth).ConfigureAwait(false);
 
             //12052008WRP this line not required adds tick at bottom end of right y axis.
             //DrawValueAxisTick(rpt, g, true, a.MajorTickMarks, a.MajorGridLines, new Point(plotRight, rect.Bottom));
@@ -869,46 +980,57 @@ namespace Majorsilence.Reporting.Rdl
             thisMin = 0; //Stop rescaling the min on autoscale
 
 
-            //200208AJM GJL Yet another new scale
-            _gridIncrs = 10; //PJR 20071113 - grid incrs set & adjusted in here now
-
-            incr = thisMax / _gridIncrs;	// should be range between max and min?
-            double log = Math.Floor(Math.Log10(Math.Abs(incr)));
-
-
-            double logPow = Math.Pow(10, log) * Math.Sign(thisMax);
-            double logDig = (int)((incr / logPow) + .5);
-
-            // promote the MSD to either 1, 2, or 5
-            if (logDig > 5.0)
-                logDig = 10.0;
-            else if (logDig > 2.0)
-                logDig = 5.0;
-            else if (logDig > 1.0)
-                logDig = 2.0;
-            //PJR 20071113 - reduce scale for large overscale options by decreasing _gridIncrs
-            while (thisMax < logDig * logPow * _gridIncrs)
+            // The right axis takes Crystal's scale when the value axis has it, from its own series.
+            if (a.Scale == AxisScaleEnum.Crystal && !a.LogScale && CrystalScale(thisMax, thisMin) is { } crystal)
             {
-                _gridIncrs--;
+                thisMax = crystal.max;
+                _gridIncrs = crystal.intervals;
+                ScaleFactor = thisMax / max;
+                incr = thisMax / _gridIncrs;
             }
-            //_gridIncrs++;
-
-            //PJR 20071113 - expand scale so that it is able to fit the max value by increasing _gridIncrs
-            while (thisMax > logDig * logPow * _gridIncrs)
+            else
             {
-                _gridIncrs++;
-            }
+                //200208AJM GJL Yet another new scale
+                _gridIncrs = 10; //PJR 20071113 - grid incrs set & adjusted in here now
 
-            double tmpMax = thisMax;
-            thisMax = (int)((logDig * logPow * _gridIncrs) + 0.5);
-            if (tmpMax > thisMax - ((thisMax / _gridIncrs) * .5))
-            {
+                incr = thisMax / _gridIncrs;	// should be range between max and min?
+                double log = Math.Floor(Math.Log10(Math.Abs(incr)));
 
-                thisMax += (thisMax / _gridIncrs);
-                _gridIncrs++;
+
+                double logPow = Math.Pow(10, log) * Math.Sign(thisMax);
+                double logDig = (int)((incr / logPow) + .5);
+
+                // promote the MSD to either 1, 2, or 5
+                if (logDig > 5.0)
+                    logDig = 10.0;
+                else if (logDig > 2.0)
+                    logDig = 5.0;
+                else if (logDig > 1.0)
+                    logDig = 2.0;
+                //PJR 20071113 - reduce scale for large overscale options by decreasing _gridIncrs
+                while (thisMax < logDig * logPow * _gridIncrs)
+                {
+                    _gridIncrs--;
+                }
+                //_gridIncrs++;
+
+                //PJR 20071113 - expand scale so that it is able to fit the max value by increasing _gridIncrs
+                while (thisMax > logDig * logPow * _gridIncrs)
+                {
+                    _gridIncrs++;
+                }
+
+                double tmpMax = thisMax;
+                thisMax = (int)((logDig * logPow * _gridIncrs) + 0.5);
+                if (tmpMax > thisMax - ((thisMax / _gridIncrs) * .5))
+                {
+
+                    thisMax += (thisMax / _gridIncrs);
+                    _gridIncrs++;
+                }
+                ScaleFactor = thisMax / max;
+                incr = thisMax / _gridIncrs;
             }
-            ScaleFactor = thisMax / max;
-            incr = thisMax / _gridIncrs;
 
             ////19022008AJM New Scaling
             //bool Happy = false;

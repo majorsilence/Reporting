@@ -510,7 +510,7 @@ namespace Majorsilence.Reporting.Rdl
 
             // Everything else (position, size, dataset, style, filters, palette, ...) is spelled the same.
             string[] engineOnly = { "Type", "Subtype", "CategoryGroupings", "SeriesGroupings", "ChartData", "CategoryAxis",
-                "ValueAxis", "Legend", "Title", "PlotArea", "PointWidth", "ThreeDProperties", "ChartElementOutput",
+                "ValueAxis", "Legend", "Title", "PlotArea", "PointWidth", "PointGap", "ColorBy", "ThreeDProperties", "ChartElementOutput",
                 "RenderAsVector", "HyNewOnderfulVector", "CustomPaletteColors" };
             foreach (XmlNode node in chart.ChildNodes) {
                 if (node is XmlElement e && Array.IndexOf (engineOnly, e.LocalName) < 0)

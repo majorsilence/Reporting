@@ -26,6 +26,8 @@ namespace Majorsilence.Reporting.Rdl
 		CategoryAxis _CategoryAxis;	// Defines the category axis
 		ValueAxis _ValueAxis;		// Defines the value axis
 		Title _Title;				// Defines a title for the chart
+		bool _ColorByCategory;		// Whether columns and bars are coloured by category; see ColorByCategory
+		double _PointGap;			// Percent of each column's share left between it and the next; see PointGap
 		int _PointWidth;			//Non-zero Percent width for bars and
 									//	columns. A value of 100 represents 100%
 									//	of the distance between points (i.e. a
@@ -108,6 +110,15 @@ namespace Majorsilence.Reporting.Rdl
 						break;
 					case "pointwidth":
 						_PointWidth = XmlUtil.Integer(xNodeLoop.InnerText);
+						break;
+					case "colorby":
+					case "fyi:colorby":
+						_ColorByCategory = string.Equals(xNodeLoop.InnerText.Trim(), "Category", StringComparison.OrdinalIgnoreCase);
+						break;
+					case "pointgap":
+					case "fyi:pointgap":
+						_PointGap = double.TryParse(xNodeLoop.InnerText, System.Globalization.NumberStyles.Float,
+							System.Globalization.CultureInfo.InvariantCulture, out double gap) ? Math.Max(0, Math.Min(90, gap)) : 0;
 						break;
 					case "palette":
                         _Palette = new Expression(r, p, xNodeLoop, ExpressionType.Enum); //AJM GJL 14082008
@@ -859,6 +870,29 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			get { return  _Title; }
 			set {  _Title = value; }
+		}
+
+		/// <summary>
+		/// Whether a column or bar chart takes the palette's colours by category and not by series (the
+		/// ColorBy element, this engine's own: Series, the default, or Category). Every column of a
+		/// category is then in its colour, and the legend lists the categories.
+		/// </summary>
+		internal bool ColorByCategory
+		{
+			get { return  _ColorByCategory && (_Type == ChartTypeEnum.Column || _Type == ChartTypeEnum.Bar); }
+			set {  _ColorByCategory = value; }
+		}
+
+		/// <summary>
+		/// How much of a column's share of its category is left empty beside it, as a percentage, half
+		/// on either side (the PointGap element, this engine's own). It is read with PointWidth, which
+		/// says how much of the category its columns share: without one a column chart is set out the
+		/// engine's way.
+		/// </summary>
+		internal double PointGap
+		{
+			get { return  _PointGap; }
+			set {  _PointGap = value; }
 		}
 
 		internal int PointWidth
