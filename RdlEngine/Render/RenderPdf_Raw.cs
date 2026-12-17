@@ -584,14 +584,16 @@ namespace Majorsilence.Reporting.Rdl
         }
 
         // A line spread to the full width, the space between its words shared out evenly, as
-        // a justified paragraph's lines are but its last. False, having drawn nothing, for a
-        // line of one word or one that would have to be squeezed to fit.
+        // a justified paragraph's lines are but its last. Every space takes the same width, so two
+        // between two words, as after a full stop, are twice as wide as one. False, having drawn
+        // nothing, for a line of one word or one that would have to be squeezed to fit.
         private bool DrawJustified(string text, float startX, float baseline, float width, TextStyle style)
         {
             if (style.IsRightToLeft || HasRightToLeftLetters(text))
                 return DrawJustifiedBidi(text, startX, baseline, width, style);
 
-            string[] words = text.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            // Two spaces in a row leave an empty word between them, of no width.
+            string[] words = text.Trim().Split(' ');
             if (words.Length < 2) return false;
             float[] widths = new float[words.Length];
             float total = 0;
@@ -602,7 +604,8 @@ namespace Majorsilence.Reporting.Rdl
             float wx = startX;
             for (int w = 0; w < words.Length; w++)
             {
-                _currentPage.DrawText(words[w], wx, baseline, style);
+                if (words[w].Length > 0)
+                    _currentPage.DrawText(words[w], wx, baseline, style);
                 wx += widths[w] + gap;
             }
             return true;

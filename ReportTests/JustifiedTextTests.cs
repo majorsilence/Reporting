@@ -5,6 +5,7 @@ using Majorsilence.Reporting.Rdl;
 using NUnit.Framework;
 using ReportTests.Utils;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
 
 namespace ReportTests
 {
@@ -22,7 +23,13 @@ namespace ReportTests
             "The quick brown fox jumps over the lazy dog and keeps on running far across the wide field until evening";
 
         // Each printed line's left and right edges, top line first.
-        private static async Task<(double Left, double Right)[]> LineEdges(string name, string align)
+        private static async Task<(double Left, double Right)[]> LineEdges(string name, string align) =>
+            (await Lines(name, align, Paragraph))
+                .Select(line => (line.Min(l => l.StartBaseLine.X), line.Max(l => l.EndBaseLine.X)))
+                .ToArray();
+
+        // Each printed line's letters, top line first.
+        private static async Task<Letter[][]> Lines(string name, string align, string paragraph)
         {
             var outputFolder = GeneralUtils.OutputTestsFolder();
             Directory.CreateDirectory(outputFolder.LocalPath);
@@ -38,7 +45,7 @@ namespace ReportTests
     <Textbox Name=""T"">
       <Top>0in</Top><Left>0in</Left><Width>2.5in</Width><Height>1.5in</Height>
       <CanGrow>true</CanGrow>
-      <Value>{Paragraph}</Value>
+      <Value>{paragraph}</Value>
       <Style><FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><TextAlign>{align}</TextAlign>
         <PaddingLeft>0pt</PaddingLeft><PaddingRight>0pt</PaddingRight>
         <PaddingTop>0pt</PaddingTop><PaddingBottom>0pt</PaddingBottom></Style>
@@ -61,8 +68,26 @@ namespace ReportTests
                 .Where(l => l.Value.Trim().Length > 0)
                 .GroupBy(l => System.Math.Round(l.StartBaseLine.Y, 0))
                 .OrderByDescending(g => g.Key)
-                .Select(g => (g.Min(l => l.StartBaseLine.X), g.Max(l => l.EndBaseLine.X)))
+                .Select(g => g.OrderBy(l => l.StartBaseLine.X).ToArray())
                 .ToArray();
+        }
+
+        // Every space of a spread line is the same width, so two after a full stop are twice
+        // one. They took the width of one.
+        [Test]
+        public async Task TwoSpaces_AreTwiceAsWideAsOne()
+        {
+            var line = (await Lines("Justified_two_spaces", "Justified",
+                "Aa bb.  Cc dd ee ff " + Paragraph))[0];
+            double Gap(int letter) => line[letter].StartBaseLine.X - line[letter - 1].EndBaseLine.X;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(string.Concat(line.Take(9).Select(l => l.Value)), Is.EqualTo("Aabb.Ccdd"));
+                Assert.That(Gap(2), Is.GreaterThan(2), "between the first two words");
+                Assert.That(Gap(5), Is.EqualTo(2 * Gap(2)).Within(0.2), "after the full stop");
+                Assert.That(Gap(7), Is.EqualTo(Gap(2)).Within(0.1), "and one again");
+            });
         }
 
         [Test]
