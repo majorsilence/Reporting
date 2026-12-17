@@ -97,7 +97,10 @@ public static class RdlNativeApi
         RegisterSafe(resolver, typeof(RdlEngineConfig).Assembly);
         RegisterSafe(resolver, typeof(SkiaSharp.SKBitmap).Assembly);
         RegisterSafe(resolver, typeof(HarfBuzzSharp.Buffer).Assembly);
-        RegisterSafe(resolver, typeof(SQLitePCL.raw).Assembly);
+        // The P/Invokes into e_sqlite3 are in the provider assembly; SQLitePCL.raw only forwards to it.
+        RegisterSafe(resolver, typeof(SQLitePCL.SQLite3Provider_e_sqlite3).Assembly);
+        // Microsoft.Data.SqlClient.SNI.dll, on Windows.
+        RegisterSafe(resolver, typeof(Microsoft.Data.SqlClient.SqlConnection).Assembly);
         RegisterSafe(resolver, typeof(MySql.Data.MySqlClient.MySqlConnection).Assembly);
         RegisterSafe(resolver, typeof(Npgsql.NpgsqlConnection).Assembly);
     }
@@ -118,12 +121,38 @@ public static class RdlNativeApi
 
         foreach (string c in candidates)
         {
-            if (NativeLibrary.TryLoad(Path.Combine(dir, c), out nint h))
+            string path = Path.Combine(dir, c);
+            if (name == "e_sqlite3" && TryLoadWithOwnSymbols(path, out nint own))
+                return own;
+            if (NativeLibrary.TryLoad(path, out nint h))
                 return h;
         }
         NativeLibrary.TryLoad(name, out nint fallback);
         return fallback;
     }
+
+    // libe_sqlite3.so exports the usual sqlite3_* names and calls itself through them. In a process that already
+    // has the system's libsqlite3 (PHP with its sqlite3 extension), those calls would go to that copy, and crash.
+    // RTLD_DEEPBIND makes the library prefer its own symbols. It is specific to glibc; the other systems bind a
+    // library to its own symbols anyway.
+    // The library also uses libm without declaring it, so it only loads where libm is visible already; a Rust
+    // program, for one, does not have it.
+    private static bool TryLoadWithOwnSymbols(string path, out nint handle)
+    {
+        const int RTLD_NOW = 2, RTLD_DEEPBIND = 8, RTLD_GLOBAL = 0x100;
+        handle = 0;
+        if (!OperatingSystem.IsLinux() || !File.Exists(path)) return false;
+        try
+        {
+            dlopen("libm.so.6", RTLD_NOW | RTLD_GLOBAL);
+            handle = dlopen(path, RTLD_NOW | RTLD_DEEPBIND);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+        return handle != 0;
+    }
+
+    [DllImport("libc.so.6")]
+    private static extern nint dlopen([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);
 
     // ─── Exported C API ─────────────────────────────────────────────────────
 

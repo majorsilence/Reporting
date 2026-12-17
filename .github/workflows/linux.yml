@@ -62,7 +62,7 @@ jobs:
           retention-days: 1
       - name: Build AOT Linux x64
         id: aot_build
-        run: dotnet build/build.cs -- --target=Aot --arch=x64
+        run: build/aot-linux.sh x64
       # End to end: the published rdlnative shared library, driven from a host language through the
       # Python wrapper's own test suite (renders a SQLite report, so it also covers the AOT database
       # provider registration in RdlNative).
@@ -246,7 +246,7 @@ jobs:
             11.0.x
       - name: Build AOT Linux arm64
         id: aot_build
-        run: dotnet build/build.cs -- --target=Aot --arch=arm64
+        run: build/aot-linux.sh arm64
       - name: Archive AOT artifacts
         uses: actions/upload-artifact@v6
         with:

@@ -112,6 +112,8 @@ jobs:
   # macOS runner, the scarcest kind: `--cross=osx` links them with StuDev.AotAnywhere (see the Aot target
   # in build/build.cs). Linux cannot run them, so that row also uploads the macOS smoke tests for
   # verify-aot-osx below.
+  # The Linux ones are built in a container with an old glibc (build/aot-linux.sh), so they load on more than
+  # the newest distributions.
   aot:
     needs: version
     strategy:
@@ -120,13 +122,13 @@ jobs:
         include:
           - name: linux-x64
             os: ubuntu-latest
-            args: --arch=x64
+            run: build/aot-linux.sh x64
           - name: linux-arm64
             os: ubuntu-24.04-arm
-            args: --arch=arm64
+            run: build/aot-linux.sh arm64
           - name: osx
             os: ubuntu-latest
-            args: --cross=osx
+            run: dotnet build/build.cs -- --target=Aot --cross=osx
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
@@ -137,7 +139,7 @@ jobs:
             10.0.x
             11.0.x
       - name: Build AOT ${{ matrix.name }}
-        run: dotnet build/build.cs -- --target=Aot ${{ matrix.args }}
+        run: ${{ matrix.run }}
       - uses: actions/upload-artifact@v6
         with:
           name: release-aot-${{ matrix.name }}
