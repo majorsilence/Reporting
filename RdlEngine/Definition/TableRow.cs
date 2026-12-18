@@ -312,6 +312,22 @@ namespace Majorsilence.Reporting.Rdl
 			return tc.ReportItems.Items[0] as Rectangle;
 		}
 
+		/// <summary>
+		/// Whether running the row breaks the page before it (start) or after it (end), as RunPage
+		/// breaks it: through the Rectangle that is all the row holds, when the row prints.
+		/// </summary>
+		internal async Task<bool> BreaksPage(Pages pgs, Row row, bool start)
+		{
+			if (this.Parent?.Parent is Header h && h.RepeatOnNewPage)
+				return false;
+			Rectangle band = BandRectangle();
+			if (band == null || !(start ? band.PageBreakAtStart : band.PageBreakAtEnd))
+				return false;
+			if (this.Visibility != null && await Visibility.IsHidden(pgs.Report, row).ConfigureAwait(false))
+				return false;
+			return !await band.IsHidden(pgs.Report, row).ConfigureAwait(false);
+		}
+
 		/// <summary>Whether the row prints at the foot of the page (Rectangle.AtBottomOfPageOf).</summary>
 		internal bool AtBottomOfPage
 		{
