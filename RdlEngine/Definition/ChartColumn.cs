@@ -571,6 +571,16 @@ namespace Majorsilence.Reporting.Rdl
                 a.MinorTickMarks == AxisTickMarksEnum.Outside)
                 tickSize = this.AxisTickMarkMinorLen;
 
+            // With the axis title given its place, the labels have the room between the plot area
+            // and the title, and are set in it as their style's VerticalAlign says: Middle centres
+            // them there. Without one they have their own height under the plot area.
+            int labelHeight = rect.Height - tSize.Height;
+            if (a.Title?.Bounds is { } titlePlace && tSize.Height > 0)
+            {
+                int titleTop = (int)Math.Round((titlePlace[1] + titlePlace[3]) / 2 * Layout.Height) - tSize.Height / 2;
+                labelHeight = Math.Max(labelHeight, titleTop - rect.Top - tickSize);
+            }
+
             int drawWidth;
             int catCount = ChartDefn.Type == ChartTypeEnum.Area ? CategoryCount - 1 : CategoryCount;
             drawWidth = rect.Width / catCount;
@@ -646,7 +656,7 @@ namespace Majorsilence.Reporting.Rdl
                                 new System.Drawing.Rectangle(drawLoc - (size.Width / 2), rect.Top + tickSize, size.Width, size.Height);
                     }
                     else    // Column/Line charts are just centered in the region.
-                        drawRect = new System.Drawing.Rectangle(drawLoc, rect.Top + tickSize, drawWidth, rect.Height - tSize.Height);
+                        drawRect = new System.Drawing.Rectangle(drawLoc, rect.Top + tickSize, drawWidth, labelHeight);
 
                     if (mustSize && drawRect.Width < size.Width)
                     {
