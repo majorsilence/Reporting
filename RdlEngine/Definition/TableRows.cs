@@ -209,14 +209,23 @@ namespace Majorsilence.Reporting.Rdl
 
 		// A row that prints at the foot of the page (TableRow.AtBottomOfPage) is moved down, before
 		// it runs, so that it and the rows after it, up to end, finish at the bottom of the page.
-		// One already lower than that is left where it is: the rows run on from there.
+		// One already lower than that is left where it is: the rows run on from there. Rows from
+		// one that breaks the page before it, or after one that breaks it after, print on a later
+		// page, so they are not counted: a grand total above a summary that starts a page of its
+		// own prints at the very foot of the page.
 		internal async Task PlaceAtBottom(Pages pgs, Row row, int i, int end)
 		{
 			if (!_Items[i].AtBottomOfPage)
 				return;
 			float height = 0;
 			for (int j = i; j < end; j++)
+			{
+				if (j > i && await _Items[j].BreaksPage(pgs, row, true).ConfigureAwait(false))
+					break;
 				height += await _Items[j].HeightOfRow(pgs, row).ConfigureAwait(false);
+				if (await _Items[j].BreaksPage(pgs, row, false).ConfigureAwait(false))
+					break;
+			}
 			await _Items[i].HeightOfRow(pgs, row).ConfigureAwait(false);	// the height this row is drawn at
 			Page p = pgs.CurrentPage;
 			float top = pgs.BottomOfPage - height;

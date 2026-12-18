@@ -29,7 +29,7 @@ namespace ReportTests
 
         // A 200pt page with no margins: 20pt details in one group. The group's footer is a 30pt
         // row and a 20pt row; the table's footer is a 20pt row.
-        private static string Rdl(string groupFooterCustom, string tableFooterCustom) => $@"<?xml version=""1.0"" encoding=""UTF-8""?>
+        private static string Rdl(string groupFooterCustom, string tableFooterCustom, string secondRowCustom = "") => $@"<?xml version=""1.0"" encoding=""UTF-8""?>
 <Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
   <Width>200pt</Width>
   <PageHeight>200pt</PageHeight><PageWidth>300pt</PageWidth>
@@ -45,7 +45,7 @@ namespace ReportTests
         <Grouping Name=""G""><GroupExpressions><GroupExpression>=Fields!Dept.Value</GroupExpression></GroupExpressions></Grouping>
         <Footer><TableRows>
           <TableRow><Height>30pt</Height><TableCells>{Band("GF1", "TOTAL", groupFooterCustom)}</TableCells></TableRow>
-          <TableRow><Height>20pt</Height><TableCells>{Band("GF2", "REMIT", "")}</TableCells></TableRow>
+          <TableRow><Height>20pt</Height><TableCells>{Band("GF2", "REMIT", secondRowCustom)}</TableCells></TableRow>
         </TableRows></Footer>
       </TableGroup></TableGroups>
       <Details><TableRows><TableRow><Height>20pt</Height><TableCells>
@@ -99,6 +99,28 @@ namespace ReportTests
             Assert.That(Top(pages[1], "TOTAL"), Is.EqualTo(150f).Within(0.5f));
             // The table's footer has no room left under it, and prints at the top of the last page.
             Assert.That(Top(pages[2], "END"), Is.EqualTo(0f).Within(0.5f));
+        }
+
+        [Test]
+        public async Task ARowThatStartsAPage_IsNotCountedUnderTheFooter()
+        {
+            // The row after the footer starts the next page, so the footer alone ends this one.
+            var pages = await Printed(Rdl(AtBottom, "", "<PageBreakAtStart>true</PageBreakAtStart>"), "A");
+
+            Assert.That(pages, Has.Count.EqualTo(2));
+            Assert.That(Top(pages[0], "TOTAL"), Is.EqualTo(170f).Within(0.5f));
+            Assert.That(Top(pages[1], "REMIT"), Is.EqualTo(0f).Within(0.5f));
+            Assert.That(Top(pages[1], "END"), Is.EqualTo(20f).Within(0.5f));
+        }
+
+        [Test]
+        public async Task AFooterThatEndsThePage_HasNoRowsCountedUnderIt()
+        {
+            var pages = await Printed(Rdl(AtBottom.Replace("<Custom>", "<PageBreakAtEnd>true</PageBreakAtEnd><Custom>"), ""), "A");
+
+            Assert.That(pages, Has.Count.EqualTo(2));
+            Assert.That(Top(pages[0], "TOTAL"), Is.EqualTo(170f).Within(0.5f));
+            Assert.That(Top(pages[1], "REMIT"), Is.EqualTo(0f).Within(0.5f));
         }
 
         [Test]
