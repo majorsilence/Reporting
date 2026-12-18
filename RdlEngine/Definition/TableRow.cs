@@ -226,10 +226,14 @@ namespace Majorsilence.Reporting.Rdl
 			// A Rectangle or Subreport in a cell grows with what it holds, which HeightOfRow
 			// does not measure ahead of drawing it: a growing textbox or a subreport's rows
 			// inside one were drawn past the row's bottom and over the rows after it. So the
-			// row takes the height its items actually reached, where that is more. A row that
-			// moved to another page while it drew keeps its measured height, as before. Only
-			// text and images count: a line or a box drawn past the row's bottom is drawn so on
+			// row takes the height its items actually reached, where that is more. Only text
+			// and images count: a line or a box drawn past the row's bottom is drawn so on
 			// purpose, over the rows after it.
+			//
+			// A row whose Rectangle or Subreport ran on to another page while it drew ends where
+			// they ended on that page, which is where they leave the page's offset. Its own
+			// height was measured from its top on the page it started on, and added again below
+			// their end it left a gap of that height above the row after it.
 			//
 			// A subreport's table ends below the last thing it drew where its last row has room
 			// under its text. That room is the subreport's, and the row holds it too: a
@@ -289,6 +293,8 @@ namespace Majorsilence.Reporting.Rdl
 				if (band != null && band.DrawBeneath)
 					Table.HoldBeneath(pgs.Report, page, top + Math.Max(beneath, band.Height == null ? 0 : band.Height.Points));
 			}
+			else if (before != null)
+				height = 0;
 			pgs.CurrentPage.YOffset += height;
 		}
 
