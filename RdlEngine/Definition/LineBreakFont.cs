@@ -106,6 +106,13 @@ namespace Majorsilence.Reporting.Rdl
             return result == null ? text : result.ToString();
         }
 
+        /// <summary>
+        /// The character's width after <paramref name="previous"/>, with what the pair of them is
+        /// moved by; null when the font gives no width for it.
+        /// </summary>
+        internal int? WidthOf(char c, char previous) =>
+            _widths.TryGetValue(c, out int units) ? units + (_kerns.TryGetValue((previous, c), out int kern) ? kern : 0) : (int?) null;
+
         private int WidthOf(string line)
         {
             int units = 0;

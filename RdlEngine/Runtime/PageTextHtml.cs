@@ -38,6 +38,12 @@ namespace Majorsilence.Reporting.Rdl
 		/// </summary>
 		internal float TabStopInterval { get; set; } = Textbox.TabStopPoints;
 
+		/// <summary>Whether its runs are measured with the font's pair kerning, as the PDF draws them (ReportDefn.Kerning).</summary>
+		internal bool Kerning { get; set; }
+
+		/// <summary>How its lines break by the report's own widths, where the box asks for that; null otherwise.</summary>
+		internal HtmlLineBreaks LineBreaks { get; set; }
+
 		/// <summary>
 		/// Reset will force a recalculation of the embedded PageItems;
 		/// </summary>
@@ -103,6 +109,7 @@ namespace Majorsilence.Reporting.Rdl
 			// Now we create multiple items that represent what is in the box
 			PageTextHtmlLexer hl = new PageTextHtmlLexer(this.Text);
 			List<string> tokens = hl.Lex();
+			List<string> broken = this.LineBreaks?.Break(tokens, this.TabStopInterval);
 
 			// The text sits inside the box's own padding, as plain text does. The first item's
 			// padding is zeroed above, so measuring against it put the text against the border.
@@ -113,6 +120,12 @@ namespace Majorsilence.Reporting.Rdl
 			// Lines break WrapInset short of the right, and are still aligned across the full
 			// width, as plain text is (Textbox.WrapInsetPoints).
 			textWidth -= this.WrapInset;
+			// Broken by the report's widths, its lines end at a LineEnd and nowhere else.
+			if (broken != null)
+			{
+				tokens = broken;
+				textWidth = float.MaxValue;
+			}
 			// Now set the default style for the rest of the members
 			StyleInfo si = this.SI.Clone() as StyleInfo;
 			si.BStyleBottom = si.BStyleLeft = si.BStyleRight = si.BStyleTop = BorderStyleEnum.None;
@@ -272,6 +285,16 @@ namespace Majorsilence.Reporting.Rdl
 						bFirstInLine = false;
 						bWhiteSpace = false;
 					}
+					else if (token == HtmlLineBreaks.LineEnd)
+					{
+						yPos += LinePitch(maxLineHeight, lineItems, cs);
+						// not its paragraph's last line: justified, it is spread
+						NormalizeLineHeight(lineItems, maxLineHeight, maxDescent, g);
+						maxDescent = maxLineHeight = 0;
+						xPos = lineXPos = blockLeft;
+						bFirstInLine = true;
+						bWhiteSpace = false;
+					}
 					else if (ltoken.StartsWith("<br"))
 					{
 						// A line holding nothing is as tall as the style its break is in. The
@@ -349,7 +372,7 @@ namespace Majorsilence.Reporting.Rdl
 							HandleBlock(token.Substring(1), cs);
 							// Its margins, and its first line's indent from the left one: negative
 							// for a hanging first line, as a bullet's is.
-							string blockStyle = (string) ParseHtmlCmd(token.Substring(1))["style"];
+							string blockStyle = StyleOf(token.Substring(1));
 							_blockLeft = blockLeft = StylePoints(blockStyle, "margin-left");
 							_blockRight = blockRight = StylePoints(blockStyle, "margin-right");
 							xPos = lineXPos = Math.Max(0, blockLeft + StylePoints(blockStyle, "text-indent"));
@@ -641,24 +664,29 @@ namespace Majorsilence.Reporting.Rdl
             return;
         }
 
-		// A length in points from a style string ("margin-left:27.75pt"); 0 when it is not there
-		// or is in another unit.
-		private static float StylePoints(string style, string name)
+		// A tag's style attribute; null when it has none.
+		internal static string StyleOf(string tag) => (string) ParseHtmlCmd(tag)["style"];
+
+		// The value a style string gives name ("margin-left:27.75pt"); null when it is not there.
+		internal static string StyleValue(string style, string name)
 		{
 			if (string.IsNullOrEmpty(style))
-				return 0;
+				return null;
 			foreach (string item in style.Split(';'))
 			{
 				string[] val = item.Split(':');
-				if (val.Length != 2 || val[0].Trim().ToLowerInvariant() != name)
-					continue;
-				string length = val[1].Trim();
-				if (length.EndsWith("pt") && float.TryParse(length.Substring(0, length.Length - 2),
-						System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float points))
-					return points;
+				if (val.Length == 2 && val[0].Trim().ToLowerInvariant() == name)
+					return val[1].Trim();
 			}
-			return 0;
+			return null;
 		}
+
+		// A length in points from a style string; 0 when it is not there or is in another unit.
+		internal static float StylePoints(string style, string name) =>
+			StyleValue(style, name) is { } length && length.EndsWith("pt")
+				&& float.TryParse(length.Substring(0, length.Length - 2),
+					System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float points)
+				? points : 0;
 
 		// A paragraph or division: its style, with its align attribute as text-align, pushed for
 		// the lines inside it. Returns what was pushed.
@@ -1060,7 +1088,7 @@ namespace Majorsilence.Reporting.Rdl
 			}
 		}
 
-		private Hashtable ParseHtmlCmd(string token)
+		private static Hashtable ParseHtmlCmd(string token)
 		{
 			Hashtable ht = new Hashtable();
 			// find the start and the end of the command
@@ -1128,14 +1156,20 @@ namespace Majorsilence.Reporting.Rdl
 				var cached = cache.GetFont(key, si, g, CreateMeasureFont);
 				descent = cached.descent;
 
-				var sizeKey = (key.Item1, key.Item2, key.Item3, s);
+				var sizeKey = (key.Item1, key.Item2, key.Item3, this.Kerning, s);
 				if (cache.TryGetSize(sizeKey, out var known))
 					return known;
 
 				System.Drawing.SizeF run = g.MeasureRun(s, cached.font);
 
 				ms.Height = RSize.PointsFromPixels(g, run.Height);	// convert to points from pixels
-				ms.Width = RSize.PointsFromPixels(g, run.Width);		// convert to points from pixels
+				// The width is that of the font the PDF draws the run in, as plain text's is
+				// (Style.WrappedHeight), where that font has every character of it. The graphics
+				// library can give each glyph whole pixels, as it does on Linux: a 9pt Arial line
+				// measured 2% wide there, and lost its last word to the next line.
+				ms.Width = cached.drawn != null && Style.HasEveryCharacter(cached.drawn, s)
+					? cached.drawn.GetWidthPoint(s, si.FontSize, this.Kerning)
+					: RSize.PointsFromPixels(g, run.Width);		// convert to points from pixels
 				cache.SetSize(sizeKey, ms);
 				return ms;
 			}
@@ -1168,9 +1202,10 @@ namespace Majorsilence.Reporting.Rdl
 		private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, bool, bool), float> _lettersPerPoint =
 			new System.Collections.Concurrent.ConcurrentDictionary<(string, bool, bool), float>();
 
-		private static (Draw.Font, float) CreateMeasureFont((string, float, Draw.FontStyle) key, StyleInfo si, Draw.Graphics g)
+		private static (Draw.Font, float, Majorsilence.Pdf.TrueTypeFont) CreateMeasureFont((string, float, Draw.FontStyle) key, StyleInfo si, Draw.Graphics g)
 		{
 			Draw.FontStyle fs = key.Item3;
+			var drawn = RenderPdf_Raw.DrawnFont(si.FontFamily, si.IsFontBold(), si.FontStyle == FontStyleEnum.Italic);
 			try
 			{
 				Draw.FontFamily ff = si.GetFontFamily();
@@ -1178,11 +1213,11 @@ namespace Majorsilence.Reporting.Rdl
 				// following algorithm comes from the C# Font Metrics documentation
 				// FontFamily keeps a typeface's metrics for the process (Majorsilence.Forms 26.11.5)
 				float descentPixel = si.FontSize * ff.GetCellDescent(fs) / ff.GetEmHeight(fs);
-				return (f, RSize.PointsFromPixels(g, descentPixel));
+				return (f, RSize.PointsFromPixels(g, descentPixel), drawn);
 			}
 			catch
 			{
-				return (new Draw.Font("Arial", si.FontSize, fs), 0f);	// usually because font not found
+				return (new Draw.Font("Arial", si.FontSize, fs), 0f, drawn);	// usually because font not found
 			}
 		}
 
@@ -1192,13 +1227,13 @@ namespace Majorsilence.Reporting.Rdl
 		sealed class MeasureCache
 		{
 			const int MaxKeptWordSizes = 50000;
-			readonly Dictionary<(string, float, Draw.FontStyle), (Draw.Font font, float descent)> _fonts =
-				new Dictionary<(string, float, Draw.FontStyle), (Draw.Font, float)>();
-			readonly Dictionary<(string, float, Draw.FontStyle, string), System.Drawing.SizeF> _sizes =
-				new Dictionary<(string, float, Draw.FontStyle, string), System.Drawing.SizeF>();
+			readonly Dictionary<(string, float, Draw.FontStyle), (Draw.Font font, float descent, Majorsilence.Pdf.TrueTypeFont drawn)> _fonts =
+				new Dictionary<(string, float, Draw.FontStyle), (Draw.Font, float, Majorsilence.Pdf.TrueTypeFont)>();
+			readonly Dictionary<(string, float, Draw.FontStyle, bool, string), System.Drawing.SizeF> _sizes =
+				new Dictionary<(string, float, Draw.FontStyle, bool, string), System.Drawing.SizeF>();
 
-			public (Draw.Font font, float descent) GetFont((string, float, Draw.FontStyle) key, StyleInfo si, Draw.Graphics g,
-				Func<(string, float, Draw.FontStyle), StyleInfo, Draw.Graphics, (Draw.Font, float)> create)
+			public (Draw.Font font, float descent, Majorsilence.Pdf.TrueTypeFont drawn) GetFont((string, float, Draw.FontStyle) key, StyleInfo si, Draw.Graphics g,
+				Func<(string, float, Draw.FontStyle), StyleInfo, Draw.Graphics, (Draw.Font, float, Majorsilence.Pdf.TrueTypeFont)> create)
 			{
 				lock (this)
 				{
@@ -1208,13 +1243,13 @@ namespace Majorsilence.Reporting.Rdl
 				}
 			}
 
-			public bool TryGetSize((string, float, Draw.FontStyle, string) key, out System.Drawing.SizeF size)
+			public bool TryGetSize((string, float, Draw.FontStyle, bool, string) key, out System.Drawing.SizeF size)
 			{
 				lock (this)
 					return _sizes.TryGetValue(key, out size);
 			}
 
-			public void SetSize((string, float, Draw.FontStyle, string) key, System.Drawing.SizeF size)
+			public void SetSize((string, float, Draw.FontStyle, bool, string) key, System.Drawing.SizeF size)
 			{
 				lock (this)
 				{
