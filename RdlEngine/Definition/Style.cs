@@ -836,7 +836,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		private static bool Kerned(Report rpt) => rpt?.ReportDefinition?.Kerning ?? false;
 
-		private static bool HasEveryCharacter(Majorsilence.Pdf.TrueTypeFont font, string s)
+		internal static bool HasEveryCharacter(Majorsilence.Pdf.TrueTypeFont font, string s)
 		{
 			if (s == null)
 				return true;

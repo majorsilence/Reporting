@@ -61,6 +61,7 @@ namespace Majorsilence.Reporting.Rdl
 		float? _WrapInsetPoints;	// how much narrower its lines break than they are drawn; see WrapInsetPoints
 		string _LineBreakFont;	// the report's LineBreakFont its lines break by, or null; see BreakLines
 		int _LineBreakWidth;	//   and how wide a line may be, in the font's units
+		HtmlLineBreaks _HtmlLineBreaks;	// the same for html text; see HtmlLineBreaks
 		float _LinesDrop;	//   and how much lower its lines are drawn when there is more than one
 		List<string> _ExprReferences;	// array of names of expressions that reference this Textbox;
 								//  only needed for page header/footer references 
@@ -174,6 +175,8 @@ namespace Majorsilence.Reporting.Rdl
 		// lower the lines are drawn when the value prints more than one: Crystal Reports places a
 		// field of one line by one rule and a field of several as it places a text object, whose
 		// first baseline is a little lower. The box is no taller for it.
+		// Html text is broken so too where UnitsPerInch says how many of the units an inch has, for
+		// its indents and tab stops; it has no Drop.
 		private void ReadLineBreaks(ReportDefn r)
 		{
 			if (Custom == null)
@@ -187,6 +190,8 @@ namespace Majorsilence.Reporting.Rdl
 				{
 					_LineBreakFont = font;
 					_LineBreakWidth = width;
+					if (LineBreakFont.TryUnits(xNode, "UnitsPerInch", out int unitsPerInch) && unitsPerInch > 0)
+						_HtmlLineBreaks = new HtmlLineBreaks(r.LineBreakFontOf, font, width, unitsPerInch);
 					if (xNode.Attributes["Drop"]?.Value is { Length: > 0 } drop)
 						_LinesDrop = new RSize(r, drop).Points;
 				}
@@ -206,6 +211,15 @@ namespace Majorsilence.Reporting.Rdl
 				return false;
 			text = broken;
 			return true;
+		}
+
+		// What html text needs of its box to be laid out, wherever it is measured or drawn.
+		private void PrepareHtml(PageTextHtml pth)
+		{
+			pth.WrapInset = WrapInsetPoints;	// measured breaking where it is drawn breaking
+			pth.TabStopInterval = _TabStopPoints;
+			pth.LineBreaks = _HtmlLineBreaks;
+			pth.Kerning = OwnerReport.Kerning;
 		}
 
 		// Wide enough that a text BreakLines has broken is never broken again.
@@ -390,7 +404,7 @@ namespace Majorsilence.Reporting.Rdl
 			pt.NoWrap = _NoWrap && !this.CanGrow || broken;
 			pt.WrapInset = WrapInsetPoints;
 			if (pth != null)
-				pth.TabStopInterval = _TabStopPoints;
+				PrepareHtml(pth);
 			pt.ClipSides = !this.CanGrow && (_NoWrap || !this.IsTableOrMatrixCell(r));
 
             // check TextAlign: if General then correct based on data type
@@ -815,8 +829,7 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				var pth = new PageTextHtml(text);
 				await SetPagePositionAndStyle(rpt, pth, row).ConfigureAwait(false);
-				pth.WrapInset = WrapInsetPoints;
-				pth.TabStopInterval = _TabStopPoints;
+				PrepareHtml(pth);
 				await pth.Build(g).ConfigureAwait(false);
 				return pth.TotalHeight;
 			}
@@ -928,8 +941,7 @@ namespace Majorsilence.Reporting.Rdl
 						pth = new PageTextHtml(o==null? "": o.ToString());
 						await SetPagePositionAndStyle(rpt, pth, row).ConfigureAwait(false);
 					}
-					pth.WrapInset = WrapInsetPoints;	// measured breaking where it is drawn breaking
-					pth.TabStopInterval = _TabStopPoints;
+					PrepareHtml(pth);
 					await pth.Build(g).ConfigureAwait(false);
 					// In whole pixels rounded up, as plain text's height is (Style.WrappedHeight); cut
 					// down, nine lines 12pt apart came out 107.25pt high, short of the last line.

@@ -272,8 +272,7 @@ namespace Majorsilence.Reporting.Rdl
         {
             if (sa == null || sa.Length == 0) return;
 
-            // Html text (bNoClip) was laid out by the graphics library, run by run, unkerned.
-            TextStyle baseStyle = ResolveFont(si, _kerning && !bNoClip);
+            TextStyle baseStyle = ResolveFont(si, _kerning);
             TextAlignEnum align = HorizontalAlign(si);
 
             // RenderBase.MeasureString wraps text using System.Drawing/SkiaSharp metrics, which

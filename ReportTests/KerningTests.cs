@@ -259,5 +259,23 @@ namespace ReportTests
             float kerned = await Height(true);
             Assert.That(kerned, Is.LessThan(plain), "the box grows by one line kerned, two unkerned");
         }
+
+        // Html text is laid out run by run: each is drawn kerned, and the next starts where it ends.
+        // It was laid out and drawn unkerned, beside plain text that was not.
+        [Test]
+        public async Task Report_WithKerning_KernsHtmlTextAndSetsItsRunsByIt()
+        {
+            var font = DrawnArial();
+            const string value = "Taxes To&lt;b&gt;Tax&lt;/b&gt;", html = "<Format>html</Format>";
+            var letters = await RenderLetters(Rdl(value, "4in", html, kerning: true));
+            var plain = await RenderLetters(Rdl(value, "4in", html, kerning: false));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(letters[1].StartBaseLine.X - BoxLeft, Is.EqualTo(font.GetWidthPoint("T", 10f) + Kern(font, 'T', 'a') / (float)font.UnitsPerEm * 10f).Within(0.05), "'Ta' is kerned");
+                Assert.That(letters[7].StartBaseLine.X, Is.EqualTo(BoxLeft + font.GetWidthPoint("Taxes To", 10f, true)).Within(0.05), "the bold run");
+                Assert.That(plain[7].StartBaseLine.X, Is.EqualTo(BoxLeft + font.GetWidthPoint("Taxes To", 10f)).Within(0.05), "the bold run, unkerned");
+            });
+        }
     }
 }
