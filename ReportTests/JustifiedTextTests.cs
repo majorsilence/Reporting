@@ -90,6 +90,25 @@ namespace ReportTests
             });
         }
 
+        // A paragraph that opens with a tab starts its first line at the tab stop, half an inch
+        // in by default, and spreads the rest of that line to the right edge. Its tab, made
+        // spaces, was dropped with the line's other spaces, and the line started at the edge.
+        [Test]
+        public async Task ALeadingTab_IndentsTheFirstLine_AndTheRestIsStillSpread()
+        {
+            var lines = await Lines("Justified_leading_tab", "Justified", "&#9;" + Paragraph);
+            double left = 36, right = 36 + 180;
+
+            Assert.That(lines.Length, Is.GreaterThan(2), "the paragraph wraps");
+            Assert.Multiple(() =>
+            {
+                Assert.That(lines[0][0].Value, Is.EqualTo("T"));
+                Assert.That(lines[0][0].StartBaseLine.X, Is.EqualTo(left + 36).Within(1.0), "at the tab stop");
+                Assert.That(lines[0].Max(l => l.EndBaseLine.X), Is.EqualTo(right).Within(1.0), "spread to the right edge");
+                Assert.That(lines[1][0].StartBaseLine.X, Is.EqualTo(left).Within(0.5), "the next line at the edge");
+            });
+        }
+
         [Test]
         public async Task JustifiedLines_ReachTheRightEdge_ButTheLastDoesNot()
         {
