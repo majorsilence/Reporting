@@ -102,6 +102,12 @@ namespace Majorsilence.Pdf
         /// </summary>
         public bool Kerning { get; private set; }
 
+        /// <summary>
+        /// Characters no pair is kerned beside: with <see cref="Kerning"/>, a pair of which either
+        /// character is one of these is set at its glyphs' own advances. Null kerns every pair.
+        /// </summary>
+        public string? UnkernedCharacters { get; private set; }
+
         // ── construction ──────────────────────────────────────────────────────
 
         private TextStyle() { }
@@ -207,6 +213,12 @@ namespace Majorsilence.Pdf
         public TextStyle WithKerning(bool kerning = true)
         {
             var s = Clone(); s.Kerning = kerning; return s;
+        }
+
+        /// <summary>Kern no pair beside one of <paramref name="characters"/> (see <see cref="UnkernedCharacters"/>).</summary>
+        public TextStyle WithUnkernedCharacters(string? characters)
+        {
+            var s = Clone(); s.UnkernedCharacters = string.IsNullOrEmpty(characters) ? null : characters; return s;
         }
     }
 }

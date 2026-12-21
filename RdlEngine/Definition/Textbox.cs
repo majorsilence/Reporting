@@ -220,6 +220,7 @@ namespace Majorsilence.Reporting.Rdl
 			pth.TabStopInterval = _TabStopPoints;
 			pth.LineBreaks = _HtmlLineBreaks;
 			pth.Kerning = OwnerReport.Kerning;
+			pth.UnkernedCharacters = OwnerReport.UnkernedCharacters;
 		}
 
 		// Wide enough that a text BreakLines has broken is never broken again.

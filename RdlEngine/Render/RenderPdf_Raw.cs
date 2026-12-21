@@ -83,6 +83,7 @@ namespace Majorsilence.Reporting.Rdl
 
             Report r = base.Report();
             _kerning = r.ReportDefinition?.Kerning ?? false;
+            _unkerned = r.ReportDefinition?.UnkernedCharacters;
             _doc = PdfDocument.Create()
                 .WithAuthor(r.Author ?? "")
                 .WithTitle(r.Name   ?? "")
@@ -1035,6 +1036,9 @@ namespace Majorsilence.Reporting.Rdl
         // The report asks for the font's pair kerning (ReportDefn.Kerning).
         private bool _kerning;
 
+        // The characters it kerns no pair beside (ReportDefn.UnkernedCharacters).
+        private string _unkerned;
+
         private TextStyle ResolveFont(StyleInfo si, bool kerning)
         {
             bool bold   = si.IsFontBold();
@@ -1051,7 +1055,7 @@ namespace Majorsilence.Reporting.Rdl
                 // is a paragraph of its own, with nothing around it to embed in.)
                 if (rtl) style = style.WithRightToLeft();
                 if (bidiOverride) style = style.WithBidiOverride();
-                if (kerning) style = style.WithKerning();
+                if (kerning) style = style.WithKerning().WithUnkernedCharacters(_unkerned);
                 _textStyles[key] = style;
             }
             return style;

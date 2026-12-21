@@ -212,13 +212,13 @@ namespace Majorsilence.Pdf
                         var font = _ser.GetOrAddTtfFont(segSrc.CacheKey, segTtf);
                         sb.Append("/").Append(font.PdfName).Append(" ").AppendNum(style.FontSize).Append(" Tf\n");
                         if (style.Kerning && segTtf.HasKerning)
-                            AppendKernedGlyphIds(sb, segText, segTtf, font.UsedGlyphs);
+                            AppendKernedGlyphIds(sb, segText, segTtf, font.UsedGlyphs, style.UnkernedCharacters);
                         else
                         {
                             PdfSerializer.AppendGlyphIds(sb, segText, segTtf, font.UsedGlyphs);
                             sb.Append(" Tj\n");
                         }
-                        float segW = WidthOf(segTtf, segText, style.FontSize, style.Kerning);
+                        float segW = WidthOf(segTtf, segText, style.FontSize, style.Kerning, style.UnkernedCharacters);
                         cursorX   += segW;
                         totalWidth += segW;
                     }
@@ -442,19 +442,21 @@ namespace Majorsilence.Pdf
         private string? _widthText;
         private float _widthSize;
         private bool _widthKerned;
+        private string? _widthUnkerned;
         private float _width;
 
-        private float WidthOf(TrueTypeFont ttf, string text, float size, bool kerning)
+        private float WidthOf(TrueTypeFont ttf, string text, float size, bool kerning, string? unkerned)
         {
             if (ReferenceEquals(ttf, _widthFont) && ReferenceEquals(text, _widthText) && size == _widthSize
-                && kerning == _widthKerned)
+                && kerning == _widthKerned && ReferenceEquals(unkerned, _widthUnkerned))
                 return _width;
 
-            float width = ttf.GetWidthPoint(text, size, kerning);
+            float width = ttf.GetWidthPoint(text, size, kerning, unkerned);
             _widthFont = ttf;
             _widthText = text;
             _widthSize = size;
             _widthKerned = kerning;
+            _widthUnkerned = unkerned;
             _width = width;
             return width;
         }
@@ -462,11 +464,13 @@ namespace Majorsilence.Pdf
         // The run as a TJ array: its glyph string is broken wherever the font kerns a pair, and the
         // adjustment written between, in thousandths of an em (a positive number moves the next
         // glyph left), so the run is drawn as wide as GetWidthPoint with kerning measures it.
-        private static void AppendKernedGlyphIds(StringBuilder sb, string text, TrueTypeFont ttf, HashSet<ushort>? usedGlyphs)
+        // A pair beside one of the unkerned characters (TextStyle.UnkernedCharacters) is not kerned.
+        private static void AppendKernedGlyphIds(StringBuilder sb, string text, TrueTypeFont ttf, HashSet<ushort>? usedGlyphs, string? unkerned)
         {
             const string Hex = "0123456789ABCDEF";
             double toThousandths = 1000.0 / ttf.UnitsPerEm;
             ushort previous = 0;
+            int previousCp = 0;
             sb.Append("[<");
             for (int i = 0; i < text.Length; i++)
             {
@@ -476,12 +480,13 @@ namespace Majorsilence.Pdf
                 else codePoint = text[i];
                 ushort gid = ttf.GetGlyphId(codePoint);
                 usedGlyphs?.Add(gid);
-                short kern = previous != 0 ? ttf.GetKerning(previous, gid) : (short)0;
+                short kern = previous != 0 && !TrueTypeFont.IsUnkerned(unkerned, previousCp, codePoint) ? ttf.GetKerning(previous, gid) : (short)0;
                 if (kern != 0)
                     sb.Append("> ").AppendNum((float)Math.Round(-kern * toThousandths, 2)).Append(" <");
                 sb.Append(Hex[(gid >> 12) & 0xF]).Append(Hex[(gid >> 8) & 0xF])
                   .Append(Hex[(gid >> 4) & 0xF]).Append(Hex[gid & 0xF]);
                 previous = gid;
+                previousCp = codePoint;
             }
             sb.Append(">] TJ\n");
         }
@@ -1098,7 +1103,7 @@ namespace Majorsilence.Pdf
                 var fileTtf = _fontCache.GetOrLoad(style.FontFilePath);
                 if (NeedsComplexLayout(text, style))
                     return ComplexWidth(LayoutComplex(text, fileTtf, FontSource.FromPath(style.FontFilePath), style), style);
-                return WidthOf(fileTtf, text, style.FontSize, style.Kerning);
+                return WidthOf(fileTtf, text, style.FontSize, style.Kerning, style.UnkernedCharacters);
             }
 
             // Registry-resolved family (may have fallback segments)
@@ -1112,12 +1117,12 @@ namespace Majorsilence.Pdf
                         return ComplexWidth(LayoutComplex(text, primary, src, style), style);
                     var fallbacks = LoadFallbacks(text, primary, src, style);
                     if (fallbacks.Count == 0)
-                        return WidthOf(primary, text, style.FontSize, style.Kerning);
+                        return WidthOf(primary, text, style.FontSize, style.Kerning, style.UnkernedCharacters);
 
                     // Width of each run in the font that will draw it; no pair is kerned across runs.
                     float total = 0f;
                     foreach (var (segText, segTtf, _) in SegmentByFont(text, primary, src, fallbacks))
-                        total += WidthOf(segTtf, segText, style.FontSize, style.Kerning);
+                        total += WidthOf(segTtf, segText, style.FontSize, style.Kerning, style.UnkernedCharacters);
                     return total;
                 }
             }
