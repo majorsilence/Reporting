@@ -419,12 +419,19 @@ namespace Majorsilence.Pdf
         /// pair of consecutive glyphs moved together or apart by the font's pair kerning
         /// (<see cref="GetKerning"/>).
         /// </summary>
-        public float GetWidthPoint(string text, float fontSize, bool kerning)
+        public float GetWidthPoint(string text, float fontSize, bool kerning) => GetWidthPoint(text, fontSize, kerning, null);
+
+        /// <summary>
+        /// <see cref="GetWidthPoint(string, float, bool)"/>, with no pair kerned of which either
+        /// character is one of <paramref name="unkerned"/>.
+        /// </summary>
+        public float GetWidthPoint(string text, float fontSize, bool kerning, string? unkerned)
         {
             if (_unitsPerEm == 0 || _advanceWidths == null || text == null) return 0f;
             float total = 0f;
             kerning = kerning && HasKerning;
             ushort previous = 0;
+            int previousCp = 0;
             for (int i = 0; i < text.Length; i++)
             {
                 int cp;
@@ -441,12 +448,17 @@ namespace Majorsilence.Pdf
                 total += GetAdvanceWidth(gid);
                 if (kerning)
                 {
-                    if (previous != 0) total += GetKerning(previous, gid);
+                    if (previous != 0 && !IsUnkerned(unkerned, previousCp, cp)) total += GetKerning(previous, gid);
                     previous = gid;
+                    previousCp = cp;
                 }
             }
             return total / _unitsPerEm * fontSize;
         }
+
+        /// <summary>Whether the pair of <paramref name="first"/> and <paramref name="second"/> is left unkerned: either is one of <paramref name="unkerned"/>.</summary>
+        public static bool IsUnkerned(string? unkerned, int first, int second) =>
+            unkerned != null && (first < 0x10000 && unkerned.IndexOf((char)first) >= 0 || second < 0x10000 && unkerned.IndexOf((char)second) >= 0);
 
         /// <summary>Whether the font has a horizontal pair kerning table (the legacy <c>kern</c> table).</summary>
         public bool HasKerning => KernPairs.Count > 0;

@@ -41,6 +41,9 @@ namespace Majorsilence.Reporting.Rdl
 		/// <summary>Whether its runs are measured with the font's pair kerning, as the PDF draws them (ReportDefn.Kerning).</summary>
 		internal bool Kerning { get; set; }
 
+		/// <summary>The characters no pair is kerned beside (ReportDefn.UnkernedCharacters); null kerns every pair.</summary>
+		internal string UnkernedCharacters { get; set; }
+
 		/// <summary>How its lines break by the report's own widths, where the box asks for that; null otherwise.</summary>
 		internal HtmlLineBreaks LineBreaks { get; set; }
 
@@ -1156,7 +1159,7 @@ namespace Majorsilence.Reporting.Rdl
 				var cached = cache.GetFont(key, si, g, CreateMeasureFont);
 				descent = cached.descent;
 
-				var sizeKey = (key.Item1, key.Item2, key.Item3, this.Kerning, s);
+				var sizeKey = (key.Item1, key.Item2, key.Item3, this.Kerning, this.UnkernedCharacters, s);
 				if (cache.TryGetSize(sizeKey, out var known))
 					return known;
 
@@ -1168,7 +1171,7 @@ namespace Majorsilence.Reporting.Rdl
 				// library can give each glyph whole pixels, as it does on Linux: a 9pt Arial line
 				// measured 2% wide there, and lost its last word to the next line.
 				ms.Width = cached.drawn != null && Style.HasEveryCharacter(cached.drawn, s)
-					? cached.drawn.GetWidthPoint(s, si.FontSize, this.Kerning)
+					? cached.drawn.GetWidthPoint(s, si.FontSize, this.Kerning, this.UnkernedCharacters)
 					: RSize.PointsFromPixels(g, run.Width);		// convert to points from pixels
 				cache.SetSize(sizeKey, ms);
 				return ms;
@@ -1229,8 +1232,8 @@ namespace Majorsilence.Reporting.Rdl
 			const int MaxKeptWordSizes = 50000;
 			readonly Dictionary<(string, float, Draw.FontStyle), (Draw.Font font, float descent, Majorsilence.Pdf.TrueTypeFont drawn)> _fonts =
 				new Dictionary<(string, float, Draw.FontStyle), (Draw.Font, float, Majorsilence.Pdf.TrueTypeFont)>();
-			readonly Dictionary<(string, float, Draw.FontStyle, bool, string), System.Drawing.SizeF> _sizes =
-				new Dictionary<(string, float, Draw.FontStyle, bool, string), System.Drawing.SizeF>();
+			readonly Dictionary<(string, float, Draw.FontStyle, bool, string, string), System.Drawing.SizeF> _sizes =
+				new Dictionary<(string, float, Draw.FontStyle, bool, string, string), System.Drawing.SizeF>();
 
 			public (Draw.Font font, float descent, Majorsilence.Pdf.TrueTypeFont drawn) GetFont((string, float, Draw.FontStyle) key, StyleInfo si, Draw.Graphics g,
 				Func<(string, float, Draw.FontStyle), StyleInfo, Draw.Graphics, (Draw.Font, float, Majorsilence.Pdf.TrueTypeFont)> create)
@@ -1243,13 +1246,13 @@ namespace Majorsilence.Reporting.Rdl
 				}
 			}
 
-			public bool TryGetSize((string, float, Draw.FontStyle, bool, string) key, out System.Drawing.SizeF size)
+			public bool TryGetSize((string, float, Draw.FontStyle, bool, string, string) key, out System.Drawing.SizeF size)
 			{
 				lock (this)
 					return _sizes.TryGetValue(key, out size);
 			}
 
-			public void SetSize((string, float, Draw.FontStyle, bool, string) key, System.Drawing.SizeF size)
+			public void SetSize((string, float, Draw.FontStyle, bool, string, string) key, System.Drawing.SizeF size)
 			{
 				lock (this)
 				{

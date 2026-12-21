@@ -264,6 +264,7 @@ namespace Majorsilence.Reporting.Rdl
 					case "custom":
 						_Customer = new Custom(this, null, xNodeLoop);
 						_Kerning = string.Equals(CustomValue(_Customer, "Kerning"), "true", StringComparison.OrdinalIgnoreCase);
+						_UnkernedCharacters = CustomValue(_Customer, "UnkernedCharacters") is { Length: > 0 } unkerned ? unkerned : null;
 						_LineBreakFonts = LineBreakFont.FontsOf(_Customer.CustomXmlNode);
 						_ColumnsAcrossThenDown = string.Equals(CustomValue(_Customer, "ColumnDirection"), "AcrossThenDown", StringComparison.OrdinalIgnoreCase);
 						_ColumnsStartLevel = string.Equals(CustomValue(_Customer, "ColumnsStartLevel"), "true", StringComparison.OrdinalIgnoreCase);
@@ -602,6 +603,16 @@ namespace Majorsilence.Reporting.Rdl
 		/// as that output's. Off by default.
 		/// </summary>
 		internal bool Kerning => _Kerning;
+
+		string _UnkernedCharacters;
+
+		/// <summary>
+		/// The report's <c>&lt;Custom&gt;&lt;UnkernedCharacters&gt;.,&lt;/UnkernedCharacters&gt;&lt;/Custom&gt;</c>:
+		/// with <see cref="Kerning"/>, no pair of which either character is one of these is kerned, where it
+		/// is measured or drawn. GDI-based printing that kerns "To" and "AV" can leave "P." and "y," at their
+		/// glyphs' own advances. Null, kerning every pair, by default.
+		/// </summary>
+		internal string UnkernedCharacters => _UnkernedCharacters;
 
 		Dictionary<string, LineBreakFont> _LineBreakFonts;
 

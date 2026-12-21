@@ -89,7 +89,43 @@ namespace ReportTests
             Assert.That(font.GetWidthPoint("Taxes", 10f, false), Is.EqualTo(plain));
         }
 
+        // A pair beside one of the unkerned characters is set at its advances; the others are kerned.
+        [Test]
+        public void KernedWidth_LeavesAPairBesideAnUnkernedCharacter()
+        {
+            var font = new TrueTypeFont(Bundled("LiberationSans-Regular.ttf"));
+            Assume.That(Kern(font, 'P', '.'), Is.Not.EqualTo(0));
+            float plain = font.GetWidthPoint("TaP.", 10f);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(font.GetWidthPoint("TaP.", 10f, true, ".,"), Is.EqualTo(plain + Kern(font, 'T', 'a') / 2048f * 10f).Within(0.0001f));
+                Assert.That(font.GetWidthPoint("TaP.", 10f, true, null), Is.EqualTo(font.GetWidthPoint("TaP.", 10f, true)));
+                Assert.That(font.GetWidthPoint("TaP.", 10f, false, ".,"), Is.EqualTo(plain));
+            });
+        }
+
         // ── the canvas ────────────────────────────────────────────────────────
+
+        [Test]
+        public void Canvas_DrawsAPairBesideAnUnkernedCharacterAtItsAdvances()
+        {
+            string path = Bundled("LiberationSans-Regular.ttf");
+            var font = new TrueTypeFont(path);
+            Assume.That(Kern(font, 'P', '.'), Is.Not.EqualTo(0));
+            var style = TextStyle.Default.WithFontFile(path).WithSize(20f).WithKerning().WithUnkernedCharacters(".,");
+            var letters = Letters(PdfDocument.Create().AddPage(PageSizes.A4, c => c.DrawText("TaP.", 100, 100, style)).ToBytes());
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(letters[1].StartBaseLine.X - letters[0].StartBaseLine.X,
+                    Is.EqualTo(font.GetWidthPoint("Ta", 20f, true) - font.GetWidthPoint("a", 20f)).Within(0.05), "'Ta' is kerned");
+                Assert.That(letters[3].StartBaseLine.X - letters[2].StartBaseLine.X,
+                    Is.EqualTo(font.GetWidthPoint("P", 20f)).Within(0.05), "'P.' is not");
+                Assert.That(letters[3].EndBaseLine.X - letters[0].StartBaseLine.X,
+                    Is.EqualTo(font.GetWidthPoint("TaP.", 20f, true, ".,")).Within(0.05), "drawn as wide as measured");
+            });
+        }
 
         [Test]
         public void Canvas_MeasuresKernedTextNarrower_OnlyWhenAsked()
@@ -151,14 +187,14 @@ namespace ReportTests
 
         private const float BoxLeft = 72f;
 
-        private static string Rdl(string value, string width, string style, bool kerning) => $"""
+        private static string Rdl(string value, string width, string style, bool kerning, string unkerned = null) => $"""
             <?xml version="1.0" encoding="utf-8"?>
             <Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition">
               <PageWidth>8.5in</PageWidth><PageHeight>11in</PageHeight>
               <LeftMargin>1in</LeftMargin><RightMargin>1in</RightMargin>
               <TopMargin>1in</TopMargin><BottomMargin>1in</BottomMargin>
               <Width>6.5in</Width>
-              {(kerning ? "<Custom><Kerning>true</Kerning></Custom>" : "")}
+              {(kerning ? "<Custom><Kerning>true</Kerning>" + (unkerned != null ? $"<UnkernedCharacters>{unkerned}</UnkernedCharacters>" : "") + "</Custom>" : "")}
               <Body>
                 <Height>2in</Height>
                 <ReportItems>
@@ -258,6 +294,26 @@ namespace ReportTests
             float plain = await Height(false);
             float kerned = await Height(true);
             Assert.That(kerned, Is.LessThan(plain), "the box grows by one line kerned, two unkerned");
+        }
+
+        // A report's UnkernedCharacters leave the pairs beside them unkerned, in plain text and html.
+        [Test]
+        public async Task Report_WithUnkernedCharacters_KernsNoPairBesideThem()
+        {
+            var font = DrawnArial();
+            Assume.That(Kern(font, 'P', '.'), Is.Not.EqualTo(0));
+            foreach (string style in new[] { "", "<Format>html</Format>" })
+            {
+                var letters = await RenderLetters(Rdl("Ta P.O. Box", "4in", style, kerning: true, unkerned: ".,"));
+                var kerned = await RenderLetters(Rdl("Ta P.O. Box", "4in", style, kerning: true));
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(letters[1].StartBaseLine.X - BoxLeft, Is.EqualTo(font.GetWidthPoint("Ta", 10f, true) - font.GetWidthPoint("a", 10f)).Within(0.05), "'Ta' is kerned " + style);
+                    Assert.That(letters[3].StartBaseLine.X - letters[2].StartBaseLine.X, Is.EqualTo(font.GetWidthPoint("P", 10f)).Within(0.05), "'P.' is not " + style);
+                    Assert.That(kerned[3].StartBaseLine.X - kerned[2].StartBaseLine.X, Is.LessThan(font.GetWidthPoint("P", 10f) - 0.5f), "without them it is " + style);
+                });
+            }
         }
 
         // Html text is laid out run by run: each is drawn kerned, and the next starts where it ends.
