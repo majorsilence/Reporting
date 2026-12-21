@@ -604,11 +604,23 @@ namespace Majorsilence.Reporting.Rdl
         // a justified paragraph's lines are but its last. Every space takes the same width, so two
         // between two words, as after a full stop, are twice as wide as one. False, having drawn
         // nothing, for a line of one word or one that would have to be squeezed to fit.
+        // The spaces a line starts with keep their width and only what follows them is spread:
+        // a paragraph whose first line opens with a tab, which Textbox.ExpandTabs has made
+        // spaces, prints that line indented to the tab stop, as Crystal Reports prints it. It
+        // was drawn from the box's edge.
         private bool DrawJustified(string text, float startX, float baseline, float width, TextStyle style)
         {
             if (style.IsRightToLeft || HasRightToLeftLetters(text))
                 return DrawJustifiedBidi(text, startX, baseline, width, style);
 
+            int lead = 0;
+            while (lead < text.Length && text[lead] == ' ') lead++;
+            if (lead > 0 && lead < text.Length)
+            {
+                float indent = _currentPage.MeasureTextWidth(text.Substring(0, lead), style);
+                startX += indent;
+                width -= indent;
+            }
             // Two spaces in a row leave an empty word between them, of no width.
             string[] words = text.Trim().Split(' ');
             if (words.Length < 2) return false;
