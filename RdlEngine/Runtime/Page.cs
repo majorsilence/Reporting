@@ -41,7 +41,21 @@ namespace Majorsilence.Reporting.Rdl
 			if (index < _items.Count)
 				_items.RemoveRange(index, _items.Count - index);
 			_emptyItems = Math.Min(_emptyItems, _items.Count);
+			_numberingEnds?.RemoveAll(at => at > index);
 		}
+
+		// The item counts at which something that ends the page numbering finished on this page;
+		// one taken off the page again, with the items it drew, ends nothing.
+		List<int> _numberingEnds;
+
+		/// <summary>
+		/// Something printed on this page asks that the page numbering start again on the next
+		/// page (Custom ResetPageNumberAfter): the next page is page 1, and Globals!TotalPages
+		/// on this page counts to here.
+		/// </summary>
+		internal bool EndsPageNumbering => _numberingEnds is { Count: > 0 };
+
+		internal void EndPageNumbering() => (_numberingEnds ??= new List<int>()).Add(_items.Count);
 
 		public void InsertObject(PageItem pi)
 		{

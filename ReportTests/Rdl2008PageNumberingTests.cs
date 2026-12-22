@@ -209,6 +209,54 @@ namespace ReportTests
             Assert.That(pages[1].Cast<PageItem>().OfType<PageText>().Select(t => t.Text), Does.Contain("a1"));
         }
 
+        // A table grouped by Name with no page breaks, whose group header row holds a rectangle
+        // with the given Custom and Visibility, on 4in pages whose 0.5in footer prints the page
+        // numbers: 14 rows to a page, so A's header and 13 of its rows fill page 1, and the rest
+        // of A, B's header and B's rows page 2.
+        private static string HeaderMarkReport(string rectangleExtras)
+            => $@"<?xml version=""1.0"" encoding=""utf-8""?>
+<Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
+  <Width>3in</Width>
+  <DataSources><DataSource Name=""Src""><ConnectionProperties><DataProvider>SQL</DataProvider><ConnectString /></ConnectionProperties></DataSource></DataSources>
+  <DataSets><DataSet Name=""Data""><Query><DataSourceName>Src</DataSourceName><CommandText>none</CommandText></Query>
+    <Fields><Field Name=""Name""><DataField>Name</DataField></Field><Field Name=""N""><DataField>N</DataField></Field></Fields></DataSet></DataSets>
+  <Body><Height>0.25in</Height><ReportItems>
+    <Table Name=""T""><DataSetName>Data</DataSetName><Top>0in</Top>
+      <TableColumns><TableColumn><Width>2in</Width></TableColumn></TableColumns>
+      <TableGroups><TableGroup>
+        <Grouping Name=""ByName""><GroupExpressions><GroupExpression>=Fields!Name.Value</GroupExpression></GroupExpressions></Grouping>
+        <Header><TableRows><TableRow><Height>0.25in</Height><TableCells><TableCell><ReportItems>
+          <Rectangle Name=""Mark"">{rectangleExtras}
+            <ReportItems><Textbox Name=""Head""><Value>=Fields!Name.Value</Value><Top>0in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width></Textbox></ReportItems>
+          </Rectangle>
+        </ReportItems></TableCell></TableCells></TableRow></TableRows></Header>
+      </TableGroup></TableGroups>
+      <Details><TableRows><TableRow><Height>0.25in</Height><TableCells>
+        <TableCell><ReportItems><Textbox Name=""Cell""><Value>=Fields!N.Value</Value></Textbox></ReportItems></TableCell>
+      </TableCells></TableRow></TableRows></Details>
+    </Table>
+  </ReportItems></Body>
+  <PageHeader><Height>0in</Height></PageHeader>
+  <PageFooter><Height>0.5in</Height><PrintOnFirstPage>true</PrintOnFirstPage><PrintOnLastPage>true</PrintOnLastPage>
+    <ReportItems><Textbox Name=""Foot""><Value>{Numbers}</Value><Top>0in</Top><Left>0in</Left><Height>0.25in</Height><Width>3in</Width></Textbox></ReportItems>
+  </PageFooter>
+  <PageHeight>4in</PageHeight><PageWidth>3in</PageWidth>
+  <TopMargin>0in</TopMargin><BottomMargin>0in</BottomMargin><LeftMargin>0in</LeftMargin><RightMargin>0in</RightMargin>
+</Report>";
+
+        // A rectangle asking for ResetPageNumberAfter starts the numbering again on the page after
+        // the one it prints on, with no page break: each group's header ends its page's count,
+        // so both pages are "1/1", where without it they run on.
+        [TestCase(@"<Custom><ResetPageNumberAfter>true</ResetPageNumberAfter></Custom>", new[] { "1/1 1/2", "1/1 2/2" })]
+        [TestCase(@"<Custom><ResetPageNumberAfter>true</ResetPageNumberAfter></Custom><Visibility><Hidden>true</Hidden></Visibility>", new[] { "1/2 1/2", "2/2 2/2" })]
+        [TestCase("", new[] { "1/2 1/2", "2/2 2/2" })]
+        public async Task ResetPageNumberAfter_StartsTheNumberingOnTheNextPage(string rectangleExtras, string[] expected)
+        {
+            var pages = await Render(HeaderMarkReport(rectangleExtras));
+
+            Assert.That(Footers(pages), Is.EqualTo(expected));
+        }
+
         [Test]
         public void TheDesignerRoundTrip_KeepsDisabledAndResetPageNumber()
         {
