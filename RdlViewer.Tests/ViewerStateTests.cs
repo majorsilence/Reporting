@@ -92,6 +92,26 @@ namespace Majorsilence.Reporting.RdlViewer.Tests
         }
 
         [Test]
+        public void AReportWhoseDataCannotBeRead_SaysWhy_NotTheWarningsBeforeIt()
+        {
+            string fields = string.Concat(Enumerable.Range(1, 6).Select(i =>
+                $"<Field Name=\"F{i}\"><DataField>F{i}</DataField><rd:TypeName xmlns:rd=\"urn:rd\">Some.Unknown.Type</rd:TypeName></Field>"));
+            string rdl = TestReports.Pages(1, parameters: "<DataSources><DataSource Name=\"DS\"><ConnectionProperties>"
+                + "<DataProvider>Json</DataProvider><ConnectString>file=no-such-file.json</ConnectString></ConnectionProperties></DataSource></DataSources>"
+                + "<DataSets><DataSet Name=\"Data\"><Query><DataSourceName>DS</DataSourceName><CommandText>columns=F1</CommandText></Query>"
+                + $"<Fields>{fields}</Fields></DataSet></DataSets>",
+                extra: "<Textbox Name=\"First\"><Value>=First(Fields!F1.Value, \"Data\")</Value></Textbox>");
+
+            _host.Open(rdl);
+
+            Assert.That(Viewer.State, Is.EqualTo(ViewerState.Error));
+            Assert.That(Viewer.Messages, Has.Some.Contains("Some.Unknown.Type"), "there are warnings, more than fit");
+            Assert.That(Viewer.StatePanel.Message, Does.Contain("no-such-file.json"));
+            Assert.That(Viewer.StatePanel.Message, Does.Not.Contain("Some.Unknown.Type"));
+            Assert.That(Viewer.StatePanel.Message, Does.Not.Contain("   at "));
+        }
+
+        [Test]
         public void AFileThatIsNotThere_ThrowsToTheCaller_AndIsShown_AndTryAgainFindsItOnceItIs()
         {
             string file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".rdl");

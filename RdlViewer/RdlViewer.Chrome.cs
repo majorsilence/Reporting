@@ -7,7 +7,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
-using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Majorsilence.Forms;
 using Majorsilence.Reporting.Rdl;
@@ -295,14 +295,23 @@ namespace Majorsilence.Reporting.RdlViewer
             OnViewStateChanged();
         }
 
-        // The message under "could not be rendered": the errors, without the stack trace the first parse
-        // error carries (Copy details has it).
+        // The message under "could not be rendered": the errors, without their stack traces, and without the
+        // warnings that came first (Copy details has both). Warnings alone are shown when there is nothing else.
         private string ErrorText()
         {
-            var text = new StringBuilder();
-            foreach (string message in Messages.Where(m => !m.TrimStart().StartsWith("at ", StringComparison.Ordinal)).Take(5))
-                text.AppendLine(message.Trim());
-            return text.ToString().TrimEnd();
+            string[] messages = Messages.Select(WithoutStackTrace).Where(m => m.Length > 0).Distinct().ToArray();
+            string[] errors = messages.Where(m => !IsWarning(m)).ToArray();
+            return string.Join(Environment.NewLine, (errors.Length > 0 ? errors : messages).Take(5));
+        }
+
+        private static string WithoutStackTrace(string message) => string.Join(Environment.NewLine, message.Split('\n')
+            .Select(line => line.Trim()).Where(line => line.Length > 0 && !line.StartsWith("at ", StringComparison.Ordinal)));
+
+        // The engine logs "Severity: 4 - ...", the word in the user's language; up to 4 a report still runs.
+        private static bool IsWarning(string message)
+        {
+            Match severity = Regex.Match(message, @"^[^:\r\n]+: (\d+) - ");
+            return severity.Success && int.Parse(severity.Groups[1].Value, CultureInfo.InvariantCulture) <= 4;
         }
 
         private async Task TryAgain()

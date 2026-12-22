@@ -8,7 +8,7 @@
     <DataSource Name="DS1">
       <ConnectionProperties>
         <DataProvider>Json</DataProvider>
-        <ConnectString>file=C:\Users\peter\source\repos\My-FyiReporting\RdlCreator.Tests\NestedJsonData.json</ConnectString>
+        <ConnectString>file=NestedJsonData.json</ConnectString>
       </ConnectionProperties>
     </DataSource>
   </DataSources>
@@ -26,23 +26,23 @@
       <Fields>
         <Field Name="EmployeeID">
           <DataField>EmployeeID</DataField>
-          <rd:TypeName>System.Text.Json.JsonElement</rd:TypeName>
+          <rd:TypeName>System.Object</rd:TypeName>
         </Field>
         <Field Name="FirstName">
           <DataField>FirstName</DataField>
-          <rd:TypeName>System.Text.Json.JsonElement</rd:TypeName>
+          <rd:TypeName>System.Object</rd:TypeName>
         </Field>
         <Field Name="LastName">
           <DataField>LastName</DataField>
-          <rd:TypeName>System.Text.Json.JsonElement</rd:TypeName>
+          <rd:TypeName>System.Object</rd:TypeName>
         </Field>
         <Field Name="ContactInfo_Phone">
           <DataField>ContactInfo_Phone</DataField>
-          <rd:TypeName>System.Text.Json.JsonElement</rd:TypeName>
+          <rd:TypeName>System.Object</rd:TypeName>
         </Field>
         <Field Name="ContactInfo_Email">
           <DataField>ContactInfo_Email</DataField>
-          <rd:TypeName>System.Text.Json.JsonElement</rd:TypeName>
+          <rd:TypeName>System.Object</rd:TypeName>
         </Field>
       </Fields>
     </DataSet>
