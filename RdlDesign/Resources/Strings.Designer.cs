@@ -2457,24 +2457,6 @@ namespace Majorsilence.Reporting.RdlDesign.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Please retry.  Error during find: {0}.
-        /// </summary>
-        internal static string RdlEditPreview_Show_ErrorFind {
-            get {
-                return ResourceManager.GetString("RdlEditPreview_Show_ErrorFind", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Internal Error.
-        /// </summary>
-        internal static string RdlEditPreview_Show_InternalError {
-            get {
-                return ResourceManager.GetString("RdlEditPreview_Show_InternalError", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Report.
         /// </summary>
         internal static string RdlEditPreview_Show_Report {
@@ -2525,15 +2507,6 @@ namespace Majorsilence.Reporting.RdlDesign.Resources {
         internal static string RdlUserControl_Show_RDLDesign {
             get {
                 return ResourceManager.GetString("RdlUserControl_Show_RDLDesign", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Zoom Value Invalid.
-        /// </summary>
-        internal static string RdlUserControl_Show_ZoomValueInvalid {
-            get {
-                return ResourceManager.GetString("RdlUserControl_Show_ZoomValueInvalid", resourceCulture);
             }
         }
         

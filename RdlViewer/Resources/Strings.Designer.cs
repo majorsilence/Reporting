@@ -39,7 +39,7 @@ namespace Majorsilence.Reporting.RdlViewer.Resources {
         internal static global::System.Resources.ResourceManager ResourceManager {
             get {
                 if (object.ReferenceEquals(resourceMan, null)) {
-                    global::System.Resources.ResourceManager temp = new global::System.Resources.ResourceManager("fyiReporting.RdlViewer.Resources.Strings", typeof(Strings).Assembly);
+                    global::System.Resources.ResourceManager temp = new global::System.Resources.ResourceManager("Majorsilence.Reporting.RdlViewer.Resources.Strings", typeof(Strings).Assembly);
                     resourceMan = temp;
                 }
                 return resourceMan;
@@ -57,24 +57,6 @@ namespace Majorsilence.Reporting.RdlViewer.Resources {
             }
             set {
                 resourceCulture = value;
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Minutes.
-        /// </summary>
-        internal static string DialogWait_Minutes {
-            get {
-                return ResourceManager.GetString("DialogWait_Minutes", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Seconds.
-        /// </summary>
-        internal static string DialogWait_Seconds {
-            get {
-                return ResourceManager.GetString("DialogWait_Seconds", resourceCulture);
             }
         }
         
@@ -133,33 +115,6 @@ namespace Majorsilence.Reporting.RdlViewer.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Invalid Report Parameter.
-        /// </summary>
-        internal static string RdlViewer_ParametersLeave_InvalidReportParameter {
-            get {
-                return ResourceManager.GetString("RdlViewer_ParametersLeave_InvalidReportParameter", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Report Parameter Missing.
-        /// </summary>
-        internal static string RdlViewer_ParametersViewClick_ReportParameterMissing {
-            get {
-                return ResourceManager.GetString("RdlViewer_ParametersViewClick_ReportParameterMissing", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Parameter &apos;{0}&apos; is required but not provided..
-        /// </summary>
-        internal static string RdlViewer_ParametersViewClick_RequiredParameterNotProvided {
-            get {
-                return ResourceManager.GetString("RdlViewer_ParametersViewClick_RequiredParameterNotProvided", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Error.
         /// </summary>
         internal static string RdlViewer_ShowD_Error {
@@ -210,6 +165,447 @@ namespace Majorsilence.Reporting.RdlViewer.Resources {
         internal static string RdlViewerFind_FindPrevious_Reached_top_of_report {
             get {
                 return ResourceManager.GetString("RdlViewerFind_FindPrevious_Reached_top_of_report", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No report open.
+        /// </summary>
+        internal static string Viewer_Empty_Title {
+            get {
+                return ResourceManager.GetString("Viewer_Empty_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Open a report to see it here..
+        /// </summary>
+        internal static string Viewer_Empty_Message {
+            get {
+                return ResourceManager.GetString("Viewer_Empty_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to There is no report to show yet..
+        /// </summary>
+        internal static string Viewer_Empty_NothingToOpen {
+            get {
+                return ResourceManager.GetString("Viewer_Empty_NothingToOpen", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Open report.
+        /// </summary>
+        internal static string Viewer_OpenReport {
+            get {
+                return ResourceManager.GetString("Viewer_OpenReport", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Running report.
+        /// </summary>
+        internal static string Viewer_Running_Title {
+            get {
+                return ResourceManager.GetString("Viewer_Running_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Reading the report.
+        /// </summary>
+        internal static string Viewer_Running_Reading {
+            get {
+                return ResourceManager.GetString("Viewer_Running_Reading", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Getting the data.
+        /// </summary>
+        internal static string Viewer_Running_Data {
+            get {
+                return ResourceManager.GetString("Viewer_Running_Data", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Laying out the pages.
+        /// </summary>
+        internal static string Viewer_Running_Pages {
+            get {
+                return ResourceManager.GetString("Viewer_Running_Pages", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} ({1} s).
+        /// </summary>
+        internal static string Viewer_Running_Elapsed {
+            get {
+                return ResourceManager.GetString("Viewer_Running_Elapsed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Cancel.
+        /// </summary>
+        internal static string Viewer_Cancel {
+            get {
+                return ResourceManager.GetString("Viewer_Cancel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The report was stopped.
+        /// </summary>
+        internal static string Viewer_Stopped_Title {
+            get {
+                return ResourceManager.GetString("Viewer_Stopped_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Nothing of it is shown. Run it again when you are ready..
+        /// </summary>
+        internal static string Viewer_Stopped_Message {
+            get {
+                return ResourceManager.GetString("Viewer_Stopped_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Run again.
+        /// </summary>
+        internal static string Viewer_RunAgain {
+            get {
+                return ResourceManager.GetString("Viewer_RunAgain", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The report could not be rendered.
+        /// </summary>
+        internal static string Viewer_Error_Title {
+            get {
+                return ResourceManager.GetString("Viewer_Error_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Try again.
+        /// </summary>
+        internal static string Viewer_TryAgain {
+            get {
+                return ResourceManager.GetString("Viewer_TryAgain", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Copy details.
+        /// </summary>
+        internal static string Viewer_CopyDetails {
+            get {
+                return ResourceManager.GetString("Viewer_CopyDetails", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Parameters.
+        /// </summary>
+        internal static string Viewer_Parameters {
+            get {
+                return ResourceManager.GetString("Viewer_Parameters", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This report needs values before it can run.
+        /// </summary>
+        internal static string Viewer_Parameters_Title {
+            get {
+                return ResourceManager.GetString("Viewer_Parameters_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Enter a value for {0}.
+        /// </summary>
+        internal static string Viewer_Parameters_Enter {
+            get {
+                return ResourceManager.GetString("Viewer_Parameters_Enter", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is not a valid value here.
+        /// </summary>
+        internal static string Viewer_Parameters_NotValid {
+            get {
+                return ResourceManager.GetString("Viewer_Parameters_NotValid", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Hide parameters.
+        /// </summary>
+        internal static string Viewer_HideParameters {
+            get {
+                return ResourceManager.GetString("Viewer_HideParameters", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Show parameters.
+        /// </summary>
+        internal static string Viewer_ShowParameters {
+            get {
+                return ResourceManager.GetString("Viewer_ShowParameters", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Document map.
+        /// </summary>
+        internal static string Viewer_DocumentMap {
+            get {
+                return ResourceManager.GetString("Viewer_DocumentMap", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Page thumbnails.
+        /// </summary>
+        internal static string Viewer_Thumbnails {
+            get {
+                return ResourceManager.GetString("Viewer_Thumbnails", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Pages.
+        /// </summary>
+        internal static string Viewer_Pages {
+            get {
+                return ResourceManager.GetString("Viewer_Pages", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to 1 warning.
+        /// </summary>
+        internal static string Viewer_Warnings_One {
+            get {
+                return ResourceManager.GetString("Viewer_Warnings_One", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} warnings.
+        /// </summary>
+        internal static string Viewer_Warnings_Many {
+            get {
+                return ResourceManager.GetString("Viewer_Warnings_Many", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Page {0} of {1}.
+        /// </summary>
+        internal static string Viewer_PageOf {
+            get {
+                return ResourceManager.GetString("Viewer_PageOf", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Find.
+        /// </summary>
+        internal static string Viewer_Find {
+            get {
+                return ResourceManager.GetString("Viewer_Find", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} of {1}.
+        /// </summary>
+        internal static string Viewer_Find_Count {
+            get {
+                return ResourceManager.GetString("Viewer_Find_Count", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Close find.
+        /// </summary>
+        internal static string Viewer_Find_Close {
+            get {
+                return ResourceManager.GetString("Viewer_Find_Close", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Export.
+        /// </summary>
+        internal static string Viewer_Export {
+            get {
+                return ResourceManager.GetString("Viewer_Export", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Print.
+        /// </summary>
+        internal static string Viewer_Print {
+            get {
+                return ResourceManager.GetString("Viewer_Print", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to First page.
+        /// </summary>
+        internal static string Viewer_FirstPage {
+            get {
+                return ResourceManager.GetString("Viewer_FirstPage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Previous page.
+        /// </summary>
+        internal static string Viewer_PreviousPage {
+            get {
+                return ResourceManager.GetString("Viewer_PreviousPage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Next page.
+        /// </summary>
+        internal static string Viewer_NextPage {
+            get {
+                return ResourceManager.GetString("Viewer_NextPage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Last page.
+        /// </summary>
+        internal static string Viewer_LastPage {
+            get {
+                return ResourceManager.GetString("Viewer_LastPage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Page.
+        /// </summary>
+        internal static string Viewer_Page {
+            get {
+                return ResourceManager.GetString("Viewer_Page", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to of {0}.
+        /// </summary>
+        internal static string Viewer_OfPages {
+            get {
+                return ResourceManager.GetString("Viewer_OfPages", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Zoom.
+        /// </summary>
+        internal static string Viewer_Zoom {
+            get {
+                return ResourceManager.GetString("Viewer_Zoom", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Zoom in.
+        /// </summary>
+        internal static string Viewer_ZoomIn {
+            get {
+                return ResourceManager.GetString("Viewer_ZoomIn", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Zoom out.
+        /// </summary>
+        internal static string Viewer_ZoomOut {
+            get {
+                return ResourceManager.GetString("Viewer_ZoomOut", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Fit page.
+        /// </summary>
+        internal static string Viewer_FitPage {
+            get {
+                return ResourceManager.GetString("Viewer_FitPage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Fit width.
+        /// </summary>
+        internal static string Viewer_FitWidth {
+            get {
+                return ResourceManager.GetString("Viewer_FitWidth", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Actual size.
+        /// </summary>
+        internal static string Viewer_ActualSize {
+            get {
+                return ResourceManager.GetString("Viewer_ActualSize", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Select and copy text.
+        /// </summary>
+        internal static string Viewer_SelectTool {
+            get {
+                return ResourceManager.GetString("Viewer_SelectTool", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Reports (*.rdl;*.rdlc)|*.rdl;*.rdlc|All files (*.*)|*.*.
+        /// </summary>
+        internal static string Viewer_OpenFilter {
+            get {
+                return ResourceManager.GetString("Viewer_OpenFilter", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Invalid file type.
+        /// </summary>
+        internal static string Viewer_InvalidFileType_Title {
+            get {
+                return ResourceManager.GetString("Viewer_InvalidFileType_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is not a valid file type. The extension must be one of {1}..
+        /// </summary>
+        internal static string Viewer_InvalidFileType_Message {
+            get {
+                return ResourceManager.GetString("Viewer_InvalidFileType_Message", resourceCulture);
             }
         }
     }

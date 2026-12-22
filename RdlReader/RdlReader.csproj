@@ -17,7 +17,7 @@
     <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <GenerateResourceUsePreserializedResources>true</GenerateResourceUsePreserializedResources>
-    <Description>Cross-platform MDI RDL/RDLC viewer application for Majorsilence Reporting, built on Majorsilence.Forms instead of System.Windows.Forms. Preview: successor to Majorsilence.Reporting.RdlReader (Windows-only).</Description>
+    <Description>Cross-platform RDL/RDLC viewer application for Majorsilence Reporting, built on Majorsilence.Forms instead of System.Windows.Forms. Preview: successor to Majorsilence.Reporting.RdlReader (Windows-only).</Description>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="DialogAbout.resx">
@@ -26,14 +26,6 @@
     </EmbeddedResource>
     <EmbeddedResource Include="DialogAbout.ru-RU.resx">
       <DependentUpon>DialogAbout.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="MDIChild.resx">
-      <DependentUpon>MDIChild.cs</DependentUpon>
-      <SubType>Designer</SubType>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Properties\Resources.resx">
-      <Generator>ResXFileCodeGenerator</Generator>
-      <LastGenOutput>Resources.Designer.cs</LastGenOutput>
     </EmbeddedResource>
     <EmbeddedResource Include="RdlReader.fr.resx">
       <DependentUpon>RdlReader.cs</DependentUpon>
@@ -61,13 +53,6 @@
     <ProjectReference Include="..\RdlCri\Majorsilence.Reporting.RdlCri.csproj" />
     <ProjectReference Include="..\RdlEngine\Majorsilence.Reporting.RdlEngine.csproj" />
     <ProjectReference Include="..\RdlViewer\RdlViewer.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Update="Properties\Resources.Designer.cs">
-      <DesignTime>True</DesignTime>
-      <AutoGen>True</AutoGen>
-      <DependentUpon>Resources.resx</DependentUpon>
-    </Compile>
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" />

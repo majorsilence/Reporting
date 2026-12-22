@@ -373,11 +373,10 @@ namespace Majorsilence.Reporting.RdlDesign
                 string dataSourceReference = _Draw.GetElementValue(datasource, "DataSourceReference", null);
                 if (dataSourceReference != null)
                 {
-                    // Was: walk _Draw.Parent looking for an MDIChild then an RdlDesigner ancestor
-                    // -- Form isn't Control-derived in Majorsilence.Forms, so that chain can never
-                    // reach either (see DesignerUtility.GetConnnectionInfo's identical fix).
-                    MDIChild mc = _Draw.FindForm() as MDIChild;
-                    RdlDesigner rd = mc?.MdiParent as RdlDesigner;
+                    // The report's folder and the pass phrase come from the designer host the report
+                    // is open in (see DesignerUtility.GetConnnectionInfo).
+                    IDesignerHost rd = DesignerHostFinder.HostOf(_Draw);
+                    DesignerDocument mc = DesignerHostFinder.DocumentOf(_Draw);
                     if (rd == null || mc == null || mc.SourceFile == null)
                     {
                         MessageBox.Show(this, Strings.DataSetRowsCtl_ShowC_UnableLocateDSR);

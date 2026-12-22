@@ -75,7 +75,7 @@ namespace ReportDesigner
                 Application.DoEvents();
 
                 // before the first window exists, so nothing paints in the default theme first
-                var theme = DesignerTheme.Apply(config?.Theme, config?.ThemeCss);
+                var theme = DesignerTheme.ApplySaved(config);
 
                 var designer = new RdlDesigner(ipcChannelPortName, true);
                 if (theme.FellBack)

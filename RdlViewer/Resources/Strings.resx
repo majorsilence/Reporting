@@ -117,26 +117,11 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="DialogWait_Minutes" xml:space="preserve">
-    <value>Minutes</value>
-  </data>
-  <data name="DialogWait_Seconds" xml:space="preserve">
-    <value>Seconds</value>
-  </data>
   <data name="PageDrawing_OnMouseDown_HyperLinkError" xml:space="preserve">
     <value>HyperLink Error</value>
   </data>
   <data name="PageDrawing_OnMouseDown_UnableLink" xml:space="preserve">
     <value>Unable to link to</value>
-  </data>
-  <data name="RdlViewer_ParametersLeave_InvalidReportParameter" xml:space="preserve">
-    <value>Invalid Report Parameter</value>
-  </data>
-  <data name="RdlViewer_ParametersViewClick_ReportParameterMissing" xml:space="preserve">
-    <value>Report Parameter Missing</value>
-  </data>
-  <data name="RdlViewer_ParametersViewClick_RequiredParameterNotProvided" xml:space="preserve">
-    <value>Parameter '{0}' is required but not provided.</value>
   </data>
   <data name="RdlViewer_ShowD_Error" xml:space="preserve">
     <value>Error</value>
@@ -167,5 +152,152 @@
   </data>
   <data name="RdlViewer_menuFileSaveAs_Click_FilesFilter" xml:space="preserve">
     <value>PDF files (*.pdf)|*.pdf|XML files (*.xml)|*.xml|HTML files (*.html)|*.html|CSV files (*.csv)|*.csv|RTF files (*.rtf)|*.rtf|TIF files (*.tif)|*.tif|Excel 2007 Table Only (*.xlsx)|*.xlsx|Excel 2007 (*.xlsx)|*.xlsx|MHT files (*.mht)|*.mht|Word files (*.docx)|*.docx|SVG files, one per page (*.svg)|*.svg|PowerPoint files (*.pptx)|*.pptx</value>
+  </data>
+  <data name="Viewer_Empty_Title" xml:space="preserve">
+    <value>No report open</value>
+  </data>
+  <data name="Viewer_Empty_Message" xml:space="preserve">
+    <value>Open a report to see it here.</value>
+  </data>
+  <data name="Viewer_Empty_NothingToOpen" xml:space="preserve">
+    <value>There is no report to show yet.</value>
+  </data>
+  <data name="Viewer_OpenReport" xml:space="preserve">
+    <value>Open report</value>
+  </data>
+  <data name="Viewer_Running_Title" xml:space="preserve">
+    <value>Running report</value>
+  </data>
+  <data name="Viewer_Running_Reading" xml:space="preserve">
+    <value>Reading the report</value>
+  </data>
+  <data name="Viewer_Running_Data" xml:space="preserve">
+    <value>Getting the data</value>
+  </data>
+  <data name="Viewer_Running_Pages" xml:space="preserve">
+    <value>Laying out the pages</value>
+  </data>
+  <data name="Viewer_Running_Elapsed" xml:space="preserve">
+    <value>{0} ({1} s)</value>
+  </data>
+  <data name="Viewer_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Viewer_Stopped_Title" xml:space="preserve">
+    <value>The report was stopped</value>
+  </data>
+  <data name="Viewer_Stopped_Message" xml:space="preserve">
+    <value>Nothing of it is shown. Run it again when you are ready.</value>
+  </data>
+  <data name="Viewer_RunAgain" xml:space="preserve">
+    <value>Run again</value>
+  </data>
+  <data name="Viewer_Error_Title" xml:space="preserve">
+    <value>The report could not be rendered</value>
+  </data>
+  <data name="Viewer_TryAgain" xml:space="preserve">
+    <value>Try again</value>
+  </data>
+  <data name="Viewer_CopyDetails" xml:space="preserve">
+    <value>Copy details</value>
+  </data>
+  <data name="Viewer_Parameters" xml:space="preserve">
+    <value>Parameters</value>
+  </data>
+  <data name="Viewer_Parameters_Title" xml:space="preserve">
+    <value>This report needs values before it can run</value>
+  </data>
+  <data name="Viewer_Parameters_Enter" xml:space="preserve">
+    <value>Enter a value for {0}</value>
+  </data>
+  <data name="Viewer_Parameters_NotValid" xml:space="preserve">
+    <value>{0} is not a valid value here</value>
+  </data>
+  <data name="Viewer_HideParameters" xml:space="preserve">
+    <value>Hide parameters</value>
+  </data>
+  <data name="Viewer_ShowParameters" xml:space="preserve">
+    <value>Show parameters</value>
+  </data>
+  <data name="Viewer_DocumentMap" xml:space="preserve">
+    <value>Document map</value>
+  </data>
+  <data name="Viewer_Thumbnails" xml:space="preserve">
+    <value>Page thumbnails</value>
+  </data>
+  <data name="Viewer_Pages" xml:space="preserve">
+    <value>Pages</value>
+  </data>
+  <data name="Viewer_Warnings_One" xml:space="preserve">
+    <value>1 warning</value>
+  </data>
+  <data name="Viewer_Warnings_Many" xml:space="preserve">
+    <value>{0} warnings</value>
+  </data>
+  <data name="Viewer_PageOf" xml:space="preserve">
+    <value>Page {0} of {1}</value>
+  </data>
+  <data name="Viewer_Find" xml:space="preserve">
+    <value>Find</value>
+  </data>
+  <data name="Viewer_Find_Count" xml:space="preserve">
+    <value>{0} of {1}</value>
+  </data>
+  <data name="Viewer_Find_Close" xml:space="preserve">
+    <value>Close find</value>
+  </data>
+  <data name="Viewer_Export" xml:space="preserve">
+    <value>Export</value>
+  </data>
+  <data name="Viewer_Print" xml:space="preserve">
+    <value>Print</value>
+  </data>
+  <data name="Viewer_FirstPage" xml:space="preserve">
+    <value>First page</value>
+  </data>
+  <data name="Viewer_PreviousPage" xml:space="preserve">
+    <value>Previous page</value>
+  </data>
+  <data name="Viewer_NextPage" xml:space="preserve">
+    <value>Next page</value>
+  </data>
+  <data name="Viewer_LastPage" xml:space="preserve">
+    <value>Last page</value>
+  </data>
+  <data name="Viewer_Page" xml:space="preserve">
+    <value>Page</value>
+  </data>
+  <data name="Viewer_OfPages" xml:space="preserve">
+    <value>of {0}</value>
+  </data>
+  <data name="Viewer_Zoom" xml:space="preserve">
+    <value>Zoom</value>
+  </data>
+  <data name="Viewer_ZoomIn" xml:space="preserve">
+    <value>Zoom in</value>
+  </data>
+  <data name="Viewer_ZoomOut" xml:space="preserve">
+    <value>Zoom out</value>
+  </data>
+  <data name="Viewer_FitPage" xml:space="preserve">
+    <value>Fit page</value>
+  </data>
+  <data name="Viewer_FitWidth" xml:space="preserve">
+    <value>Fit width</value>
+  </data>
+  <data name="Viewer_ActualSize" xml:space="preserve">
+    <value>Actual size</value>
+  </data>
+  <data name="Viewer_SelectTool" xml:space="preserve">
+    <value>Select and copy text</value>
+  </data>
+  <data name="Viewer_OpenFilter" xml:space="preserve">
+    <value>Reports (*.rdl;*.rdlc)|*.rdl;*.rdlc|All files (*.*)|*.*</value>
+  </data>
+  <data name="Viewer_InvalidFileType_Title" xml:space="preserve">
+    <value>Invalid file type</value>
+  </data>
+  <data name="Viewer_InvalidFileType_Message" xml:space="preserve">
+    <value>{0} is not a valid file type. The extension must be one of {1}.</value>
   </data>
 </root>

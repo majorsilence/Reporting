@@ -4,6 +4,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
 using Majorsilence.Forms;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -18,6 +19,10 @@ namespace Majorsilence.Reporting.RdlDesign
             // Required for Windows Form Designer support
             //
             InitializeComponent();
+            // it has no title of its own in the resources
+            var header = new DialogHeader(string.IsNullOrEmpty(Text) ? PanelStrings.Get("Dialog.ListOfStrings.Title") : Text, label1.Text);
+            Text = header.Text;
+            DialogStyle.Arrange(this, header, new DialogRows().Fill(120, tbStrings), bOK, bCancel, new System.Drawing.Size(380, 320), true);
 
             if (list == null || list.Count == 0)
                 return;

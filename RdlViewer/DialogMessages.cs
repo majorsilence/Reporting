@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.ComponentModel;
 using Majorsilence.Forms;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 namespace Majorsilence.Reporting.RdlViewer
 {
@@ -18,6 +19,8 @@ namespace Majorsilence.Reporting.RdlViewer
             // Required for Windows Form Designer support
             //
             InitializeComponent();
+            tbMessages.Multiline = true;
+            DialogStyle.Arrange(this, new DialogHeader(Text), new DialogRows().Fill(120, tbMessages), bOK, bOK, new System.Drawing.Size(560, 360), true);
 
             string[] lines = new string[msgs.Count];
             int l = 0;

@@ -109,33 +109,6 @@ namespace RdlReader.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to PDF files (*.pdf)|*.pdf|XML files (*.xml)|*.xml|HTML files (*.html)|*.html|CSV files (*.csv)|*.csv|RTF files (*.rtf)|*.rtf|TIF files (*.tif)|*.tif|Excel 2007 Table Only (*.xlsx)|*.xlsx|Excel 2007 (*.xlsx)|*.xlsx|MHT files (*.mht)|*.mht|Word files (*.docx)|*.docx|SVG files, one per page (*.svg)|*.svg|PowerPoint files (*.pptx)|*.pptx.
-        /// </summary>
-        internal static string RdlReader_menuFileSaveAs_Click_FilesFilter {
-            get {
-                return ResourceManager.GetString("RdlReader_menuFileSaveAs_Click_FilesFilter", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to {0} is not a valid file type.  File extension must be PDF, XML, HTML, CSV, MHT, RTF, DOCX, PPTX, TIF, SVG, XLSX..
-        /// </summary>
-        internal static string RdlReader_SaveG_NotValidFileType {
-            get {
-                return ResourceManager.GetString("RdlReader_SaveG_NotValidFileType", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Save As Error.
-        /// </summary>
-        internal static string RdlReader_SaveG_SaveAsError {
-            get {
-                return ResourceManager.GetString("RdlReader_SaveG_SaveAsError", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to My-FyiReporting.
         /// </summary>
         internal static string RdlReader_Show_MyFyiReporting {

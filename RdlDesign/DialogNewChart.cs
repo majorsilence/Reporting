@@ -8,6 +8,7 @@ using System.Text;
 using System.Xml;
 using Majorsilence.Reporting.Rdl;
 using Majorsilence.Reporting.RdlDesign.Resources;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 
 namespace Majorsilence.Reporting.RdlDesign
@@ -25,8 +26,27 @@ namespace Majorsilence.Reporting.RdlDesign
             // Required for Windows Form Designer support
             //
             InitializeComponent();
+            LayOut();
 
             InitValues(container);
+        }
+
+        private void LayOut()
+        {
+            var fields = new DialogRows().Note(label2).Fill(130, lbFields);
+            var categories = new DialogRows().Note(label3).Fill(96, bCategory, lbChartCategories,
+                new DialogCell(new DialogRows().Line(bCategoryUp).Line(bCategoryDown).Line(bCategoryDelete), 80));
+            var series = new DialogRows().Note(label4).Fill(96, bSeries, lbChartSeries,
+                new DialogCell(new DialogRows().Line(bSeriesUp).Line(bSeriesDown).Line(bSeriesDelete), 80));
+            var rows = new DialogRows()
+                .Field(label1, cbDataSets)
+                .Field(label7, cbChartType, label6, cbSubType)
+                .Fill(260, new DialogCell(fields, 200), new DialogRows().Fill(120, categories).Fill(120, series))
+                .Field(lChartData, cbChartData)
+                .Field(lChartData2, cbChartData2)
+                .Field(lChartData3, cbChartData3);
+            DialogStyle.Arrange(this, DesignerDialogs.Header(this, Commands.DesignerCommandIds.InsertChart, "Dialog.NewChart.About"),
+                rows, bOK, bCancel, new System.Drawing.Size(660, 600), true);
         }
 
         private void InitValues(XmlNode container)

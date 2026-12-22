@@ -9,6 +9,8 @@ using System.Threading;
 using Majorsilence.Forms;
 using System.Xml;
 using Majorsilence.Reporting.RdlDesign.Resources;
+using Majorsilence.Reporting.RdlViewer.Shell;
+using Majorsilence.Reporting.RdlDesign.Icons;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -19,7 +21,6 @@ namespace Majorsilence.Reporting.RdlDesign
     {
 
         bool bDesktop = false;
-        bool bToolbar = false;
         bool bMaps = false;
 
         // Desktop server configuration
@@ -51,17 +52,8 @@ namespace Majorsilence.Reporting.RdlDesign
             this.tbRecentFilesMax.Text = _RdlDesigner.RecentFilesMax.ToString();
             this.tbHelpUrl.Text = _RdlDesigner.HelpUrl;
 
-            // init the toolbar
-
-            // list of items in current toolbar
-            foreach (string ti in _RdlDesigner.Toolbar)
-            {
-                this.lbToolbar.Items.Add(ti);
-            }
-
             this.cbEditLines.Checked = _RdlDesigner.ShowEditLines;
             this.cbOutline.Checked = _RdlDesigner.ShowReportItemOutline;
-            this.cbTabInterface.Checked = _RdlDesigner.ShowTabbedInterface;
             chkPBAutoHide.Checked = _RdlDesigner.PropertiesAutoHide;
             this.cbShowReportWaitDialog.Checked = _RdlDesigner.ShowPreviewWaitDialog;
 
@@ -87,15 +79,61 @@ namespace Majorsilence.Reporting.RdlDesign
 
 			InitLanguages();
 
-            InitOperations();
-
             InitDesktop();
 
             InitMaps();
 
             InitTheme();
+            LayOut();
 
-            bDesktop = bToolbar = bMaps = bTheme = false;	// start with no changes
+            bDesktop = bMaps = bTheme = false;	// start with no changes
+        }
+
+        private static void SetRows(TabPage page, DialogRows rows)
+        {
+            page.Controls.Clear();
+            rows.Dock = DockStyle.Fill;
+            page.Controls.Add(rows);
+        }
+
+        private void LayOut()
+        {
+            SetRows(tpGeneral, new DialogRows()
+                .Field(label11, new DialogCell(tbLanguage, 240))
+                .Field(new Label { Text = groupBox1.Text }, new DialogRows().Line(radioButtonInches, radioButtonCm, radioButtonMm))
+                .Field(label12, new DialogCell(comboXmlEndingLine, 240))
+                .Space()
+                .Line(label1, new DialogCell(tbRecentFilesMax, 48), label2)
+                .Space()
+                .Note(label3)
+                .Line(tbHelpUrl));
+            var editor = new TabPage { Name = "tpEditor", Text = PanelStrings.Get("Dialog.Options.Editor") };
+            SetRows(editor, new DialogRows()
+                .Line(cbEditLines)
+                .Line(cbOutline)
+                .Line(cbShowReportWaitDialog)
+                .Space()
+                .Field(new Label { Text = gbPropLoc.Text }, new DialogRows()
+                    .Line(rbPBLeft, rbPBRight, rbPBTop, rbPBBottom)
+                    .Line(chkPBAutoHide)));
+            SetRows(tpDesktop, new DialogRows()
+                .Field(label6, new DialogCell(tbPort, 80))
+                .Field(label9, tbDirectory, bBrowse)
+                .Under(ckLocal)
+                .Space()
+                .Note(label7)
+                .Note(label8));
+            SetRows(tabPage1, new DialogRows()
+                .Fill(120, lbMaps)
+                .Line(bAddMap, bRemoveMap)
+                .Note(label10));
+
+            tabControl1.Add(tpGeneral, null, DesignerDialogs.Picture(Commands.DesignerCommandIds.ToolsOptions));
+            tabControl1.Add(tpAppearance, null, DesignerDialogs.Picture(DesignerIcons.DialogAppearance));
+            tabControl1.Add(editor, null, DesignerDialogs.Picture(Commands.DesignerCommandIds.ViewRdlText));
+            tabControl1.Add(tpDesktop, null, DesignerDialogs.Picture(Commands.DesignerCommandIds.ToolsDesktopServer));
+            tabControl1.Add(tabPage1, null, DesignerDialogs.Picture(DesignerIcons.DialogMaps));
+            DialogStyle.Arrange(this, null, tabControl1, bOK, bCancel, new System.Drawing.Size(760, 460), true, between: new[] { bApply });
         }
 
 		private void InitLanguages()
@@ -211,21 +249,6 @@ namespace Majorsilence.Reporting.RdlDesign
             lbMaps.Items.AddRange(RdlDesigner.MapSubtypes);
         }
 
-        private void InitOperations()
-        {
-            // list of operations; 
-            lbOperation.Items.Clear();
-
-            List<string> dups = _RdlDesigner.ToolbarAllowDups;
-            foreach (string ti in _RdlDesigner.ToolbarOperations)
-            {
-                // if item is allowed to be duplicated or if
-                //   item has not already been used we add to operation list
-                if (dups.Contains(ti) || !lbToolbar.Items.Contains(ti))
-                    this.lbOperation.Items.Add(ti);
-            }
-        }
-
         private bool Verify()
         {
             try
@@ -262,15 +285,13 @@ namespace Majorsilence.Reporting.RdlDesign
                     RdlDesigner.MeasureUnits = SelectedUnits();
                     HandleShows();
                     HandleProperties();
-                    if (bToolbar)
-                        HandleToolbar();
                     if (bDesktop)
                         HandleDesktop();
                     if (bMaps)
                         HandleMaps();
                     if (bTheme)
                         HandleTheme();
-                    bToolbar = bDesktop = bTheme = false;		// no changes now
+                    bDesktop = bTheme = false;		// no changes now
                     return true;
                 }
                 catch (Exception ex)
@@ -314,13 +335,16 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             _DesktopDirectory.InnerText = this.tbDirectory.Text;
 
-			if (_DesktopLanguage== null)
+			// nothing is picked when the application runs in a language it has no translation for
+			if (tbLanguage.SelectedItem is CultureInfo language)
 			{
-				_DesktopLanguage = _DesktopDocument.CreateElement("language");
-				_DesktopConfig.AppendChild(_DesktopLanguage);
+				if (_DesktopLanguage == null)
+				{
+					_DesktopLanguage = _DesktopDocument.CreateElement("language");
+					_DesktopConfig.AppendChild(_DesktopLanguage);
+				}
+				_DesktopLanguage.InnerText = language.Name;
 			}
-
-	        _DesktopLanguage.InnerText = ((CultureInfo)tbLanguage.SelectedItem).Name;
 
 			if (_DesktopLocal == null)
             {
@@ -358,6 +382,8 @@ namespace Majorsilence.Reporting.RdlDesign
 			{
 				_DesktopConfig = _DesktopDocument.CreateElement("config");
 				_DesktopDocument.AppendChild(_DesktopConfig);
+				// a new file names its theme: one without is an earlier version's, and keeps that look
+				_DesktopTheme = SetConfigValue(_DesktopTheme, "theme", DesignerTheme.ModernLight);
 			}
         }
 
@@ -395,107 +421,19 @@ namespace Majorsilence.Reporting.RdlDesign
             return;
         }
 
-        private void HandleToolbar()
-        {
-            List<string> ar = new List<string>();
-            foreach (string item in this.lbToolbar.Items)
-                ar.Add(item);
-            this._RdlDesigner.Toolbar = ar;
-        }
-
         private void HandleShows()
         {
             _RdlDesigner.ShowEditLines = this.cbEditLines.Checked;
             _RdlDesigner.ShowReportItemOutline = this.cbOutline.Checked;
-            _RdlDesigner.ShowTabbedInterface = this.cbTabInterface.Checked;
             _RdlDesigner.ShowPreviewWaitDialog = this.cbShowReportWaitDialog.Checked;
 
-            foreach (MDIChild mc in _RdlDesigner.MdiChildren)
+            foreach (DesignerDocument mc in _RdlDesigner.Documents)
             {
                 mc.ShowEditLines(this.cbEditLines.Checked);
                 mc.ShowReportItemOutline = this.cbOutline.Checked;
                 mc.ShowPreviewWaitDialog(this.cbShowReportWaitDialog.Checked);
             }
 
-        }
-
-        private void bCopyItem_Click(object sender, System.EventArgs e)
-        {
-            bToolbar = true;
-            int i = this.lbOperation.SelectedIndex;
-            if (i < 0)
-                return;
-            string itm = lbOperation.Items[i] as String;
-            lbToolbar.Items.Add(itm);
-            // Remove from list if not allowed to be duplicated in toolbar
-            if (!_RdlDesigner.ToolbarAllowDups.Contains(itm))
-                lbOperation.Items.RemoveAt(i);
-        }
-
-        private void bRemove_Click(object sender, System.EventArgs e)
-        {
-            bToolbar = true;
-            int i = this.lbToolbar.SelectedIndex;
-            if (i < 0)
-                return;
-            string itm = lbToolbar.Items[i] as String;
-            if (itm == "Newline" || itm == "Space")
-            { }
-            else
-                lbOperation.Items.Add(itm);
-
-            lbToolbar.Items.RemoveAt(i);
-        }
-
-        private void bUp_Click(object sender, System.EventArgs e)
-        {
-            int i = this.lbToolbar.SelectedIndex;
-            if (i <= 0)
-                return;
-
-            Swap(i - 1, i);
-        }
-
-        private void bDown_Click(object sender, System.EventArgs e)
-        {
-            int i = this.lbToolbar.SelectedIndex;
-            if (i < 0 || i == lbToolbar.Items.Count - 1)
-                return;
-
-            Swap(i, i + 1);
-        }
-
-        /// <summary>
-        /// Swap items in the toolbar listbox.  i1 should always be less than i2
-        /// </summary>
-        /// <param name="i1"></param>
-        /// <param name="i2"></param>
-        private void Swap(int i1, int i2)
-        {
-            bToolbar = true;
-            bool b1 = (i1 == lbToolbar.SelectedIndex);
-
-            string s1 = lbToolbar.Items[i1] as string;
-            string s2 = lbToolbar.Items[i2] as string;
-            lbToolbar.SuspendLayout();
-            lbToolbar.Items.RemoveAt(i2);
-            lbToolbar.Items.RemoveAt(i1);
-            lbToolbar.Items.Insert(i1, s2);
-            lbToolbar.Items.Insert(i2, s1);
-            lbToolbar.SelectedIndex = b1 ? i2 : i1;
-            lbToolbar.ResumeLayout(true);
-        }
-
-        private void bReset_Click(object sender, System.EventArgs e)
-        {
-            bToolbar = true;
-
-            this.lbToolbar.Items.Clear();
-            List<string> ar = this._RdlDesigner.ToolbarDefault;
-            foreach (string itm in ar)
-                this.lbToolbar.Items.Add(itm);
-
-            InitOperations();
         }
 
         private void bApply_Click(object sender, System.EventArgs e)
@@ -584,11 +522,6 @@ namespace Majorsilence.Reporting.RdlDesign
                     throw new Exception(string.Format(Strings.DialogToolOptions_Error_UnableConfig, ex.Message));
                 }
             }
-        }
-
-        private void cbTabInterface_CheckedChanged(object sender, EventArgs e)
-        {
-            this.bToolbar = true;   // tabbed interface is part of the toolbar
         }
 
         private async void bAddMap_Click(object sender, EventArgs e)

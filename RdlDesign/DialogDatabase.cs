@@ -15,6 +15,7 @@ using System.Xml;
 using Majorsilence.Reporting.Rdl;
 using Majorsilence.Reporting.RdlDesign.Resources;
 using System.Threading.Tasks;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -262,6 +263,7 @@ namespace Majorsilence.Reporting.RdlDesign
             // Required for Windows Form Designer support
             //
             InitializeComponent();
+            LayOut();
 
             string[] items = RdlEngineConfig.GetProviders();
             Array.Sort(items);
@@ -279,12 +281,108 @@ namespace Majorsilence.Reporting.RdlDesign
             // Required for Windows Form Designer support
             //
             InitializeComponent();
+            LayOut();
 
             string[] items = RdlEngineConfig.GetProviders();
             cbConnectionTypes.Items.Add(SHARED_CONNECTION);
             cbConnectionTypes.Items.AddRange(items);
             cbConnectionTypes.SelectedIndex = 1;
             cbOrientation.SelectedIndex = 0;
+        }
+
+        private DialogRows _connection;     // what the Connection step asks
+        private DialogRows _sqlServer;      // the part of it for SQL Server
+        private Label _step;
+        private Button _back, _next;
+        private DialogFooter _footer;
+
+        // The steps of the wizard: what its tabs held, in rows.
+        private void LayOut()
+        {
+            var types = new DialogRows().Line(rbTable, rbList, rbEmpty);
+            var schemas = new DialogRows().Line(rbSchemaNo, rbSchema2003, rbSchema2005);
+            Step(ReportType, "Dialog.Wizard.ReportType.About", new DialogRows()
+                .Field(new Label { Text = groupBox1.Text }, types)
+                .Space()
+                .Field(label1, tbReportName)
+                .Field(label2, tbReportDescription)
+                .Field(label3, tbReportAuthor)
+                .Space()
+                .Field(label6, new DialogCell(cbOrientation, 220))
+                .Field(new Label { Text = groupBox2.Text }, schemas));
+
+            _sqlServer = new DialogRows()
+                .Note(new Label { Text = groupBoxSqlServer.Text })
+                .Field(label8, comboServerList, buttonSearchSqlServers)
+                .Field(label9, comboDatabaseList, buttonDatabaseSearch)
+                .Field(label10, textBoxSqlUser)
+                .Field(label11, textBoxSqlPassword);
+            _connection = new DialogRows()
+                .Field(label7, cbConnectionTypes, lODBC, cbOdbcNames)
+                .Field(lConnection, tbConnection, bShared)
+                .Under(bTestConnection, buttonSqliteSelectDatabase)
+                .Space()
+                .Line(_sqlServer);
+            Step(DBConnection, "Dialog.Wizard.Connection.About", _connection);
+
+            System.Drawing.Size parameters = DesignerDialogs.FitToFont(reportParameterCtl1);
+            Step(ReportParameters, "Dialog.Wizard.Parameters.About", null);
+            DesignerDialogs.Scrolls(ReportParameters, reportParameterCtl1, parameters);
+
+            DesignerDialogs.SqlSplit(splitContainer1, tvTablesColumns, bMove, tbSQL);
+            DBSql.Controls.Clear();
+            DBSql.Controls.Add(splitContainer1);
+            Step(DBSql, "Dialog.Wizard.Sql.About", null);
+
+            Step(TabularGroup, "Dialog.Wizard.Grouping.About", new DialogRows()
+                .Field(label4, cbColumnList)
+                .Under(ckbGrandTotal)
+                .Space()
+                .Note(label5)
+                .Fill(120, clbSubtotal));
+            Step(ReportSyntax, "Dialog.Wizard.Syntax.About", null);
+            Step(ReportPreview, "Dialog.Wizard.Preview.About", null);
+
+            _step = new Label { TextAlign = Majorsilence.Forms.ContentAlignment.MiddleLeft };
+            _back = new Button { Text = PanelStrings.Get("Dialog.Wizard.Back"), Name = "btnBack" };
+            _back.Click += (sender, e) => tcDialog.SelectedTab = tcDialog.Neighbour(-1);
+            _next = new Button { Text = PanelStrings.Get("Dialog.Wizard.Next"), Name = "btnNext" };
+            _next.Click += (sender, e) => tcDialog.SelectedTab = tcDialog.Neighbour(1);
+            btnOK.Text = PanelStrings.Get("Dialog.Wizard.Finish");
+
+            foreach (TabPage page in tcDialog.Pages)
+                page.EnabledChanged += (sender, e) => ShowStep();
+            _footer = DialogStyle.Arrange(this, null, tcDialog, _next, btnCancel, new System.Drawing.Size(920, 600), true,
+                between: new[] { _back, btnOK }, left: new[] { _step });
+            ShowStep();
+        }
+
+        private void Step(TabPage page, string about, DialogRows rows)
+        {
+            if (rows != null)
+            {
+                page.Controls.Clear();
+                rows.Dock = DockStyle.Fill;
+                page.Controls.Add(rows);
+            }
+            tcDialog.Add(page, PanelStrings.Get(about));
+        }
+
+        // The buttons for the step that shows. Finish makes the report from any step, as OK did; it is
+        // the one to press next, and Enter's, once there is no step left.
+        private void ShowStep()
+        {
+            if (_footer == null)
+                return;
+            bool more = tcDialog.Neighbour(1) != null;
+            _back.Enabled = tcDialog.Neighbour(-1) != null;
+            _next.Visible = more;
+            Button accept = more ? _next : btnOK;
+            _footer.Primary = accept;
+            AcceptButton = accept;
+            _step.Text = string.Format(PanelStrings.Get("Dialog.Wizard.StepOf"), tcDialog.SelectedIndex + 1, tcDialog.Pages.Count);
+            if (!more && (_next.Focused || _back.Focused && !_back.Enabled))
+                btnOK.Focus();
         }
 
         public enum ConnectionType
@@ -341,7 +439,8 @@ namespace Majorsilence.Reporting.RdlDesign
 
             if (hideConnectionTab == true)
             {
-                tcDialog.TabPages.Remove(tcDialog.TabPages["DBConnection"]);
+                tcDialog.Remove("DBConnection");
+                ShowStep();
             }
 
         }
@@ -391,8 +490,8 @@ namespace Majorsilence.Reporting.RdlDesign
 
         private async void tabControl1_SelectedIndexChanged(object sender, System.EventArgs e)
         {
-            TabControl tc = (TabControl)sender;
-            string tag = (string)tc.TabPages[tc.SelectedIndex].Tag;
+            ShowStep();
+            string tag = (string)tcDialog.SelectedTab.Tag;
             switch (tag)
             {
                 case "type":	// nothing to do here
@@ -648,7 +747,7 @@ namespace Majorsilence.Reporting.RdlDesign
                         DoReportSyntaxQParameters(cinfo, sb, tbSQL.Text);
                         break;
                     case "sqltext":
-                        sb.Append(tbSQL.Text.Replace("<", "&lt;"));
+                        sb.Append(tbSQL.Text.Replace("&", "&amp;").Replace("<", "&lt;"));
                         break;
                     case "sqlfields":
                         foreach (SqlColumn sq in _ColumnList)
@@ -896,7 +995,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 }
                 sb.AppendFormat(cinfo, "<AllowBlank>{0}</AllowBlank>", rp.AllowBlank);
                 if (rp.Prompt != null && rp.Prompt.Length > 0)
-                    sb.AppendFormat(cinfo, "<Prompt>{0}</Prompt>", rp.Prompt);
+                    sb.AppendFormat(cinfo, "<Prompt>{0}</Prompt>", rp.Prompt.Replace("&", "&amp;").Replace("<", "&lt;"));   // XmlAnsi would write accented letters as numbers
                 if (rp.ValidValues != null && rp.ValidValues.Count > 0)
                 {
                     sb.Append("<ValidValues><ParameterValues>");
@@ -1376,28 +1475,30 @@ namespace Majorsilence.Reporting.RdlDesign
 
         private void cbConnectionTypes_SelectedIndexChanged(object sender, System.EventArgs e)
         {
-            groupBoxSqlServer.Visible = false;
-            buttonSqliteSelectDatabase.Visible = false;
+            _connection.Show(_sqlServer, false);
+            _connection.Show(buttonSqliteSelectDatabase, false);
 
             if (cbConnectionTypes.Text == SHARED_CONNECTION)
             {
                 lConnection.Text = Strings.DialogDatabase_cbConnectionTypes_SelectedIndexChanged_Shared_Data_Source_File;
-                bShared.Visible = true;
+                _connection.Show(bShared, true);
             }
             else
             {
                 lConnection.Text = Strings.DialogDatabase_cbConnectionTypes_SelectedIndexChanged_Connection;
-                bShared.Visible = false;
+                _connection.Show(bShared, false);
             }
 
             if (cbConnectionTypes.Text == "ODBC")
             {
-                lODBC.Visible = cbOdbcNames.Visible = true;
+                _connection.Show(lODBC, true);
+                _connection.Show(cbOdbcNames, true);
                 DesignerUtility.FillOdbcNames(cbOdbcNames);
             }
             else
             {
-                lODBC.Visible = cbOdbcNames.Visible = false;
+                _connection.Show(lODBC, false);
+                _connection.Show(cbOdbcNames, false);
             }
 
             
@@ -1407,7 +1508,7 @@ namespace Majorsilence.Reporting.RdlDesign
             {
                 case "SQL":
                     tbConnection.Text = "Server=(local)\\ServerInstance;DataBase=DatabaseName;User Id=myUsername;Password=myPassword;Connect Timeout=5";
-                    groupBoxSqlServer.Visible = true;
+                    _connection.Show(_sqlServer, true);
                     break;
                 case "ODBC":
                     tbConnection.Text = "dsn=world;UID=user;PWD=password;";
@@ -1426,7 +1527,7 @@ namespace Majorsilence.Reporting.RdlDesign
                     break;
                 case "SQLite":
                     tbConnection.Text = "Data Source=filename;Version=3;Password=myPassword;Pooling=True;Max Pool Size=100;";
-                    buttonSqliteSelectDatabase.Visible = true;
+                    _connection.Show(buttonSqliteSelectDatabase, true);
                     break;
                 case "PostgreSQL":
                 case "PostgreSQL_Devart":

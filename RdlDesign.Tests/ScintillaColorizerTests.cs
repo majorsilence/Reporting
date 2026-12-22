@@ -64,7 +64,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             var spans = scintilla.Colorizer(scintilla.Text).ToList();
 
             // Error style is configured red by ScintillaExprStyle.ConfigureScintillaStyle.
-            Assert.That(spans, Has.Some.Matches<Majorsilence.Forms.TextSpanStyle>(s => s.Color == SkiaSharp.SKColors.Red));
+            Assert.That(spans, Has.Some.Matches<Majorsilence.Forms.TextSpanStyle>(s => s.Color.ToArgb() == System.Drawing.Color.Red.ToArgb()));
         }
 
         [Test]

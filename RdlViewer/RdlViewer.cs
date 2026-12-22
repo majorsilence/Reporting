@@ -157,10 +157,6 @@ namespace Majorsilence.Reporting.RdlViewer
         // the main drawing panel
 
 
-        // panel for specifying parameters
-        private int _ParametersMaxHeight;
-        // max height of controls in _ParameterPanel
-
         private string _HighlightText = null;
         // text that should be highlighted when drawn
         private bool _HighlightCaseSensitive = false;
@@ -175,8 +171,7 @@ namespace Majorsilence.Reporting.RdlViewer
         private int _DocumentMapWidth = 200;
         private TreeView _DocumentMapTree;     // the report's document map, beside the pages; hidden when it has none
         private bool _documentMapNavigating;    // a node is being selected in code, not by the user
-        private bool _ShowWaitDialog = true;
-        // show wait dialog when running report
+        private bool _ShowWaitDialog;           // show the wait dialog, not the progress in the control, when running report
 
         public RdlViewer()
         {
@@ -230,18 +225,7 @@ namespace Majorsilence.Reporting.RdlViewer
 
             _DrawPanel.MouseWheel += DrawPanelMouseWheel;
 
-            _WarningButton = new PictureBox();
-            _WarningButton.Parent = this;
-            _WarningButton.Width = 15;
-            _WarningButton.Height = 15;
-            _WarningButton.Paint += _WarningButton_Paint;
-            _WarningButton.Click += new System.EventHandler(WarningClick);
-            ToolTip tip = new ToolTip();
-            tip.AutomaticDelay = 500;
-            tip.ShowAlways = true;
-            tip.SetToolTip(_WarningButton, "Click to see Report Warnings");
-
-            _ParameterPanel = new ScrollableControl();
+            _ParameterPanel = new ScrollableControl { Name = "_ParameterPanel" };
 
             _DocumentMapTree = new TreeView();
             _DocumentMapTree.Parent = this;
@@ -250,7 +234,6 @@ namespace Majorsilence.Reporting.RdlViewer
             _DocumentMapTree.AfterSelect += DocumentMapAfterSelect;
 
             _FindCtl = new RdlViewerFind();
-            _FindCtl.Height = 27;
             _FindCtl.Parent = this;
             _FindCtl.Viewer = this;
             _FindCtl.Visible = false;
@@ -261,6 +244,8 @@ namespace Majorsilence.Reporting.RdlViewer
             // Must be added in this order for DockStyle to work correctly
             this.Controls.Add(_FindCtl);
             this.Controls.Add(_ParameterPanel);
+            BuildChrome();
+            ShowState();
 
             this.ResumeLayout(false);
         }
@@ -281,7 +266,9 @@ namespace Majorsilence.Reporting.RdlViewer
         }
 
         /// <summary>
-        /// Show the Wait Dialog when retrieving and rendering report when true.
+        /// Show the Wait Dialog when retrieving and rendering report when true. Default false: the
+        /// control itself shows that the report is running, with a Cancel button (see
+        /// <see cref="ShowProgress"/>); the dialog has none.
         /// </summary>
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public bool ShowWaitDialog
@@ -308,6 +295,13 @@ namespace Majorsilence.Reporting.RdlViewer
             {
                 _ShowParameters = value;
                 RdlViewer_Layout(this, null);               // re layout based on new report
+                if (!value && _state == ViewerState.ParametersRequired)
+                {
+                    _settled = false;       // nowhere to ask for the values now: the next paint runs it without
+                    SetState(ViewerState.Report);
+                    _DrawPanel.Invalidate();
+                }
+                OnViewStateChanged();
             }
         }
 
@@ -325,6 +319,7 @@ namespace Majorsilence.Reporting.RdlViewer
             {
                 _FindCtl.Visible = value;
                 RdlViewer_Layout(this, null);               // re layout based on new report
+                OnViewStateChanged();
             }
         }
 
@@ -340,6 +335,7 @@ namespace Majorsilence.Reporting.RdlViewer
             {
                 _ShowDocumentMap = value;
                 RdlViewer_Layout(this, null);
+                OnViewStateChanged();
             }
         }
 
@@ -486,6 +482,8 @@ namespace Majorsilence.Reporting.RdlViewer
             {
                 if (_pgs == null)
                     return 0;
+                if (!_vScroll.Enabled)          // every page is in view: the one last asked for
+                    return Math.Min(_pageInView, _pgs.PageCount);
                 int pc = (int)(_pgs.PageCount * ((long)_vScroll.Value + PageHeight) / (double)_vScroll.Maximum) + 1;
                 if (pc > _pgs.PageCount)
                     pc = _pgs.PageCount;
@@ -498,16 +496,18 @@ namespace Majorsilence.Reporting.RdlViewer
                 // Contributed by Henrique (h2a) 07/14/2006
                 if (value <= _pgs.PageCount && value >= 1)
                 {
+                    if (!_vScroll.Enabled)      // nothing to scroll to
+                    {
+                        _pageInView = value;
+                        ChangePageEvent();
+                        return;
+                    }
                     //					_vScroll.Value = (int)((double)_vScroll.Maximum / _pgs.PageCount * (value -1)); 
 
                     double scrollValue = ((double)_vScroll.Maximum * (value - 1)) / _pgs.PageCount;
                     _vScroll.Value = Math.Min((int)Math.Round(scrollValue), _vScroll.Maximum);
 
-                    string tt = string.Format("Page {0} of {1}",
-                                    (int)(_pgs.PageCount * (long)_vScroll.Value / (double)_vScroll.Maximum) + 1,
-                                    _pgs.PageCount);
-
-                    _vScrollToolTip.SetToolTip(_vScroll, tt);
+                    ShowPageTip();
 
                     _DrawPanel.Invalidate();
                     _DrawPanel.Refresh();
@@ -536,17 +536,17 @@ namespace Majorsilence.Reporting.RdlViewer
             // Aulofee customization - start. Code added (2 lines) to avoid to execute twice GetPages and so the SQL query (custo end). 
             if (_pgs == null)
             {
-                await LoadPageIfNeeded();
+                // Run to be shown: a report that lacks a parameter value asks for it.
+                _settled = false;
+                await LoadPageIfNeeded(false);
 
-                if (_Report == null)
+                if (_Report == null && HasSource && _state != ViewerState.Stopped)
                     throw new Exception(Strings.RdlViewer_Error_Report_must_be_loaded_prior_to_Rebuild_being_called);
-                // Aulofee customization - start. Code added (2 lines) to avoid to execute twice GetPages and so the SQL query (custo end). 
             }
             else
             {
-                _pgs = await GetPages(_Report);
+                await RunAgain();
             }
-            SetViewedPages(_pgs);
             _vScroll.Value = 0;
             CalcZoom();
             _DrawPanel.Invalidate();
@@ -581,7 +581,12 @@ namespace Majorsilence.Reporting.RdlViewer
         public bool SelectTool
         {
             get { return _DrawPanel.SelectTool; }
-            set { _DrawPanel.SelectTool = value; }
+            set
+            {
+                _DrawPanel.SelectTool = value;
+                _bufferKey = null;          // the items that can be selected are found as the page is drawn
+                OnViewStateChanged();
+            }
         }
 
         /// <summary>
@@ -645,14 +650,10 @@ namespace Majorsilence.Reporting.RdlViewer
                 _externalReport = null;
                 DetachSubreportHandler();
             }
-            _vScroll.Value = _hScroll.Value = 0;
-            _sourceVersion++;
-            _pgs = null;                // reset pages, only if SourceRdl is also unavailable
-            SetViewedPages(null);
-            _loadFailed = false;            // attempt to load the report
+            SourceChanged();
             if (this.Visible)
             {
-                await LoadPageIfNeeded();         // force load of report
+                await LoadPageIfNeeded(false);         // force load of report
                 this._DrawPanel.Invalidate();
             }
         }
@@ -675,14 +676,10 @@ namespace Majorsilence.Reporting.RdlViewer
                 _externalReport = null;
                 DetachSubreportHandler();
             }
-            _sourceVersion++;
-            _pgs = null;                // reset pages
-            SetViewedPages(null);
-            _loadFailed = false;            // attempt to load the report
-            _vScroll.Value = _hScroll.Value = 0;
+            SourceChanged();
             if (this.Visible)
             {
-                await LoadPageIfNeeded();
+                await LoadPageIfNeeded(false);
                 this._DrawPanel.Invalidate();
             }
         }
@@ -704,14 +701,10 @@ namespace Majorsilence.Reporting.RdlViewer
             _externalReport = report;
             _SourceRdl = null;
             _SourceFileName = null;
-            _sourceVersion++;
-            _pgs = null;                // reset pages
-            SetViewedPages(null);
-            _loadFailed = false;            // attempt to load the report
-            _vScroll.Value = _hScroll.Value = 0;
+            SourceChanged();
             if (this.Visible)
             {
-                await LoadPageIfNeeded();
+                await LoadPageIfNeeded(false);
                 this._DrawPanel.Invalidate();
             }
         }
@@ -727,7 +720,8 @@ namespace Majorsilence.Reporting.RdlViewer
         /// </summary>
         public async Task EnsureRendered()
         {
-            await LoadPageIfNeeded();
+            _settled = false;
+            await LoadPageIfNeeded(false);
             _DrawPanel.Invalidate();
         }
 
@@ -747,11 +741,7 @@ namespace Majorsilence.Reporting.RdlViewer
                     _externalReport = null;
                     DetachSubreportHandler();
                 }
-                _sourceVersion++;
-                _pgs = null;                // reset pages
-                SetViewedPages(null);
-                _loadFailed = false;            // attempt to load the report	
-                _vScroll.Value = _hScroll.Value = 0;
+                SourceChanged();
                 //if (this.Visible)
                 //{
                 //    LoadPageIfNeeded();         // force load of report
@@ -803,6 +793,7 @@ namespace Majorsilence.Reporting.RdlViewer
         public void SetReportParametersAmpersandSeparated(string parameterString)
         {
             _Parameters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            ParametersChanged();
             if (String.IsNullOrEmpty(parameterString))
                 return;
             String[] prms = parameterString.TrimEnd(';').Split('&');
@@ -827,11 +818,22 @@ namespace Majorsilence.Reporting.RdlViewer
         public void SetReportParameters(IDictionary<string, string> parameters)
         {
             _Parameters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            ParametersChanged();
 
             foreach (var parameter in parameters)
             {
                 _Parameters[parameter.Key] = parameter.Value;
             }
+        }
+
+        // A report that waits for its parameters may have them now: the next paint sees.
+        private void ParametersChanged()
+        {
+            if (_state != ViewerState.ParametersRequired)
+                return;
+            _settled = false;
+            _DrawPanel.Invalidate();
+            _StatePanel.Invalidate();
         }
         #endregion
 
@@ -922,6 +924,7 @@ namespace Majorsilence.Reporting.RdlViewer
                 this._zoomMode = ZoomEnum.UseZoom;
                 CalcZoom();         // this adjust any scrolling issues
                 this._DrawPanel.Invalidate();
+                OnViewStateChanged();
             }
         }
 
@@ -937,6 +940,7 @@ namespace Majorsilence.Reporting.RdlViewer
                 _zoomMode = value;
                 CalcZoom();             // force zoom calculation
                 this._DrawPanel.Invalidate();
+                OnViewStateChanged();
             }
         }
 
@@ -954,6 +958,7 @@ namespace Majorsilence.Reporting.RdlViewer
         public async Task<PrintDocument> CreatePrintDocument()
         {
             await LoadPageIfNeeded();
+            ThrowIfStopped();
 
             var pd = new PrintDocument();
             string name = SourceFile != null ? Path.GetFileNameWithoutExtension(SourceFile.LocalPath) : ReportName;
@@ -987,6 +992,7 @@ namespace Majorsilence.Reporting.RdlViewer
         /// <param name="owner">The window the dialog belongs to.</param>
         /// <returns>True when the report was printed; false when the dialog was cancelled.</returns>
         /// <exception cref="InvalidPrinterException">The printer refused the job.</exception>
+        /// <exception cref="OperationCanceledException">The user cancelled the run of the report this waited for.</exception>
         public async Task<bool> PrintWithDialog(Form owner)
         {
             using PrintDocument pd = await CreatePrintDocument();
@@ -1011,6 +1017,7 @@ namespace Majorsilence.Reporting.RdlViewer
         public async Task Print(PrintDocument pd)
         {
             await LoadPageIfNeeded();
+            ThrowIfStopped();
             if (_pgs == null || _pgs.PageCount == 0)
             {
                 return;
@@ -1104,10 +1111,13 @@ namespace Majorsilence.Reporting.RdlViewer
         /// <param name="type">Type of file to save.  Should be "pdf", "xml", "html", "mhtml", "csv", "rtf", "excel", "tif".</param>
         /// <param name="security">Optional PDF encryption settings (password, permissions). Ignored for non-PDF output.</param>
         /// <param name="signature">Optional PKCS#7 digital signature to embed. Ignored for non-PDF output.</param>
+        /// <exception cref="OperationCanceledException">The user cancelled the run of the report this waited for.</exception>
         public async Task SaveAs(string FileName, Majorsilence.Reporting.Rdl.OutputPresentationType type,
             PdfSecurity? security = null, PdfSignatureOptions? signature = null)
         {
             await LoadPageIfNeeded();
+            ThrowIfStopped();
+            await PendingWork(_Report);
 
             OneFileStreamGen sg = new OneFileStreamGen(FileName, true); // overwrite with this name
             if (!(type == OutputPresentationType.PDF || type == OutputPresentationType.PDFOldStyle ||
@@ -1268,10 +1278,39 @@ namespace Majorsilence.Reporting.RdlViewer
             return found;
         }
 
+        /// <summary>
+        /// Counts the matches of a search as <see cref="Find(string, PageItem, RdlViewerFinds)"/> finds
+        /// them, on the pages there are; <c>Index</c> is where <paramref name="current"/> comes among
+        /// them, counting from 1 (0 when it is not one).
+        /// </summary>
+        internal (int Index, int Count) CountMatches(string search, PageItem current, bool matchCase)
+        {
+            int index = 0, count = 0;
+            if (_pgs == null || string.IsNullOrEmpty(search))
+                return (index, count);
+            string sought = matchCase ? search : search.ToLower();
+            foreach (Page page in _pgs)
+            {
+                foreach (PageItem item in page)
+                {
+                    if (item is not PageText text || !(matchCase ? text.Text : text.Text.ToLower()).Contains(sought))
+                        continue;
+                    count++;
+                    if (ReferenceEquals(item, current))
+                        index = count;
+                }
+            }
+            return (index, count);
+        }
+
         // The pages shown, and the document map built from them.
         private void SetViewedPages(Pages pgs)
         {
             _DrawPanel.Pgs = pgs;
+            _pageInView = 1;
+            _HighlightItem = null;          // it was on the pages before
+            _FindCtl.PagesChanged();
+            _Thumbnails.Pages = _ShowThumbnails ? pgs : null;
             BuildDocumentMap(pgs);
         }
 
@@ -1406,6 +1445,10 @@ namespace Majorsilence.Reporting.RdlViewer
         {
             // the page render below awaits; carry this paint's ThemeScope into it
             ChromeColors.SetRenderScope(ThemeScope.Current);
+            using (var ground = new SolidBrush(PageGround()))
+                e.Graphics.FillRectangle(ground, 0, 0, _DrawPanel.Width, _DrawPanel.Height);
+            if (_pgs == null && _settled)
+                return;                 // no pages, and it is known why: the state panel says
             try         // never want to die in here
             {
                 var key = CurrentRenderKey();
@@ -1425,7 +1468,9 @@ namespace Majorsilence.Reporting.RdlViewer
                 _renderInProgress = true;
                 try
                 {
-                    await LoadPageIfNeeded();             // make sure we have something to show
+                    await LoadPageIfNeeded(false);        // make sure we have something to show
+                    if (_pgs == null || IsDisposed)
+                        return;
 
                     if (_zoom < 0)
                         CalcZoom();             // new report or resize client requires new zoom factor
@@ -1436,6 +1481,8 @@ namespace Majorsilence.Reporting.RdlViewer
                     var next = new Bitmap(Math.Max(1, _DrawPanel.Width), Math.Max(1, _DrawPanel.Height));
                     using (Graphics g = Graphics.FromImage(next))
                     {
+                        using (var ground = new SolidBrush(PageGround()))
+                            g.FillRectangle(ground, 0, 0, next.Width, next.Height);
                         await _DrawPanel.Draw(g, _zoom, _leftMargin, _pageGap,
                                 PointsX(_hScroll.Value), PointsY(_vScroll.Value),
                                 new System.Drawing.Rectangle(0, 0, next.Width, next.Height),
@@ -1452,6 +1499,11 @@ namespace Majorsilence.Reporting.RdlViewer
                 }
 
                 _DrawPanel.Invalidate();       // paint again -- this time the cache blits
+                ChangePageEvent();             // however it came to be another page (a key, a resize)
+            }
+            catch (Exception) when (_state == ViewerState.Error)
+            {
+                // the report could not be loaded; the state panel says why
             }
             catch (Exception ex)
             {   // don't want to kill process if we die
@@ -1461,12 +1513,9 @@ namespace Majorsilence.Reporting.RdlViewer
             }
         }
 
-        protected override void OnThemeChanged(EventArgs e)
-        {
-            base.OnThemeChanged(e);
-            _bufferKey = null;                  // the cached frame was painted with the old theme's chrome
-            _DrawPanel.Invalidate();
-        }
+        // Behind the pages: the host's own BackColor when it gave the viewer one.
+        private System.Drawing.Color PageGround() =>
+            Style.BackgroundColor is { } own ? ChromeColors.FromToken(own) : Shell.ChromePalette.Ground;
 
         private void DrawPanelResize(object sender, EventArgs e)
         {
@@ -1562,116 +1611,6 @@ namespace Majorsilence.Reporting.RdlViewer
             }
         }
 
-        // Obtain the Pages by running the report
-        private async Task<Report> GetReport()
-        {
-            await Task.Yield();   // release UI thread before data fetch + layout
-            string prog;
-
-            if (_externalReport != null && !_loadFailed)
-            {
-                Report ext = _externalReport;
-                _errorMsgs = null;              // drop diagnostics of the previously shown report
-                if (ext.ErrorMaxSeverity > 0)
-                {
-                    _errorMsgs = ext.ErrorItems;    // keep a copy of the errors
-                    int severity = ext.ErrorMaxSeverity;
-                    ext.ErrorReset();
-                    if (severity > 4)
-                    {
-                        _loadFailed = true;         // same rule as parsed sources: the caller's next
-                        return null;                //   call builds the error report from _errorMsgs
-                    }
-                }
-                return await UseReport(ext);
-            }
-
-            // Obtain the source
-            if (_loadFailed)
-                prog = GetReportErrorMsg();
-            else if (_SourceRdl != null)
-                prog = _SourceRdl;
-            else if (_SourceFileName != null)
-                prog = GetRdlSource();
-            else
-                prog = GetReportEmptyMsg();
-
-            // Compile the report
-            // Now parse the file
-            RDLParser rdlp;
-            Report r;
-            try
-            {
-                _errorMsgs = null;
-                rdlp = new RDLParser(prog);
-                rdlp.DataSourceReferencePassword = GetDataSourceReferencePassword;
-                if (_SourceFileName != null)
-                    rdlp.Folder = Path.GetDirectoryName(_SourceFileName.LocalPath);
-                else
-                    rdlp.Folder = this.Folder;
-
-                // EBN 31/03/2014
-                // Cross objects
-                rdlp.OnSubReportGetContent.SubReportGetContent = dSubReportGetContent;
-
-                r = await rdlp.Parse();
-                if (r.ErrorMaxSeverity > 0)
-                {
-                    _errorMsgs = r.ErrorItems;      // keep a copy of the errors
-
-                    int severity = r.ErrorMaxSeverity;
-                    r.ErrorReset();
-                    if (severity > 4)
-                    {
-                        r = null;           // don't return when severe errors
-                        _loadFailed = true;
-                    }
-                }
-                // If we've loaded the report; we should tell it where it got loaded from
-                if (r != null && !_loadFailed)
-                {   // Don't care much if this fails; and don't want to null out report if it does
-                    try
-                    {
-                        if (_SourceFileName != null)
-                        {
-                            r.Name = Path.GetFileNameWithoutExtension(_SourceFileName.LocalPath);
-                            r.Folder = Path.GetDirectoryName(_SourceFileName.LocalPath);
-                        }
-                        else
-                        {
-                            r.Folder = this.Folder;
-                            r.Name = this.ReportName;
-                        }
-                    }
-                    catch
-                    {
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _loadFailed = true;
-                _errorMsgs = new List<string>();        // create new error list
-                _errorMsgs.Add(ex.Message);         // put the message in it
-                _errorMsgs.Add(ex.StackTrace);      //   and the stack trace
-                r = null;
-            }
-
-            if (r != null)
-            {
-                await UseReport(r);
-            }
-            else
-            {
-                _PageWidth = 0;
-                _PageHeight = 0;
-                _ReportDescription = null;
-                _ReportAuthor = null;
-                _ReportName = null;
-            }
-            return r;
-        }
-
         // Takes the page size, description and parameters from a loaded report and forwards its
         // subreport data requests to SubreportDataRetrieval.
         private async Task<Report> UseReport(Report r)
@@ -1700,7 +1639,12 @@ namespace Majorsilence.Reporting.RdlViewer
         protected override void Dispose(bool disposing)
         {
             if (disposing)
+            {
+                _attempt?.Abandon();
+                _progressTimer?.Dispose();
+                _toolTip?.Dispose();
                 DetachSubreportHandler();
+            }
             base.Dispose(disposing);
         }
 
@@ -1806,6 +1750,8 @@ namespace Majorsilence.Reporting.RdlViewer
             sb.Append("<Rows>");
             foreach (string msg in _errorMsgs)
             {
+                if (msg == null)
+                    continue;
                 sb.Append("<Row><Error>");
                 string newmsg = msg.Replace("&", @"&amp;");
                 newmsg = newmsg.Replace("<", @"&lt;");
@@ -1815,58 +1761,6 @@ namespace Majorsilence.Reporting.RdlViewer
             sb.Append("</Rows>");
             sb.Append(data2);
             return sb.ToString();
-        }
-
-        private async Task<Pages> GetPages()
-        {
-            this._Report = await GetReport();
-            if (_loadFailed)			// retry on failure; this will get error report
-                this._Report = await GetReport();
-
-            return await GetPages(this._Report);
-        }
-
-        private async Task<Pages> GetPages(Report report)
-        {
-            await Task.Yield();   // release UI thread before data fetch + layout
-            Pages pgs = null;
-
-            var ld = await GetParameters();        // split parms into dictionary
-
-            try
-            {
-                await report.RunGetData(ld);
-
-                // New data starts every drill-down toggle collapsed (or as the report says) again;
-                // the viewer draws the +/- and lays out toggled groups.
-                report.ClearToggles();
-                report.InteractiveToggles = true;
-                pgs = await report.BuildPages();
-
-                if (report.ErrorMaxSeverity > 0)
-                {
-                    if (_errorMsgs == null)
-                    {
-                        _errorMsgs = report.ErrorItems;     // keep a copy of the errors
-                    }
-                    else
-                    {
-                        foreach (string err in report.ErrorItems)
-                        {
-                            _errorMsgs.Add(err);
-                        }
-                    }
-
-                    report.ErrorReset();
-                }
-
-            }
-            catch (Exception e)
-            {
-                string msg = e.Message;
-            }
-
-            return pgs;
         }
 
         private async Task<IDictionary> GetParameters()
@@ -1961,120 +1855,37 @@ namespace Majorsilence.Reporting.RdlViewer
             }
         }
         
-        /// <summary>
-        /// Call LoadPageIfNeeded when a routine requires the report to be loaded in order
-        /// to fulfill the request.
-        /// </summary>
-        private Task LoadPageIfNeeded()
-        {
-            if (_pgs != null)
-                return Task.CompletedTask;
-            // A load already running (e.g. the one the designer's Preview tab started) is joined,
-            // not skipped: returning before it finishes left callers with no pages.
-            if (_loadTask == null || _loadTask.IsCompleted)
-                _loadTask = LoadPages();
-            return _loadTask;
-        }
-
-        private async Task LoadPages()
-        {
-            Cursor savec = null;
-            try
-            {
-                // 15052008 AJM - Updating Render notification window - This could be improved to show current action in the future
-                if (_ShowWaitDialog)
-                {
-                    showWait();
-                }
-
-                savec = this.Cursor;                // this could take a while so put up wait cursor
-                this.Cursor = Cursors.WaitCursor;
-
-                // The source can change while GetPages awaits; those pages belong to the old
-                // report, so load again until a load finishes on the current source.
-                Pages pgs;
-                int version;
-                do
-                {
-                    version = _sourceVersion;
-                    pgs = await GetPages();
-                } while (version != _sourceVersion);
-
-                _pgs = pgs;
-                SetViewedPages(_pgs);
-                CalcZoom();                         // this could affect zoom
-                _DrawPanel.Invalidate();
-            }
-            finally
-            {
-                this.HideWaiter();
-                if (savec != null)
-                    this.Cursor = savec;
-            }
-            RdlViewer_Layout(this, null);               // re layout based on new report
-        }
-
         private async Task ParametersBuildAsync(Report r)
         {
             // Remove all previous controls
-            _ParameterPanel.Controls.Clear();
-            _ParameterPanel.AutoScroll = true;
-
-            int yPos = 10;
+            ClearParameterFields();
             foreach (UserReportParameter rp in r.UserReportParameters)
             {
                 if (rp.Prompt == null || rp.Prompt.Length == 0)		// skip parameters that don't have a prompt
                     continue;
 
-                // Create a label
-                Label label = new Label();
-                label.Parent = _ParameterPanel;
-                label.AutoSize = true;
-                label.Text = rp.Prompt;
-                label.Location = new Point(10, yPos);
-
                 // Create a control
                 Control v;
-                int width = 90;
+                int width = 130;
                 string[] displayValues = await rp.GetDisplayValuesAsync();
                 if (displayValues == null)
                 {
                     TextBox tb = new TextBox();
                     v = tb;
-                    // TextBox.PreferredHeight (an auto-size convenience property) doesn't exist
-                    // on Majorsilence.Forms.TextBox; use a typical single-line height instead.
-                    tb.Height = 22;
-                    tb.Validated += new System.EventHandler(ParametersTextValidated);
+                    tb.Validated += ParameterLeft;
                 }
                 else
                 {
                     ComboBox cb = new ComboBox();
-                    // create a label to auto
-                    Label l = new Label();
-                    l.AutoSize = true;
-                    l.Visible = false;
-
-                    cb.Leave += new EventHandler(ParametersLeave);
+                    cb.Leave += ParameterLeft;
                     v = cb;
-                    width = 0;
                     foreach (string s in displayValues)
                     {
-                        l.Text = s;
-                        if (width < l.Width)
-                            width = l.Width;
+                        width = Math.Max(width, TextRenderer.MeasureText(s ?? "", cb.Font).Width + 34);    // and its arrow
                         cb.Items.Add(s);
                     }
-                    if (width > 0)
-                    {
-                        l.Text = "XX";
-                        width += l.Width;       // give some extra room for the drop down arrow
-                    }
-                    else
-                        width = 90;             // just force the default
+                    width = Math.Min(width, 260);
                 }
-                v.Parent = _ParameterPanel;
-                v.Width = width;
-                v.Location = new Point(label.Location.X + label.Width + 5, yPos);
                 if (_Parameters != null && _Parameters.ContainsKey(rp.Name))
                 {
                     v.Text = _Parameters[rp.Name];
@@ -2117,141 +1928,10 @@ namespace Majorsilence.Reporting.RdlViewer
                     }
                 }
                 v.Tag = rp;
-
-                yPos += Math.Max(label.Height, v.Height) + 5;
+                AddParameterField(rp, v, width);
             }
-
-            this._ParametersMaxHeight = yPos;
-        }
-
-        // The event handlers are async void because events are; everything else awaits the Task versions.
-        private async void ParametersLeave(object sender, EventArgs e)
-        {
-            await ParametersLeaveAsync(sender);
-        }
-
-        private async Task ParametersLeaveAsync(object sender)
-        {
-            ComboBox cb = sender as ComboBox;
-            if (cb == null)
-                return;
-
-            UserReportParameter rp = cb.Tag as UserReportParameter;
-            if (rp == null)
-                return;
-
-            try
-            {
-                await rp.SetValueAsync(cb.Text);
-                SetParameterValue(rp.Name, cb.Text);
-            }
-            catch (ArgumentException ae)
-            {
-                MessageBox.Show(ae.Message, Strings.RdlViewer_ParametersLeave_InvalidReportParameter);
-            }
-        }
-
-        private async void ParametersTextValidated(object sender, System.EventArgs e)
-        {
-            await ParametersTextValidatedAsync(sender);
-        }
-
-        private async Task ParametersTextValidatedAsync(object sender)
-        {
-            TextBox tb = sender as TextBox;
-            if (tb == null)
-                return;
-
-            UserReportParameter rp = tb.Tag as UserReportParameter;
-            if (rp == null)
-                return;
-
-            try
-            {
-                await rp.SetValueAsync(tb.Text);
-                SetParameterValue(rp.Name, tb.Text);
-            }
-            catch (ArgumentException ae)
-            {
-                MessageBox.Show(ae.Message, Strings.RdlViewer_ParametersLeave_InvalidReportParameter);
-            }
-        }
-
-        private async void ParametersViewClick(object sender, System.EventArgs e)
-        {
-            Cursor.Current = Cursors.WaitCursor;
-            try
-            {
-                _RunButton.Enabled = false;
-                _errorMsgs = null;          // reset the error message
-                if (this._Report == null)
-                {
-                    return;
-                }
-
-                // Force parameters to get built
-                foreach (Control ctl in _ParameterPanel.Controls)
-                {
-                    if (ctl.Tag is UserReportParameter)
-                    {
-                        if (ctl is TextBox)
-                        {
-                            await this.ParametersTextValidatedAsync(ctl);
-                        }
-                        else if (ctl is ComboBox)
-                        {
-                            await this.ParametersLeaveAsync(ctl);
-                        }
-                    }
-                }
-
-                bool bFail = false;
-                foreach (UserReportParameter rp in _Report.UserReportParameters)
-                {
-                    if (rp.Prompt == null)
-                        continue;
-                    if (await rp.GetValueAsync() == null && !rp.Nullable)
-                    {
-                        MessageBox.Show(string.Format(Strings.RdlViewer_ParametersViewClick_RequiredParameterNotProvided, String.IsNullOrEmpty(rp.Prompt) ? rp.Name : rp.Prompt), Strings.RdlViewer_ParametersViewClick_ReportParameterMissing);
-                        bFail = true;
-                    }
-                }
-                if (bFail)
-                {
-                    return;
-                }
-                
-                showWait();
-                  
-                _pgs = await GetPages(this._Report);
-                SetViewedPages(_pgs);
-                _vScroll.Value = 0;
-                CalcZoom();
-                _WarningButton.Visible = WarningVisible();
-                _DrawPanel.Invalidate();
-            }
-            catch
-            {
-                // don't fail out;  occasionally get thread abort exception
-            }
-            finally
-            {
-                this.HideWaiter();
-                _RunButton.Enabled = true;
-                Cursor.Current = Cursors.Default;
-
-               
-            }
-        }
-
-        private void WarningClick(object sender, System.EventArgs e)
-        {
-            if (_errorMsgs == null)
-                return;                     // shouldn't even be visible if no warnings
-
-            DialogMessages dm = new DialogMessages(_errorMsgs);
-            dm.ShowDialog();
-            return;
+            ApplyThemeColors();
+            RdlViewer_Layout(this, null);
         }
 
         private void SetScrollControls()
@@ -2290,11 +1970,7 @@ namespace Majorsilence.Reporting.RdlViewer
                 _vScroll.SmallChange = _vScroll.LargeChange / 5;
             }
             _vScroll.Enabled = true;
-            string tt = string.Format("Page {0} of {1}",
-                            (int)(_pgs.PageCount * (long)_vScroll.Value / (double)_vScroll.Maximum) + 1,
-                            _pgs.PageCount);
-
-            _vScrollToolTip.SetToolTip(_vScroll, tt);
+            ShowPageTip();
             //			switch (_ScrollMode)
             //			{
             //				case ScrollModeEnum.SinglePage:
@@ -2349,35 +2025,33 @@ namespace Majorsilence.Reporting.RdlViewer
             if (e.NewValue == _vScroll.Value)	// don't need to scroll if already there
                 return;
 
-            string tt = string.Format("Page {0} of {1}",
-                            (int)(_pgs.PageCount * (long)_vScroll.Value / (double)_vScroll.Maximum) + 1,
-                            _pgs.PageCount);
-
-            _vScrollToolTip.SetToolTip(_vScroll, tt);
+            ShowPageTip();
 
             _DrawPanel.Invalidate();
             ChangePageEvent();
+        }
+
+        private int _pageInView = 1;    // which page counts as current while all of them are in view
+
+        // The scroll bar's tip names the page it is at.
+        private void ShowPageTip()
+        {
+            if (_pgs != null)
+                _vScrollToolTip.SetToolTip(_vScroll, string.Format(Strings.Viewer_PageOf, PageCurrent, _pgs.PageCount));
         }
 
         private int previousPage = 1;
 
         private void ChangePageEvent()
         {
-
-            if (PageNavigation == null)
-            {
-                return;
-            }
-
             int currentPage = PageCurrent;
-
-            if (previousPage != currentPage)
-            {
-                PageNavigation(this, new PageNavigationEventArgs(currentPage));
-            }
+            if (previousPage == currentPage)
+                return;
 
             previousPage = currentPage;
-
+            _Thumbnails.Current = currentPage;
+            PageNavigation?.Invoke(this, new PageNavigationEventArgs(currentPage));
+            OnViewStateChanged();
         }
 
         private void DrawPanelMouseWheel(object sender, MouseEventArgs e)
@@ -2524,91 +2198,6 @@ namespace Majorsilence.Reporting.RdlViewer
 
         }
 
-        private bool WarningVisible()
-        {
-            if (!_ShowParameters)
-                return false;
-
-            return _errorMsgs != null;
-        }
-
-        private void RdlViewer_Layout(object sender, LayoutEventArgs e)
-        {
-            int fHeight = _FindCtl.Visible ? _FindCtl.Height : 0;
-            int pHeight;
-            if (_ShowParameters)
-            {   // Only the parameter panel is visible
-                _ParameterPanel.Visible = true;
-                _RunButton.Visible = true;
-
-                _WarningButton.Visible = WarningVisible();
-
-                _ParameterPanel.Location = new Point(0, 0);
-                _ParameterPanel.Width = this.Width - _RunButton.Width - _WarningButton.Width - 5;
-                pHeight = this.Height / 3;
-                if (pHeight > _ParametersMaxHeight)
-                    pHeight = _ParametersMaxHeight;
-                if (pHeight < _RunButton.Height + 15)
-                    pHeight = _RunButton.Height + 15;
-                _ParameterPanel.Height = pHeight;
-            }
-            else
-            {
-                //				pHeight=_RunButton.Height + 15;
-                pHeight = 0;
-                _RunButton.Visible = false;
-                _WarningButton.Visible = false;
-                _ParameterPanel.Visible = false;
-            }
-            // The document map, when there is one to show, takes the left of the room below the
-            // parameters; the pages and their scroll bars the rest.
-            int mWidth = 0;
-            if (DocumentMapVisible())
-            {
-                mWidth = Math.Min(_DocumentMapWidth, Math.Max(0, this.Width - _vScroll.Width - 20));
-                _DocumentMapTree.Location = new Point(0, pHeight);
-                _DocumentMapTree.Width = mWidth;
-                _DocumentMapTree.Height = Math.Max(0, this.Height - pHeight - fHeight);
-                _DocumentMapTree.Visible = true;
-            }
-            else
-                _DocumentMapTree.Visible = false;
-
-            _DrawPanel.Location = new Point(mWidth, pHeight);
-            _DrawPanel.Width = this.Width - _vScroll.Width - mWidth;
-            _DrawPanel.Height = this.Height - _hScroll.Height - pHeight - fHeight;
-            _hScroll.Location = new Point(mWidth, this.Height - _hScroll.Height - fHeight);
-            _hScroll.Width = _DrawPanel.Width;
-            _vScroll.Location = new Point(this.Width - _vScroll.Width, _DrawPanel.Location.Y);
-            _vScroll.Height = _DrawPanel.Height;
-
-            if (_FindCtl.Visible)
-            {
-                _FindCtl.Location = new Point(0, this.Height - _FindCtl.Height);
-                _FindCtl.Width = this.Width;
-                _FindCtl.BringToFront();
-            }
-
-            _RunButton.Location = new Point(this.Width - _RunButton.Width - 2 - _WarningButton.Width, 10);
-            _WarningButton.Location = new Point(_RunButton.Location.X + _RunButton.Width + 2, 13);
-        }
-
-        private void _WarningButton_Paint(object sender, PaintEventArgs e)
-        {
-            int midPoint = _WarningButton.Width / 2;
-            Graphics g = e.Graphics;
-
-            Point[] triangle = new Point[5];
-            triangle[0] = triangle[4] = new Point(midPoint - 1, 0);
-            triangle[1] = new Point(0, _WarningButton.Height - 1);
-            triangle[2] = new Point(_WarningButton.Width, _WarningButton.Height - 1);
-            triangle[3] = new Point(midPoint + 1, 0);
-            g.FillPolygon(Brushes.Yellow, triangle);
-            g.DrawPolygon(Pens.Black, triangle);
-            g.FillRectangle(Brushes.Red, midPoint - 1, 5, 2, 5);
-            g.FillRectangle(Brushes.Red, midPoint - 1, 11, 2, 2);
-        }
-
         internal void InvokeHyperlink(HyperlinkEventArgs hlea)
         {
             if (Hyperlink != null)
@@ -2638,7 +2227,7 @@ namespace Majorsilence.Reporting.RdlViewer
         // Changes the report's interactive state and builds its pages again in place.
         private async Task Relayout(Action<Report> change)
         {
-            if (_Report == null || _pgs == null || _toggling)
+            if (_Report == null || _pgs == null || _toggling || _running)
                 return;
 
             _toggling = true;
@@ -2647,6 +2236,7 @@ namespace Majorsilence.Reporting.RdlViewer
                 int vScroll = _vScroll.Value;
                 int hScroll = _hScroll.Value;
 
+                await PendingWork(_Report);
                 change(_Report);
                 Pages pgs = await _Report.BuildPages();
                 if (pgs == null)
@@ -2667,18 +2257,12 @@ namespace Majorsilence.Reporting.RdlViewer
 
         public void HideRunButton()
         {
-            // RdlViewer_Layout resets _RunButton.Visible from _ShowParameters on every
-            // layout pass, so the flag must be updated for the change to persist.
-            _ShowParameters = false;
-            _RunButton.Visible = false;
-            RdlViewer_Layout(this, null);
+            ShowParameterPanel = false;
         }
 
         public void ShowRunButton()
         {
-            _ShowParameters = true;
-            _RunButton.Visible = true;
-            RdlViewer_Layout(this, null);
+            ShowParameterPanel = true;
         }
     }
 

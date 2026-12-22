@@ -155,10 +155,7 @@ the website www.fyiReporting.com.</value>
     <value>untitled</value>
   </data>
 	<data name="MapFile_SetTitle_fyiReporting_MapFile_Designer" xml:space="preserve">
-    <value>fyiReporting MapFile Designer</value>
-  </data>
-	<data name="MapFile_editToolStripMenuItem_DropDownOpening_Undo" xml:space="preserve">
-    <value>Undo</value>
+    <value>Map File Designer</value>
   </data>
 	<data name="NodeChangedUndo_Undo_change" xml:space="preserve">
     <value>change</value>

@@ -66,4 +66,6 @@
   --rdl-highlight-all: fuchsia;        /* Find: other matches */
   --rdl-find-close-background: #c0504d;
   --rdl-find-status: salmon;
+  --rdl-warning: #f0b95a;              /* a report's warnings */
+  --rdl-error: #ff8a80;                /* a report that failed, a value it cannot run with */
 }

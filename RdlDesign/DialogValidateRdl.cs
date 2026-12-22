@@ -6,6 +6,7 @@ using System.IO;
 using System.Xml;
 using System.Xml.Schema;
 using Majorsilence.Reporting.RdlDesign.Resources;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -30,6 +31,8 @@ namespace Majorsilence.Reporting.RdlDesign
             // Required for Windows Form Designer support
             //
             InitializeComponent();
+            DialogStyle.Arrange(this, DesignerDialogs.Header(this, Commands.DesignerCommandIds.ToolsValidateRdl, label1.Text),
+                new DialogRows().Fill(120, lbSchemaErrors), bValidate, bClose, new System.Drawing.Size(640, 400), true);
 
             return;
         }
@@ -37,7 +40,7 @@ namespace Majorsilence.Reporting.RdlDesign
         // csharp
         private void bValidate_Click(object sender, System.EventArgs e)
         {
-            MDIChild mc = _RdlDesigner.ActiveMdiChild as MDIChild;
+            DesignerDocument mc = _RdlDesigner.ActiveDocument;
             if (mc == null || mc.DesignTab != DesignTabs.Edit)
             {
                 MessageBox.Show(this, Strings.DialogValidateRdl_ShowC_SelectRDLTab);
@@ -84,6 +87,8 @@ namespace Majorsilence.Reporting.RdlDesign
 
                 this.lbSchemaErrors.Items.Add(string.Format("Validation completed with {0} warnings and {1} errors.",
                     _ValidationWarningCount, _ValidationErrorCount));
+                // the status bar shows the count until another report is the active one
+                _RdlDesigner.NoteValidationResult(_ValidationWarningCount + _ValidationErrorCount);
             }
             catch (Exception ex)
             {

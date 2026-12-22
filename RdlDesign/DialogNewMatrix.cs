@@ -8,6 +8,7 @@ using Majorsilence.Forms;
 using System.Text;
 using System.Xml;
 using Majorsilence.Reporting.Rdl;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 
 namespace Majorsilence.Reporting.RdlDesign
@@ -24,8 +25,24 @@ namespace Majorsilence.Reporting.RdlDesign
             // Required for Windows Form Designer support
             //
             InitializeComponent();
+            LayOut();
 
             InitValues(container);
+        }
+
+        private void LayOut()
+        {
+            var fields = new DialogRows().Note(label2).Fill(130, lbFields);
+            var columns = new DialogRows().Note(label3).Fill(96, bColumn, lbMatrixColumns,
+                new DialogCell(new DialogRows().Line(bColumnUp).Line(bColumnDown).Line(bColumnDelete), 80));
+            var matrixRows = new DialogRows().Note(label4).Fill(96, bRowSelect, lbMatrixRows,
+                new DialogCell(new DialogRows().Line(bRowUp).Line(bRowDown).Line(bRowDelete), 80));
+            var rows = new DialogRows()
+                .Field(label1, cbDataSets)
+                .Fill(260, new DialogCell(fields, 200), new DialogRows().Fill(120, columns).Fill(120, matrixRows))
+                .Field(label5, cbMatrixCell);
+            DialogStyle.Arrange(this, DesignerDialogs.Header(this, Commands.DesignerCommandIds.InsertMatrix, "Dialog.NewMatrix.About"),
+                rows, bOK, bCancel, new System.Drawing.Size(660, 500), true);
         }
 
         private void InitValues(XmlNode container)
@@ -68,7 +85,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 "</Textbox></ReportItems></Corner>");
                 // do the column groupings
                 matrix.Append("<ColumnGroupings>");
-                foreach (string cname in this.lbMatrixColumns.Items)
+                foreach (string cname in DesignerUtility.ItemsOf(this.lbMatrixColumns))
                 {
                     matrix.Append("<ColumnGrouping><Height>12pt</Height>");
                     matrix.Append("<DynamicColumns>");
@@ -94,7 +111,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 matrix.Append("</ColumnGroupings>");
                 // do the row groupings
                 matrix.Append("<RowGroupings>");
-                foreach (string rname in this.lbMatrixRows.Items)
+                foreach (string rname in DesignerUtility.ItemsOf(this.lbMatrixRows))
                 {
                     matrix.Append("<RowGrouping><Width>1in</Width>");
                     matrix.Append("<DynamicRows>");

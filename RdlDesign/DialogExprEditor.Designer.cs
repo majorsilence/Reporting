@@ -130,6 +130,8 @@ private System.ComponentModel.Container components = null;
 		{
 			if( disposing )
 			{
+				_checks++;
+				_checkTimer?.Dispose();
 				if(components != null)
 				{
 					components.Dispose();

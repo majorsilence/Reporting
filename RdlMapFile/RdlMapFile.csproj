@@ -18,10 +18,6 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="App.ico" />
-    <Content Include="line.gif" />
-    <Content Include="poly.gif" />
-    <Content Include="selection.gif" />
-    <Content Include="text.gif" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="DialogAbout.ru-RU.resx">
@@ -69,15 +65,20 @@
     <EmbeddedResource Include="MapFile.ru-RU.resx">
       <DependentUpon>MapFile.cs</DependentUpon>
     </EmbeddedResource>
-    <EmbeddedResource Include="Properties\Resources.resx">
-      <Generator>ResXFileCodeGenerator</Generator>
-      <LastGenOutput>Resources.Designer.cs</LastGenOutput>
-      <SubType>Designer</SubType>
-    </EmbeddedResource>
+    <!-- The Lucide icons the map designer shows that the viewer does not have (MapIcons.cs names
+         them; a test checks both ways), unchanged from upstream, with their licence. -->
+    <EmbeddedResource Include="Icons\Lucide\*.svg" LogicalName="Majorsilence.Reporting.RdlMapFile.Icons.Lucide.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Icons\Lucide\LICENSE" LogicalName="Majorsilence.Reporting.RdlMapFile.Icons.Lucide.LICENSE" />
+    <None Remove="Icons\Lucide\LICENSE" />
     <None Include="Properties\Settings.settings">
       <Generator>SettingsSingleFileGenerator</Generator>
       <LastGenOutput>Settings.Designer.cs</LastGenOutput>
     </None>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- For the ribbon shell, icons, dialog style and themes the designer and the reader share
+         (RdlViewer/Shell); they are internal to it. -->
+    <ProjectReference Include="..\RdlViewer\RdlViewer.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.Data.Odbc" />

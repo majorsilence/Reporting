@@ -1,0 +1,19 @@
+<MapData>
+  <Polygon>
+    <Points>30,30,130,35,120,140,35,120,30,30</Points>
+  </Polygon>
+  <Lines>
+    <Points>200,40,280,95</Points>
+  </Lines>
+  <Text>
+    <Value>Text</Value>
+    <Location>300,200</Location>
+  </Text>
+  <Polygon>
+    <Points>200,220,286,223,280,266,200,220</Points>
+  </Polygon>
+  <Text>
+    <Value>Text</Value>
+    <Location>80,200</Location>
+  </Text>
+</MapData>

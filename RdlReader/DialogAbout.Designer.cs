@@ -14,7 +14,6 @@ private Majorsilence.Forms.Label label3;
 private Majorsilence.Forms.Label label4;
 private Majorsilence.Forms.LinkLabel linkLabel1;
 private Majorsilence.Forms.LinkLabel linkLabel2;
-private Majorsilence.Forms.PictureBox pictureBox1;
 private Majorsilence.Forms.TextBox tbLicense;
 private Majorsilence.Forms.Label lVersion;
 private System.ComponentModel.Container components = null;
@@ -30,8 +29,6 @@ private System.ComponentModel.Container components = null;
 			this.linkLabel1 = new Majorsilence.Forms.LinkLabel();
 			this.linkLabel2 = new Majorsilence.Forms.LinkLabel();
 			this.tbLicense = new Majorsilence.Forms.TextBox();
-			this.pictureBox1 = new Majorsilence.Forms.PictureBox();
-			((System.ComponentModel.ISupportInitialize)(this.pictureBox1)).BeginInit();
 			this.SuspendLayout();
 			// 
 			// bOK
@@ -82,18 +79,11 @@ private System.ComponentModel.Container components = null;
 			this.tbLicense.Name = "tbLicense";
 			this.tbLicense.ReadOnly = true;
 			// 
-			// pictureBox1
-			// 
-			resources.ApplyResources(this.pictureBox1, "pictureBox1");
-			this.pictureBox1.Name = "pictureBox1";
-			this.pictureBox1.TabStop = false;
-			// 
 			// DialogAbout
 			// 
 			this.AcceptButton = this.bOK;
 			resources.ApplyResources(this, "$this");
 			this.CancelButton = this.bOK;
-			this.Controls.Add(this.pictureBox1);
 			this.Controls.Add(this.tbLicense);
 			this.Controls.Add(this.linkLabel2);
 			this.Controls.Add(this.linkLabel1);
@@ -108,7 +98,6 @@ private System.ComponentModel.Container components = null;
 			this.Name = "DialogAbout";
 			this.ShowInTaskbar = false;
 			this.SizeGripStyle = Majorsilence.Forms.SizeGripStyle.Hide;
-			((System.ComponentModel.ISupportInitialize)(this.pictureBox1)).EndInit();
 			this.ResumeLayout(false);
 			this.PerformLayout();
 

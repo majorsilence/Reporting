@@ -272,6 +272,10 @@ The entire project is Apache 2.0 licensed with select sub projects tri-licensed.
 
 For new desktop integrations, use [Majorsilence.Reporting.RdlViewer](RdlViewer/RdlViewer.csproj), the Majorsilence.Forms viewer, which also runs on Avalonia and prints through the operating system. See [RdlReader](RdlReader/) for a standalone report reader.
 
+The viewer reports progress, missing parameters and errors in the control itself, and can show page thumbnails (`ShowThumbnails`). The designer, the reader and the map designer have a ribbon in place of menus and toolbars, and come in two themes of their own, "Modern Light" and "Modern Dark"; `UseTheme` gives one viewer or embedded designer a theme without changing the rest of your application. See [Hosting the report viewer](Examples/Hosting/Readme.md) for these options.
+
+The 27.x desktop packages need Majorsilence.Forms 26.12.1 or later.
+
 The legacy Avalonia viewer packages, `Majorsilence.Reporting.UI.RdlAvalonia` and `Majorsilence.Reporting.UI`, are maintenance-only. The GTK3 viewer library (`RdlGtk3`) is also in maintenance mode; use the Majorsilence.Forms viewer for new desktop integrations.
 
 ## Apache 2.0 Licensed

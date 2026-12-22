@@ -1,6 +1,7 @@
 using System.Drawing;
 using Majorsilence.Forms;
 using Majorsilence.Reporting.RdlViewer;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -15,7 +16,7 @@ namespace Majorsilence.Reporting.RdlDesign
     /// </remarks>
     internal static class DesignerColors
     {
-        static Color Token(SkiaSharp.SKColor c) => ChromeColors.FromToken(c);
+        static Color Token(Color c) => ChromeColors.FromToken(c);
 
         // ---- Off the page ----
 
@@ -74,6 +75,19 @@ namespace Majorsilence.Reporting.RdlDesign
 
         /// <summary>Table row/column/table selection decorator (issue #293).</summary>
         internal static Color Decorator => ChromeColors.Resolve("--rdl-decorator", Color.FromArgb(0xD6, 0xE4, 0xF5));
+
+        /// <summary>The names of a table's bands (Header, Details, Footer), which are written on <see cref="Decorator"/>.</summary>
+        internal static Color DecoratorText => TextOn(Decorator);
+
+        /// <summary>
+        /// Behind the name of a table group's band: the colour that tells the groups apart, taken half
+        /// way to <see cref="Decorator"/> so that it stays as quiet as the other bands.
+        /// </summary>
+        internal static Color TableGroup(Color color) => ChromePalette.Blend(color, Decorator, 0.5f);
+
+        /// <summary>Black or white, whichever reads better on a colour.</summary>
+        internal static Color TextOn(Color background) =>
+            ChromePalette.Contrast(Color.Black, background) >= ChromePalette.Contrast(Color.White, background) ? Color.Black : Color.White;
 
         internal static Color DecoratorBorder => ChromeColors.Resolve("--rdl-decorator-border", Color.FromArgb(0x4A, 0x90, 0xD9));
     }

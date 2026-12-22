@@ -345,7 +345,7 @@ namespace Majorsilence.Reporting.RdlDesign.Syntax
                 if (color.IsEmpty)
                     color = Majorsilence.Reporting.RdlViewer.ChromeColors.Text;
                 yield return new TextSpanStyle(run.Start, run.Length,
-                    new SkiaSharp.SKColor(color.R, color.G, color.B, color.A),
+                    System.Drawing.Color.FromArgb(color.A, color.R, color.G, color.B),
                     style.Bold, style.Underline);
             }
         }

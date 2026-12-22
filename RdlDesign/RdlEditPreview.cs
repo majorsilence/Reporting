@@ -132,6 +132,13 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 		}
  
+		/// <summary>
+		/// The shell window this editor's report is open in; null when the editor is not inside one
+		/// (the embeddable RdlUserControl). Dialogs and controls find the shell through here.
+		/// </summary>
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal IDesignerHost DesignerHost { get; set; }
+
 		internal DesignCtl DesignCtl
 		{
 			get {return dcDesign;}
@@ -183,9 +190,11 @@ namespace Majorsilence.Reporting.RdlDesign
 			scintilla1.Margins[0].Width = bShow ? 40 : 0;
         }
 
+        // The designer's "wait dialog" option, from when there was one: the preview itself now shows that
+        // the report is running, with a Cancel button.
         internal void ShowPreviewWaitDialog(bool bShow)
         {
-            rdlPreview.ShowWaitDialog = bShow;
+            rdlPreview.ShowProgress = bShow;
         }
 
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -329,7 +338,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				switch (_CurrentTab)
 				{
 					case DesignTabs.Design:
-						return dcDesign.CanUndo;
+						return dcDesign.CanRedo;
 					case DesignTabs.Edit:
 						return scintilla1.CanRedo;
 					default:
@@ -786,7 +795,6 @@ namespace Majorsilence.Reporting.RdlDesign
 			this.rdlPreview.SelectTool = false;
 			this.rdlPreview.ShowFindPanel = false;
 			this.rdlPreview.ShowParameterPanel = true;
-			this.rdlPreview.ShowWaitDialog = true;
 			this.rdlPreview.UseTrueMargins = true;
 			this.rdlPreview.Zoom = 0.5495112F;
 			this.rdlPreview.ZoomMode = Majorsilence.Reporting.RdlViewer.ZoomEnum.FitWidth;
@@ -902,7 +910,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
 				// SetSourceRdl only renders when the viewer is already Visible; on the tab switch
 				// that reveals this pane it is not yet, and the lazy first-paint load does not
-				// arrive inside the MDI child -- so force it here or the preview stays blank until
+				// arrive inside the designer shell -- so force it here or the preview stays blank until
 				// Run Report.
 				await this.rdlPreview.EnsureRendered();
 			}

@@ -784,12 +784,6 @@
   <data name="RdlEditPreview_ShowI_ReachedEndDocument" xml:space="preserve">
     <value>Достигнут конец документа.</value>
   </data>
-  <data name="RdlEditPreview_Show_ErrorFind" xml:space="preserve">
-    <value>Повторите попытку.  Ошибка при поиске: {0}</value>
-  </data>
-  <data name="RdlEditPreview_Show_InternalError" xml:space="preserve">
-    <value>Внутренняя ошибка</value>
-  </data>
   <data name="RdlEditPreview_Show_Report" xml:space="preserve">
     <value>Отчёт</value>
   </data>
@@ -801,9 +795,6 @@
   </data>
   <data name="RdlUserControl_Show_RDLDesign" xml:space="preserve">
     <value>Дизайнер отчётов</value>
-  </data>
-  <data name="RdlUserControl_Show_ZoomValueInvalid" xml:space="preserve">
-    <value>Некорректное значение масштаба</value>
   </data>
   <data name="ReportCtl_Show_Field_Invalid" xml:space="preserve">
     <value>некорректное поле</value>

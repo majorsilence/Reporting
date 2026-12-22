@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace Majorsilence.Reporting.RdlDesign.Tests
 {
     // Issue #469/#470: RdlUserControl had no way to open the Data Sources / Dataset dialogs at all,
-    // unlike the stand-alone RdlDesigner MDI shell. These tests cover the new ShowDataSourcesDialog /
+    // unlike the stand-alone RdlDesigner shell. These tests cover the new ShowDataSourcesDialog /
     // GetDataSetNames / ShowDataSetDialog methods without driving a real modal ShowDialog(), following
     // this test suite's existing convention (see EmbeddedDesignerTests).
     [TestFixture]

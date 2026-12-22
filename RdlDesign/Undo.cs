@@ -11,7 +11,8 @@ namespace Majorsilence.Reporting.RdlDesign
 	internal class Undo
 	{ 
 		Stack _actions;
-		bool _Undoing = false;
+		Stack _redoActions;						// what has been undone, most recent on top
+		UndoGroup _replay = null;				// while an undo or redo runs: the changes it makes
 		XmlDocument _doc;
 		UndoGroup _currentUndoGroup = null;
 		object _pState=null;					// state saved with previous changing event
@@ -29,6 +30,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			_doc.NodeRemoving += NodeChanging;
 			_doc.NodeRemoved += NodeChanged;
 			_actions = new Stack();
+			_redoActions = new Stack();
 		}
 
 		internal bool GroupsOnly
@@ -40,6 +42,11 @@ namespace Majorsilence.Reporting.RdlDesign
 		internal bool CanUndo
 		{
 			get {return _actions.Count > 0;}
+		}
+
+		internal bool CanRedo
+		{
+			get {return _redoActions.Count > 0;}
 		}
 
 		internal string Description
@@ -57,19 +64,12 @@ namespace Majorsilence.Reporting.RdlDesign
 		internal void Reset()
 		{
 			_actions.Clear();
-		}
-
-		internal bool Undoing
-		{
-			get {return _Undoing;}
-			set {_Undoing = value;}
+			_redoActions.Clear();
 		}
 
 		private void NodeChanging(object sender, XmlNodeChangedEventArgs e)
 		{
-			if (_Undoing)
-				return;
-
+			// (an undo or redo records the previous state too: it is what reverses it)
 			switch (e.Action)
 			{
 				case XmlNodeChangedAction.Insert:
@@ -88,29 +88,19 @@ namespace Majorsilence.Reporting.RdlDesign
 
 		private void NodeChanged(object sender, XmlNodeChangedEventArgs e)
 		{
-			if (_Undoing)
+			if (_replay != null)
 			{
-				// if we're undoing ignore the event since it is the result of an undo
+				// the change is the result of an undo (or redo): it isn't a new action, but
+				// reversing it is how the undo is redone (or the redo undone again)
+				_replay.AddUndoItem(ItemFor(e));
 				_pState = null;
-				_Undoing = false;
 				return;
 			}
 
-			UndoItem undo = null;
-			switch (e.Action)
-			{
-				case XmlNodeChangedAction.Insert:
-					undo = new NodeInsertedUndo(e, _pState);
-					break;
-				case XmlNodeChangedAction.Remove:
-					undo = new NodeRemovedUndo(e, _pState);
-					break;
-				case XmlNodeChangedAction.Change:
-					undo = new NodeChangedUndo(e, _pState);
-					break;
-				default:
-					throw new Exception(Strings.Undo_Error_UnknownAction);
-			}
+			// the report has moved on: what was undone no longer applies to it
+			_redoActions.Clear();
+
+			UndoItem undo = ItemFor(e);
 			_pState = null;
 			if (_currentUndoGroup != null)
 			{
@@ -126,6 +116,22 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 		}
 
+		// The item that reverses the change the event reports.
+		private UndoItem ItemFor(XmlNodeChangedEventArgs e)
+		{
+			switch (e.Action)
+			{
+				case XmlNodeChangedAction.Insert:
+					return new NodeInsertedUndo(e, _pState);
+				case XmlNodeChangedAction.Remove:
+					return new NodeRemovedUndo(e, _pState);
+				case XmlNodeChangedAction.Change:
+					return new NodeChangedUndo(e, _pState);
+				default:
+					throw new Exception(Strings.Undo_Error_UnknownAction);
+			}
+		}
+
 		internal void undo()
 		{
 			undo(null);
@@ -134,22 +140,42 @@ namespace Majorsilence.Reporting.RdlDesign
 		// Undoes the last action; nodes touched by the undo are added to affected (when supplied).
 		internal void undo(List<XmlNode> affected)
 		{
-			UndoItem undoItem = null;
+			Replay(_actions, _redoActions, affected);
+		}
 
-			if (_actions.Count == 0)
+		// Redoes the last action undone; nodes touched by the redo are added to affected (when supplied).
+		internal void redo(List<XmlNode> affected)
+		{
+			Replay(_redoActions, _actions, affected);
+		}
+
+		// Takes the top action off one history and reverses it. The changes that makes are kept, as
+		// one action under the same description, on the other history: undo feeds redo and redo undo.
+		private void Replay(Stack from, Stack to, List<XmlNode> affected)
+		{
+			if (from.Count == 0)
 				return;
 
-			undoItem = (UndoItem)_actions.Pop();
+			UndoItem undoItem = (UndoItem)from.Pop();
 
-			_Undoing = true;
-			undoItem.Undo();
+			_replay = new UndoGroup(undoItem.GetDescription());
+			try
+			{
+				undoItem.Undo();
+			}
+			finally
+			{
+				if (_replay.Count > 0)
+					to.Push(_replay);
+				_replay = null;
+			}
 			if (affected != null)
 				undoItem.CollectAffected(affected);
 		}
 
 		internal void StartUndoGroup(String description)
 		{
-			UndoGroup ug = new UndoGroup(this, description);
+			UndoGroup ug = new UndoGroup(description);
 			_currentUndoGroup = ug;
 			_actions.Push(ug);
 		}
@@ -298,13 +324,11 @@ namespace Majorsilence.Reporting.RdlDesign
      * */
     internal class UndoGroup : UndoItem
     {
-		Undo _undo;
         string description;
         List<UndoItem> undoItems = new List<UndoItem>();
 
-        internal UndoGroup(Undo undo, String description)
+        internal UndoGroup(String description)
         {
-			_undo = undo;
             this.description = description;
         }
 
@@ -324,7 +348,6 @@ namespace Majorsilence.Reporting.RdlDesign
 			for (int i=undoItems.Count-1; i >= 0; i--)
             {
 				UndoItem ui = undoItems[i] as UndoItem;
-                _undo.Undoing = true;
                 ui.Undo();
             }
         }

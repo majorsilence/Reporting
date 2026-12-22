@@ -9,6 +9,8 @@ using System.Xml;
 using System.Text;
 using System.IO;
 using Majorsilence.Reporting.Rdl;
+using Majorsilence.Reporting.RdlViewer.Shell;
+using Majorsilence.Reporting.RdlDesign.Icons;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -23,6 +25,8 @@ namespace Majorsilence.Reporting.RdlDesign
         {
             // This call is required by the Windows.Forms Form Designer.
             InitializeComponent();
+            DialogStyle.Arrange(this, DesignerDialogs.Header(this, DesignerIcons.DialogList, "Dialog.ValidValues.About"),
+                new DialogRows().Fill(140, dgParms).Line(bDelete), bOK, bCancel, new System.Drawing.Size(460, 360), true);
 
             // Initialize form using the style node values
             InitValues(list);

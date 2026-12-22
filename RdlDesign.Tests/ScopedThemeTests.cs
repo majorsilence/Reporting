@@ -66,7 +66,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
         public void ApplicationCssVariables_ReachAScopeThatOnlyTweaksTokens_NotOneWithItsOwnTheme()
         {
             DesignerTheme.ApplyCss(":root { --rdl-area-background: #123456; }");
-            var tweak = new ThemeScope { AccentColor = SKColors.Orange };
+            var tweak = new ThemeScope { AccentColor = Color.Orange };
             var dark = new ThemeScope();
             dark.SetBuiltInTheme(BuiltInTheme.Dark);
 
@@ -109,7 +109,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             HeadlessRenderer.Use();
             var scope = new ThemeScope();
             scope.SetBuiltInTheme(BuiltInTheme.Dark);
-            var dark = new SKColor(scope.ControlMidColor.Red, scope.ControlMidColor.Green, scope.ControlMidColor.Blue);
+            var dark = new SKColor(scope.ControlMidColor.R, scope.ControlMidColor.G, scope.ControlMidColor.B);
 
             using var form = new Form { Size = new Size(900, 500) };
             var design = new DesignCtl { Dock = DockStyle.Fill, ThemeScope = scope };
@@ -126,7 +126,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             }
 
             Assert.That(darkPixels, Is.GreaterThan(50), "the area behind the page takes the designer's scope");
-            Assert.That(Theme.BackgroundColor, Is.Not.EqualTo(scope.BackgroundColor), "the application theme is untouched");
+            Assert.That(Theme.BackgroundColor.ToArgb(), Is.Not.EqualTo(scope.BackgroundColor.ToArgb()), "the application theme is untouched");
         }
 
         [Test]
@@ -144,11 +144,12 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
         }
 
         [Test]
-        public void RdlUserControl_CanBeCreated_WithItsToolbarImages()
+        public void RdlUserControl_CanBeCreated()
         {
-            // Properties.Resources cast the System.Drawing.Bitmap a resx file reference produces to
-            // Majorsilence.Forms.Drawing.Bitmap, so the embeddable designer threw on construction.
-            Assert.That(Properties.Resources.document_new, Is.Not.Null);
+            // The control's toolbar images once threw on construction (a resx file reference's
+            // System.Drawing.Bitmap cast to Majorsilence.Forms.Drawing.Bitmap). It has the ribbon's
+            // Lucide icons now; it must still be possible to create it, and to create it again.
+            Assert.DoesNotThrow(() => new RdlUserControl().Dispose());
             Assert.DoesNotThrow(() => new RdlUserControl().Dispose());
         }
 

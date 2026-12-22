@@ -27,24 +27,6 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="App.ico" />
-    <Content Include="calign.gif" />
-    <Content Include="chart.gif" />
-    <EmbeddedResource Include="csv.gif" />
-    <EmbeddedResource Include="excel.gif" />
-    <EmbeddedResource Include="tif.gif" />
-    <Content Include="selecttool.gif" />
-    <Content Include="html.gif" />
-    <Content Include="image.gif" />
-    <Content Include="line.gif" />
-    <Content Include="list.gif" />
-    <Content Include="matrix.gif" />
-    <Content Include="mht.gif" />
-    <Content Include="pdf.gif" />
-    <Content Include="rectangle.gif" />
-    <Content Include="subreport.gif" />
-    <Content Include="table.gif" />
-    <Content Include="text.gif" />
-    <Content Include="xml.gif" />
     <Compile Update="BodyCtl.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -176,6 +158,17 @@
       <Link>RdlEngineConfig.xml</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The Lucide icons of the designer window (Icons/LucideIcons.cs renders them), unchanged from
+         upstream. Only the icons Icons/DesignerIcons.cs names are here; a test checks both ways.
+         The logical name is fixed so it does not depend on how MSBuild turns the folder into a name. -->
+    <EmbeddedResource Include="Icons\Lucide\*.svg" LogicalName="Majorsilence.Reporting.RdlDesign.Icons.Lucide.%(Filename)%(Extension)" />
+    <!-- Lucide's licence (ISC, and MIT for the Feather-derived icons) travels with the icons: in the
+         assembly beside them, and in the package. -->
+    <EmbeddedResource Include="Icons\Lucide\LICENSE" LogicalName="Majorsilence.Reporting.RdlDesign.Icons.Lucide.LICENSE" />
+    <None Remove="Icons\Lucide\LICENSE" />
+    <None Include="Icons\Lucide\LICENSE" Pack="true" PackagePath="licenses\Lucide" Visible="false" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\DataProviders\Majorsilence.Reporting.DataProviders.csproj" />

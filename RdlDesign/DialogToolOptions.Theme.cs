@@ -1,8 +1,10 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Xml;
 using Majorsilence.Forms;
 using Majorsilence.Reporting.RdlDesign.Resources;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -18,6 +20,7 @@ namespace Majorsilence.Reporting.RdlDesign
         private XmlNode _DesktopTheme;
         private XmlNode _DesktopThemeCss;
         private bool bTheme = false;
+        private ThemeCard[] _themeCards;    // the two default themes, as pictures; the list has them all
 
         // A ComboBox entry: what is shown, and the (theme, cssPath) setting it stands for.
         private sealed class ThemeChoice
@@ -32,19 +35,22 @@ namespace Majorsilence.Reporting.RdlDesign
         {
             tpAppearance = new TabPage { Text = Strings.DialogToolOptions_Appearance, Name = "tpAppearance", Tag = "appearance" };
 
-            var lTheme = new Label { Text = Strings.DialogToolOptions_Theme, AutoSize = true, Location = new System.Drawing.Point(12, 18) };
-            cbTheme = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new System.Drawing.Point(110, 14), Width = 260 };
-            var lFile = new Label { Text = Strings.DialogToolOptions_ThemeFile, AutoSize = true, Location = new System.Drawing.Point(12, 54) };
-            tbThemeFile = new TextBox { Location = new System.Drawing.Point(110, 50), Width = 260 };
-            bThemeBrowse = new Button { Text = "...", Location = new System.Drawing.Point(376, 49), Width = 32 };
-            tbThemeMessages = new TextBox
+            cbTheme = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            tbThemeFile = new TextBox();
+            bThemeBrowse = new Button { Text = "..." };
+            tbThemeMessages = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
+            _themeCards = new[]
             {
-                Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
-                Location = new System.Drawing.Point(12, 90), Size = new System.Drawing.Size(396, 150),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom,
+                new ThemeCard(DesignerTheme.ModernLight, false),
+                new ThemeCard(DesignerTheme.ModernDark, true),
             };
-            tpAppearance.Controls.AddRange(new Control[] { lTheme, cbTheme, lFile, tbThemeFile, bThemeBrowse, tbThemeMessages });
-            tabControl1.Controls.Add(tpAppearance);
+            foreach (ThemeCard card in _themeCards)
+                card.Click += (s, e) => cbTheme.SelectedItem = cbTheme.Items.Cast<ThemeChoice>().First(c => c.Theme == card.Text);
+            SetRows(tpAppearance, new DialogRows()
+                .Fill(104, new DialogCell(_themeCards[0], 170), new DialogCell(_themeCards[1], 170))
+                .Field(new Label { Text = Strings.DialogToolOptions_Theme }, cbTheme)
+                .Field(new Label { Text = Strings.DialogToolOptions_ThemeFile }, tbThemeFile, bThemeBrowse)
+                .Fill(60, tbThemeMessages));
 
             foreach (string name in DesignerTheme.BuiltInNames)
                 cbTheme.Items.Add(new ThemeChoice { Text = name, Theme = name });
@@ -66,7 +72,9 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             if (selected == null && string.Equals(theme, DesignerTheme.Custom, StringComparison.OrdinalIgnoreCase))
                 selected = custom;
-            cbTheme.SelectedItem = selected ?? cbTheme.Items[0];
+            // what is in use when config.xml names no theme, or there is no config.xml (DesignerTheme.ApplySaved)
+            string unsaved = _DesktopConfig == null ? DesignerTheme.ModernLight : nameof(BuiltInTheme.Default);
+            cbTheme.SelectedItem = selected ?? cbTheme.Items.Cast<ThemeChoice>().First(c => c.Theme == unsaved);
             tbThemeFile.Text = css;
             UpdateThemeFileEnabled();
 
@@ -85,6 +93,9 @@ namespace Majorsilence.Reporting.RdlDesign
         {
             bool custom = cbTheme.SelectedItem is ThemeChoice c && c.CssPath == "";
             tbThemeFile.Enabled = bThemeBrowse.Enabled = custom;
+            string theme = (cbTheme.SelectedItem as ThemeChoice)?.Theme;
+            foreach (ThemeCard card in _themeCards)
+                card.Checked = card.Text == theme;
         }
 
         private async void bThemeBrowse_Click(object sender, EventArgs e)
@@ -110,7 +121,7 @@ namespace Majorsilence.Reporting.RdlDesign
         private void HandleTheme()
         {
             var choice = cbTheme.SelectedItem as ThemeChoice;
-            string theme = choice?.Theme ?? DesignerTheme.BuiltInNames[0];
+            string theme = choice?.Theme ?? DesignerTheme.ModernLight;
             string css = choice?.CssPath == null ? "" : tbThemeFile.Text.Trim();
 
             var messages = DesignerTheme.Apply(theme, css).Messages;
@@ -121,6 +132,70 @@ namespace Majorsilence.Reporting.RdlDesign
             _DesktopThemeCss = SetConfigValue(_DesktopThemeCss, "themecss", css);
             Directory.CreateDirectory(Path.GetDirectoryName(optFileName));
             _DesktopDocument.Save(optFileName);
+        }
+
+        /// <summary>
+        /// Applies a theme and saves it in config.xml as this dialog's Appearance tab does, without
+        /// the dialog: what the designer window's light/dark switch does. The other settings in the
+        /// file are left as they are.
+        /// </summary>
+        /// <param name="theme">A built-in theme's name, or <see cref="DesignerTheme.Custom"/>.</param>
+        /// <param name="cssPath">The CSS file for <see cref="DesignerTheme.Custom"/>; empty otherwise.</param>
+        internal static DesignerThemeResult ApplyAndSaveTheme(string theme, string cssPath)
+        {
+            DesignerThemeResult result = DesignerTheme.Apply(theme, cssPath);
+            SaveSettings(("theme", theme), ("themecss", cssPath ?? ""));
+            return result;
+        }
+
+        /// <summary>
+        /// Saves the measurement units in config.xml as this dialog's General tab does, without the
+        /// dialog: what the designer window's status bar does, so that the dialog shows the units in
+        /// use the next time it opens. The other settings in the file are left as they are.
+        /// </summary>
+        internal static void SaveUnits(string units)
+        {
+            SaveSettings(("units", units));
+        }
+
+        // Sets values in config.xml, creating the file when there is none.
+        private static void SaveSettings(params (string Name, string Value)[] settings)
+        {
+            var document = new XmlDocument { PreserveWhitespace = false };
+            XmlNode config = null;
+            try
+            {
+                if (File.Exists(optFileName))
+                {
+                    document.Load(optFileName);
+                    config = document.SelectSingleNode("//config");
+                }
+            }
+            catch (XmlException)
+            {
+                // not a settings file any more; started again below
+            }
+
+            if (config == null)
+            {
+                document = new XmlDocument();
+                document.AppendChild(document.CreateXmlDeclaration("1.0", "UTF-8", null));
+                config = document.AppendChild(document.CreateElement("config"));
+                // A file without a theme is one of an earlier version's, and keeps the look that had.
+                // This one is new: it says which theme is in use.
+                SetConfigValue(document, config, "theme", DesignerTheme.ModernLight);
+            }
+
+            foreach ((string name, string value) in settings)
+                SetConfigValue(document, config, name, value);
+            Directory.CreateDirectory(Path.GetDirectoryName(optFileName));
+            document.Save(optFileName);
+        }
+
+        private static void SetConfigValue(XmlDocument document, XmlNode config, string name, string value)
+        {
+            XmlNode node = config.SelectSingleNode(name) ?? config.AppendChild(document.CreateElement(name));
+            node.InnerText = value;
         }
 
         private XmlNode SetConfigValue(XmlNode node, string name, string value)

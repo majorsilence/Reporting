@@ -118,49 +118,16 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <assembly alias="System.Drawing" name="System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
-  <data name="tbFind.Location" type="System.Drawing.Point, System.Drawing">
-    <value>67, 4</value>
-  </data>
-  <data name="bFindNext.Location" type="System.Drawing.Point, System.Drawing">
-    <value>191, 2</value>
-  </data>
-  <data name="bFindNext.Size" type="System.Drawing.Size, System.Drawing">
-    <value>81, 23</value>
-  </data>
   <data name="bFindNext.Text" xml:space="preserve">
     <value>Следующий</value>
-  </data>
-  <data name="bFindPrevious.Location" type="System.Drawing.Point, System.Drawing">
-    <value>278, 2</value>
-  </data>
-  <data name="bFindPrevious.Size" type="System.Drawing.Size, System.Drawing">
-    <value>90, 23</value>
   </data>
   <data name="bFindPrevious.Text" xml:space="preserve">
     <value>Предыдущий</value>
   </data>
-  <data name="ckHighlightAll.Location" type="System.Drawing.Point, System.Drawing">
-    <value>374, 5</value>
-  </data>
-  <data name="ckHighlightAll.Size" type="System.Drawing.Size, System.Drawing">
-    <value>119, 17</value>
-  </data>
   <data name="ckHighlightAll.Text" xml:space="preserve">
     <value>Подсвечивать все</value>
   </data>
-  <data name="ckMatchCase.Location" type="System.Drawing.Point, System.Drawing">
-    <value>499, 5</value>
-  </data>
-  <data name="ckMatchCase.Size" type="System.Drawing.Size, System.Drawing">
-    <value>124, 17</value>
-  </data>
   <data name="ckMatchCase.Text" xml:space="preserve">
     <value>Учитывать регистр</value>
-  </data>
-  <data name="lFind.Size" type="System.Drawing.Size, System.Drawing">
-    <value>41, 13</value>
-  </data>
-  <data name="lFind.Text" xml:space="preserve">
-    <value>Найти:</value>
   </data>
 </root>

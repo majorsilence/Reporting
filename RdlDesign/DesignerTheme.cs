@@ -3,24 +3,37 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Majorsilence.Forms;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
     /// <summary>
-    /// Applies the designer's theme: one of the Majorsilence.Forms built-in themes, or a CSS theme file
+    /// Applies the designer's theme: one of its own two (<see cref="ModernLight"/>, <see cref="ModernDark"/>),
+    /// one of the Majorsilence.Forms built-in themes, or a CSS theme file
     /// (see Majorsilence.Forms docs/theming.md; the designer also reads <c>--rdl-*</c> variables).
     /// </summary>
     public static class DesignerTheme
     {
         /// <summary>The setting value meaning "a CSS file", whose path is stored alongside.</summary>
-        public const string Custom = "Custom";
+        public const string Custom = ThemeApplier.Custom;
 
-        /// <summary>The built-in themes offered in Options, in display order.</summary>
-        public static IReadOnlyList<string> BuiltInNames { get; } = new[]
-        {
-            nameof(BuiltInTheme.Default), nameof(BuiltInTheme.Light), nameof(BuiltInTheme.Dark),
-            nameof(BuiltInTheme.Classic), nameof(BuiltInTheme.Aero),
-        };
+        /// <summary>The default light look, and what the designer starts with until another is chosen.</summary>
+        public const string ModernLight = ThemeApplier.ModernLight;
+
+        /// <summary>The default dark look: what the light/dark switch changes to from a light theme.</summary>
+        public const string ModernDark = ThemeApplier.ModernDark;
+
+        /// <summary>The themes with a name of their own offered in Options, in display order; none of them needs a file.</summary>
+        public static IReadOnlyList<string> BuiltInNames => ThemeApplier.Names;
+
+        /// <summary>
+        /// Applies the theme of the designer's settings: the one saved, <see cref="BuiltInTheme.Default"/>
+        /// when the settings were saved without one (by a version that had no themes), and
+        /// <see cref="ModernLight"/> when there are no settings yet.
+        /// </summary>
+        /// <param name="settings">What <see cref="DialogToolOptions.DesktopConfiguration"/> read; null when there was nothing to read.</param>
+        public static DesignerThemeResult ApplySaved(DesktopConfig settings) =>
+            settings == null ? Apply(ModernLight, null) : Apply(settings.Theme, settings.ThemeCss);
 
         /// <summary>The folder next to the executable whose <c>*.css</c> files Options lists.</summary>
         public static string ThemesDirectory => Path.Combine(AppContext.BaseDirectory, "Themes");
@@ -41,7 +54,7 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
         /// <summary>
-        /// Applies <paramref name="theme"/> (a built-in name, or <see cref="Custom"/> with
+        /// Applies <paramref name="theme"/> (one of <see cref="BuiltInNames"/>, or <see cref="Custom"/> with
         /// <paramref name="cssPath"/>). Never throws for a bad theme: an unknown name, a missing file or a
         /// stylesheet with errors falls back to <see cref="BuiltInTheme.Default"/>.
         /// </summary>
@@ -57,31 +70,10 @@ namespace Majorsilence.Reporting.RdlDesign
             return ApplyCore(scope, theme, cssPath);
         }
 
-        // scope null: the application theme
         private static DesignerThemeResult ApplyCore(ThemeScope scope, string theme, string cssPath)
         {
-            if (string.IsNullOrWhiteSpace(theme) || string.Equals(theme, Custom, StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(cssPath))
-                theme = nameof(BuiltInTheme.Default);
-
-            if (!string.Equals(theme, Custom, StringComparison.OrdinalIgnoreCase))
-            {
-                if (!Enum.TryParse(theme, true, out BuiltInTheme builtIn))
-                    return FallBack(scope, new List<string> { $"Unknown theme '{theme}'." });
-                SetBuiltIn(scope, builtIn);
-                return new DesignerThemeResult(Array.Empty<string>(), false);
-            }
-
-            string css;
-            try
-            {
-                css = File.ReadAllText(cssPath);
-            }
-            catch (Exception ex)
-            {
-                return FallBack(scope, new List<string> { $"{cssPath}: {ex.Message}" });
-            }
-
-            return ApplyCssCore(scope, css, cssPath);
+            var (messages, fellBack) = ThemeApplier.Apply(scope, theme, cssPath);
+            return new DesignerThemeResult(messages, fellBack);
         }
 
         /// <summary>Applies CSS theme text; see <see cref="Apply"/> for the fallback.</summary>
@@ -96,59 +88,8 @@ namespace Majorsilence.Reporting.RdlDesign
 
         private static DesignerThemeResult ApplyCssCore(ThemeScope scope, string css, string sourceName)
         {
-            var sheet = ThemeStyleSheet.Parse(css ?? "");
-            string prefix = string.IsNullOrEmpty(sourceName) ? "" : Path.GetFileName(sourceName) + " ";
-            var messages = sheet.Diagnostics
-                .Where(d => !RdlViewer.ChromeColors.IsKnownVariableWarning(d))
-                .Select(d => prefix + d).ToList();
-
-            if (sheet.HasErrors)
-                return FallBack(scope, messages);
-
-            // a sheet without "extends" layers onto whatever is current; start it from Default so
-            // re-applying the same file always gives the same result
-            if (scope == null)
-            {
-                Theme.BeginUpdate();
-                try
-                {
-                    Theme.SetBuiltInTheme(BuiltInTheme.Default);
-                    Theme.ApplyStyleSheet(sheet);
-                }
-                finally
-                {
-                    Theme.EndUpdate();
-                }
-            }
-            else
-            {
-                scope.BeginUpdate();
-                try
-                {
-                    scope.SetBuiltInTheme(BuiltInTheme.Default);
-                    scope.ApplyStyleSheet(sheet);
-                }
-                finally
-                {
-                    scope.EndUpdate();
-                }
-            }
-            return new DesignerThemeResult(messages, false);
-        }
-
-        private static void SetBuiltIn(ThemeScope scope, BuiltInTheme theme)
-        {
-            if (scope == null)
-                Theme.SetBuiltInTheme(theme);
-            else
-                scope.SetBuiltInTheme(theme);
-        }
-
-        private static DesignerThemeResult FallBack(ThemeScope scope, List<string> messages)
-        {
-            SetBuiltIn(scope, BuiltInTheme.Default);
-            messages.Add("Using the Default theme instead.");
-            return new DesignerThemeResult(messages, true);
+            var (messages, fellBack) = ThemeApplier.ApplyCss(scope, css, sourceName);
+            return new DesignerThemeResult(messages, fellBack);
         }
     }
 

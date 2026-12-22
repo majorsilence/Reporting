@@ -6,6 +6,7 @@ using System.Data;
 using Majorsilence.Forms;
 using System.Text;
 using System.Xml;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -25,9 +26,19 @@ namespace Majorsilence.Reporting.RdlDesign
             _QueryParameters = queryParameters;
             // This call is required by the Windows.Forms Form Designer.
             InitializeComponent();
+            LayOut();
 
             // Initialize form using the style node values
             InitValues(sql);
+        }
+
+        private void LayOut()
+        {
+            DesignerDialogs.SqlSplit(splitContainer1, tvTablesColumns, bMove, tbSQL);
+            var content = new Panel { Padding = DialogStyle.ContentPadding, MinimumSize = new System.Drawing.Size(480, 220) };
+            content.Controls.Add(splitContainer1);
+            DialogStyle.Arrange(this, DesignerDialogs.Header(this, "Ribbon.Menu.DataSets", "Dialog.Sql.About"), content, bOK, bCancel,
+                new System.Drawing.Size(760, 480), true);
         }
 
         private void InitValues(string sql)

@@ -1,7 +1,9 @@
 using System.Drawing;
 using Majorsilence.Forms.Drawing;
+using Majorsilence.Forms.Drawing.Drawing2D;
 
 using Majorsilence.Forms;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -29,12 +31,6 @@ namespace Majorsilence.Reporting.RdlDesign
 				Items.AddRange(StaticLists.ColorList);
 			}
 
-            // Majorsilence.Forms.ComboBox has no OnDrawItem virtual method to override -- only a
-            // DrawItem event, which is itself a no-op (`add { } remove { }`) since ComboBox
-            // doesn't support owner-draw rendering at all. Subscribing preserves the code's shape
-            // for whenever that gets real support; the swatch/fx rendering below simply won't
-            // paint until then (documented gap, same class the file's own header already flags:
-            // "It's very crazy control. Need replace it. TODO").
             DrawItem += ColorPicker_DrawItem;
         }
 
@@ -57,10 +53,19 @@ namespace Majorsilence.Reporting.RdlDesign
         private void OnDrawItem(DrawItemEventArgs e)
         {
             Graphics g = e.Graphics;
+            // The bounds and the canvas are in the display's pixels, the sizes here are logical: at a
+            // display scale of 2 the colour would be drawn at half its size, in the corner of the field.
+            float scale = ChromePalette.Scale(this);
+            GraphicsState unscaled = g.Save();
+            g.ScaleTransform(scale, scale);
+            var bounds = new RectangleF(e.Bounds.X / scale, e.Bounds.Y / scale, e.Bounds.Width / scale, e.Bounds.Height / scale);
             Color BlockColor = Color.Empty;
             int left = RECTCOLOR_LEFT;
             if (e.State == DrawItemState.Selected || e.State == DrawItemState.None)
-                e.DrawBackground();
+            {
+                using var back = new SolidBrush(e.BackColor);
+                g.FillRectangle(back, bounds);
+            }
             if (e.Index == -1)
             {
                 BlockColor = SelectedIndex < 0 ? BackColor : DesignerUtility.ColorFromHtml(this.Text, Color.Empty);
@@ -70,13 +75,16 @@ namespace Majorsilence.Reporting.RdlDesign
             // Fill rectangle
             if (BlockColor.IsEmpty && this.Text.StartsWith("="))
             {
-                g.DrawString("fx", this.Font, Brushes.Black, e.Bounds);
+                using var ink = new SolidBrush(ChromePalette.AccentText);
+                g.DrawString("fx", this.Font, ink, bounds);
             }
             else
             {
-                g.FillRectangle(new SolidBrush(BlockColor), left, e.Bounds.Top + RECTCOLOR_TOP, RECTCOLOR_WIDTH,
-                    ItemHeight - 2 * RECTCOLOR_TOP);
+                using var fill = new SolidBrush(BlockColor);
+                g.FillRectangle(fill, bounds.Left + left, bounds.Top + RECTCOLOR_TOP, RECTCOLOR_WIDTH,
+                    bounds.Height - 2 * RECTCOLOR_TOP);
             }
+            g.Restore(unscaled);
         }
 
         protected override void OnDropDownOpened(System.EventArgs e)

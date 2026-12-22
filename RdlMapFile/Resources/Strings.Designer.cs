@@ -190,15 +190,6 @@ namespace RdlMapFile.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Undo.
-        /// </summary>
-        internal static string MapFile_editToolStripMenuItem_DropDownOpening_Undo {
-            get {
-                return ResourceManager.GetString("MapFile_editToolStripMenuItem_DropDownOpening_Undo", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Help URL Invalid.
         /// </summary>
         internal static string MapFile_helpHelpToolStripMenuItem_Click_Help_URL_Invalid {
@@ -271,7 +262,7 @@ namespace RdlMapFile.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to fyiReporting MapFile Designer.
+        ///   Looks up a localized string similar to Map File Designer.
         /// </summary>
         internal static string MapFile_SetTitle_fyiReporting_MapFile_Designer {
             get {

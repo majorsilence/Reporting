@@ -123,7 +123,7 @@ namespace Majorsilence.Reporting.Rdl
             {
                 // The GDI-style page drawing goes straight onto the SVG canvas, so text and shapes
                 // stay vectors. The canvas is in SVG units (96 per inch), which is FromCanvas's default.
-                using (Draw2.Graphics g = Draw2.Graphics.FromCanvas(canvas, SvgUnitsPerInch))
+                using (Draw2.Graphics g = Draw2.GraphicsSkiaExtensions.FromCanvas(canvas, SvgUnitsPerInch))
                 {
                     g.PageUnit = Draw2.GraphicsUnit.Point;
                     g.FillRectangle(Draw2.Brushes.White, 0F, 0F, widthPx * 72f / SvgUnitsPerInch, heightPx * 72f / SvgUnitsPerInch);

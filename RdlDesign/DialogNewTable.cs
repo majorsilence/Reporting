@@ -8,6 +8,7 @@ using Majorsilence.Forms;
 using System.Text;
 using System.Xml;
 using Majorsilence.Reporting.Rdl;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 
 namespace Majorsilence.Reporting.RdlDesign
@@ -24,8 +25,26 @@ namespace Majorsilence.Reporting.RdlDesign
             // Required for Windows Form Designer support
             //
             InitializeComponent();
+            LayOut();
 
             InitValues(container);
+        }
+
+        private void LayOut()
+        {
+            var arrange = new DialogRows().Line(rbHorz, rbVert, rbVertComp);
+            var fields = new DialogRows().Note(label2).Fill(130, lbFields);
+            var move = new DialogRows().Space(18).Line(bRight).Line(bAllRight).Line(bLeft).Line(bAllLeft);
+            var columns = new DialogRows().Note(label3).Fill(130, lbTableColumns);
+            var order = new DialogRows().Space(18).Line(bUp).Line(bDown);
+            var rows = new DialogRows()
+                .Field(label1, cbDataSets)
+                .Field(new Label { Text = groupBox1.Text }, arrange)
+                .Fill(160, fields, new DialogCell(move, 40), columns, new DialogCell(order, 80))
+                .Field(label4, cbGroupColumn)
+                .Under(chkGrandTotals);
+            DialogStyle.Arrange(this, DesignerDialogs.Header(this, Commands.DesignerCommandIds.InsertTable, "Dialog.NewTable.About"),
+                rows, bOK, bCancel, new System.Drawing.Size(700, 480), true);
         }
 
         private void InitValues(XmlNode container)
@@ -100,7 +119,7 @@ namespace Majorsilence.Reporting.RdlDesign
                         new StringBuilder("<Footer><TableRows><TableRow><Height>12 pt</Height><TableCells>");
 
                 bool bHaveFooter = false;		// indicates one or more columns have been checked for subtotaling
-                foreach (string colname in this.lbTableColumns.Items)
+                foreach (string colname in DesignerUtility.ItemsOf(this.lbTableColumns))
                 {
                     tablecolumns.Append("<TableColumn><Width>1in</Width></TableColumn>");
                     headercolumns.AppendFormat("<TableCell><ReportItems><Textbox><Value>{0}</Value>" +
@@ -193,7 +212,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
                 table.Append("<Details><TableRows>" + Environment.NewLine);
 
-                foreach (string colname in this.lbTableColumns.Items)
+                foreach (string colname in DesignerUtility.ItemsOf(this.lbTableColumns))
                 {
                     string dcol = string.Format("Fields!{0}.Value", colname);
 
@@ -319,7 +338,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
         private void bAllLeft_Click(object sender, System.EventArgs e)
         {
-            foreach (object fname in lbTableColumns.Items)
+            foreach (string fname in DesignerUtility.ItemsOf(lbTableColumns))
             {
                 lbFields.Items.Add(fname);
             }

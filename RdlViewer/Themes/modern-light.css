@@ -1,0 +1,86 @@
+/* Modern Light: the designer's and viewer's default light look -- neutral greys and one accent.
+
+   The language is Majorsilence.Forms' CSS theme subset; its reference (every token, control and part)
+   is in Majorsilence.Forms docs/theming.md. Besides the Forms tokens, the designer and viewer read the
+   --rdl-* variables below. The report page itself always stays white so the canvas matches the
+   output; the "on the page" colours are drawn on that white paper, so they stay readable on white. */
+
+@theme "Modern Light" extends Light;
+
+:root {
+  --accent-color: #2f5bd8;
+  --accent-color-2: #2f5bd8;
+  --background-color: #f3f4f6;
+  --control-low-color: #ffffff;
+  --control-mid-color: #f8f9fb;
+  --control-mid-high-color: #eceef2;
+  --control-highlight-low-color: #eceef2;
+  --control-highlight-mid-color: #7d8695; /* the arrows of scroll bars */
+  --border-low-color: #dde1e7;
+  --border-mid-color: #c9ced6;
+  --foreground-color: #1a1e25;
+  --foreground-disabled-color: #9aa3b0;
+  --foreground-color-on-accent: #ffffff;
+  --text-selection-background-color: #d9e4fc; /* selected text keeps its own colours */
+  --warning-highlight-color: #b3261e;
+
+  /* ---- Designer: off the page ---- */
+  --rdl-area-background: #e6e8ec;      /* behind the page */
+  --rdl-band-color: #f8f9fb;           /* Body / PageHeader / PageFooter bands */
+  --rdl-band-text: #566070;
+  --rdl-band-border: #dde1e7;
+  --rdl-page-edge: #c9ced6;            /* right-hand edge of the page */
+  --rdl-ruler-background: #f8f9fb;
+  --rdl-ruler-gradient: rgba(47, 91, 216, 0.08);
+  --rdl-ruler-text: #566070;
+  --rdl-text: #1a1e25;                 /* messages drawn on the surface */
+  --rdl-line-numbers: #566070;         /* RDL text editor gutter */
+  --rdl-zoom-background: #ffffff;      /* zoom box */
+  --rdl-expression-hover: #eceef2;     /* "fx" button, hovered */
+
+  /* ---- Designer: SQL and XML editors ---- */
+  --rdl-syntax-keyword: #2f5bd8;       /* SQL keywords */
+  --rdl-syntax-logical: #566070;       /* SQL and, or, join, ... */
+  --rdl-syntax-function: #8a3fb0;      /* SQL functions */
+  --rdl-syntax-system: #0e7c6b;        /* SQL system objects */
+  --rdl-syntax-operator: #1a1e25;
+  --rdl-syntax-number: #1b6e3c;
+  --rdl-syntax-string: #a8431a;
+  --rdl-syntax-comment: #5d7a4a;
+  --rdl-syntax-tag: #2f5bd8;           /* XML tags */
+  --rdl-syntax-attribute: #8a3fb0;     /* XML attribute names */
+  --rdl-syntax-entity: #9a5b00;        /* XML entities such as &amp; */
+
+  /* ---- Designer: on the page (drawn on white paper) ---- */
+  --rdl-margin-color: #f3f6fb;         /* page margins */
+  --rdl-out-of-page-color: #f6c6c0;    /* parts of items that fall off the paper */
+  --rdl-grid-dot: #aeb5c0;
+  --rdl-hover-outline: #2f5bd8;
+  --rdl-selection-border: #2f5bd8;
+  --rdl-handle: #2f5bd8;               /* selection and resize handles */
+  --rdl-item-outline: #c9ced6;         /* outline of borderless items */
+  --rdl-decorator: #e3eafb;            /* table row/column selector */
+  --rdl-decorator-border: #2f5bd8;
+
+  /* ---- Viewer ---- */
+  --rdl-page-outline: #c9ced6;         /* page outline and drop shadow */
+  --rdl-highlight: #ffd866;            /* Find: current match */
+  --rdl-highlight-all: #ffe9a8;        /* Find: other matches */
+  --rdl-find-close-background: #b3261e;
+  --rdl-find-status: #b3261e;
+  --rdl-warning: #9a5b00;              /* a report's warnings */
+  --rdl-error: #b3261e;                /* a report that failed, a value it cannot run with */
+}
+
+/* ---- Dialogs ---- */
+ListBox::selection, TreeView::selection, ListView::selection, DataGridView::selection { background-color: #2f5bd8; color: #ffffff; }
+
+/* ---- The ribbon ---- */
+TabStrip::item                     { background-color: transparent; }  /* a tab is the band it stands on: the ribbon, or a tab control's row */
+Ribbon                             { background-color: #ffffff; border-bottom-color: #dde1e7; border-bottom-width: 1px; }
+Ribbon::item                       { color: #1a1e25; }
+Ribbon::item:hover                 { background-color: #eceef2; }
+Ribbon::checked                    { background-color: #e3eafb; color: #1a1e25; border-color: #2f5bd8; border-width: 1px; }
+Ribbon::group                      { color: #566070; border-right-color: #dde1e7; border-right-width: 1px; }
+Ribbon::application-button         { background-color: #2f5bd8; color: #ffffff; }
+Ribbon::application-button:hover   { background-color: #2549b3; color: #ffffff; }

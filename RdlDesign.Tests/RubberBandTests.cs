@@ -4,6 +4,7 @@
 using System.Reflection;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Drawing;
+using Majorsilence.Forms.Skia;
 using NUnit.Framework;
 using Point = System.Drawing.Point;
 
