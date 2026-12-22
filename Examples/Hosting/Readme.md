@@ -22,7 +22,7 @@ dotnet run --project Examples/Hosting/Avalonia [report.rdl]
 
 WinForms and WPF run on Windows only. The default report is `Products.rdl` with its SQLite database.
 
-The packages need Majorsilence.Forms 26.12.0 or later. That version moved its SkiaSharp-typed members
+The packages need Majorsilence.Forms 26.12.1 or later. Version 26.12.0 moved its SkiaSharp-typed members
 (`Graphics.FromCanvas`, `SkiaGraphics`, `SkiaConversions`) to the package `Majorsilence.Forms.Skia`, which comes with
 the report engine; keep the `Majorsilence.Forms.*` packages you reference yourself on the same version.
 

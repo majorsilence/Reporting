@@ -1016,8 +1016,12 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
         private int QuestionsAskedByExit(string answer)
         {
             var asked = new HashSet<Form>();
+            bool done = false;
             void Look()
             {
+                // a look still queued when this returns must not answer the next exit's question
+                if (done)
+                    return;
                 Form box = Application.OpenForms.Cast<Form>().LastOrDefault(f => f is MessageBoxForm);
                 if (box != null && asked.Add(box))
                     box.Controls.OfType<Control>().SelectMany(Under).OfType<Button>().First(b => b.Text == answer).PerformClick();
@@ -1027,6 +1031,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             var clock = System.Diagnostics.Stopwatch.StartNew();
             HeadlessRenderer.PumpUntil(() => exit.IsCompleted && clock.ElapsedMilliseconds > 200);     // the closing handler asks on its own
             exit.GetAwaiter().GetResult();
+            done = true;
             return asked.Count;
         }
 
