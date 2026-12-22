@@ -124,6 +124,8 @@ namespace Majorsilence.Reporting.Rdl
 				KeepsFooterRowsTogether = KeepFooterRowsTogether(Custom);
 			if (Custom != null)
 				KeepsGroupHeaderRowsTogether = KeepGroupHeaderRowsTogether(Custom);
+			if (Custom != null)
+				KeepsLastGroupWithFooter = KeepLastGroupWithFooter(Custom);
 
             // Verify Grid restrictions
             if (_IsGrid)
@@ -209,6 +211,25 @@ namespace Majorsilence.Reporting.Rdl
 					return !string.Equals(xNode.InnerText.Trim(), "false", StringComparison.OrdinalIgnoreCase);
 			}
 			return true;
+		}
+
+		// A group kept together (TableGroup KeepTogether) needs room on its page for itself alone.
+		// <Custom><KeepLastGroupWithFooter>true</KeepLastGroupWithFooter></Custom> asks room for the
+		// table's Footer as well where the group ends on the table's last row: the last group then
+		// starts the next page when it fits what is left of the page but the footer, at the height
+		// it grows to, does not fit under it, and the two fit on the next page. The footer's rows
+		// count up to the first that holds a subreport; none count from a row that starts a new
+		// page, nor the bottom rows (FooterRowsAtBottomOfPage).
+		internal bool KeepsLastGroupWithFooter { get; private set; }
+
+		private static bool KeepLastGroupWithFooter(Custom custom)
+		{
+			foreach (XmlNode xNode in custom.CustomXmlNode.ChildNodes)
+			{
+				if (xNode.Name == "KeepLastGroupWithFooter")
+					return string.Equals(xNode.InnerText.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+			}
+			return false;
 		}
 
 		// The rows of a group's header are kept on a page together: when they do not all fit in
@@ -1393,6 +1414,9 @@ namespace Majorsilence.Reporting.Rdl
 			bool overflowed = pgs.CurrentPage == page
 				? page.XOffset == start.X && page.YOffset > pgs.BottomOfPage
 				: start.LastPage && OwnerReport.Body.Columns <= 1;	// only pages the group itself started
+			bool forFooter = false;
+			if (!overflowed && !headerOnly && pgs.CurrentPage == page && page.XOffset == start.X)
+				overflowed = forFooter = await FooterOverflowsAfter(pgs, wc, ge).ConfigureAwait(false);
 			if (!overflowed)
 				return;
 
@@ -1405,6 +1429,52 @@ namespace Majorsilence.Reporting.Rdl
 			if (headerOnly)
 				wc.MovedWithHeader = first;
 			await RunGroupPage(pgs, wc, ge, tg, endRow, groupHeight, next).ConfigureAwait(false);
+
+			// A last group moved for the footer under it, which does not fit under it on the new
+			// page either, gains nothing there: it goes back where it was.
+			if (forFooter && await FooterOverflowsAfter(pgs, wc, ge).ConfigureAwait(false))
+			{
+				TakeBackTo(pgs, start);
+				ge.Group.ResetHideDuplicates(pgs.Report);
+				await RunGroupPage(pgs, wc, ge, tg, endRow, groupHeight, next).ConfigureAwait(false);
+			}
+		}
+
+		// Whether the table's Footer, run under a group kept together that ends on the table's last
+		// row, would leave the page (KeepsLastGroupWithFooter). Its rows count in turn up to the
+		// first that holds a subreport, and none from one that starts a new page on purpose: the
+		// rest of the footer prints where it fits, as before. The rows are run to find out, as
+		// they can grow, and taken off again: the footer prints in its own turn after the groups.
+		private async Task<bool> FooterOverflowsAfter(Pages pgs, TableWorkClass wc, GroupEntry ge)
+		{
+			if (!KeepsLastGroupWithFooter || _Footer == null || _Footer.RepeatOnNewPage
+				|| ge.EndRow != wc.Data.Data.Count - 1)
+				return false;
+			Row last = wc.Data.Data[ge.EndRow];
+			Page page = pgs.CurrentPage;
+			PageMark end = MarkPage(pgs);
+			bool overflowed = false;
+			List<TableRow> rows = _Footer.TableRows.Items;
+			for (int i = 0; i < rows.Count - _Footer.BottomRows && !overflowed; i++)
+			{
+				TableRow tr = rows[i];
+				if (tr.Visibility != null && await tr.Visibility.IsHidden(pgs.Report, last).ConfigureAwait(false))
+					continue;
+				if (await tr.BreaksPage(pgs, last, true).ConfigureAwait(false))
+					break;
+				float h = await tr.HeightOfRow(pgs, last).ConfigureAwait(false);
+				if (page.YOffset + h > pgs.BottomOfPage)
+					overflowed = true;
+				else
+				{
+					await tr.RunPage(pgs, last).ConfigureAwait(false);
+					overflowed = pgs.CurrentPage != page || page.YOffset > pgs.BottomOfPage;
+				}
+				if (tr.HoldsSubreport)
+					break;
+			}
+			TakeBackTo(pgs, end);
+			return overflowed;
 		}
 
 		// Where the table has come to on a page, to take back what it prints after that.
