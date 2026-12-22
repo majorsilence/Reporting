@@ -20,6 +20,7 @@ namespace Majorsilence.Reporting.Rdl
 		bool _KeepTogether;			// Indicates the rectangle should be kept on one page if it can be.
 		bool _AtBottomOfPage;		// its table row prints at the foot of the page; see AtBottomOfPageOf
 		bool _DrawBeneath;			// drawn beneath what follows it, taking no room; see DrawBeneathOf
+		bool _ResetPageNumberAfter;	// the page numbering starts again on the next page; see ResetPageNumberAfterOf
 
 		// constructor that doesn't process syntax
 		internal Rectangle(ReportDefn r, ReportLink p, XmlNode xNode, bool bNoLoop):base(r,p,xNode)
@@ -71,6 +72,23 @@ namespace Majorsilence.Reporting.Rdl
 			_DrawBeneath = DrawBeneathOf(Custom);
 			_AtBottomOfPage = AtBottomOfPageOf(Custom);
 			_SubreportStartsPage = SubreportStartsPageOf(Custom);
+			_ResetPageNumberAfter = ResetPageNumberAfterOf(Custom);
+		}
+
+		// <Custom><ResetPageNumberAfter>true</ResetPageNumberAfter></Custom> asks that the page
+		// numbering start again after the page the rectangle ends on, whether or not a page break
+		// follows it: the next page is page 1, and Globals!TotalPages counts the pages up to and
+		// including the one it ends on. A hidden rectangle resets nothing. See Page.EndsPageNumbering.
+		private static bool ResetPageNumberAfterOf(Custom custom)
+		{
+			if (custom == null)
+				return false;
+			foreach (XmlNode xNode in custom.CustomXmlNode.ChildNodes)
+			{
+				if (xNode.Name == "ResetPageNumberAfter")
+					return string.Equals(xNode.InnerText.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+			}
+			return false;
 		}
 
 		// <Custom><SubreportStartsPage>true</SubreportStartsPage></Custom> on the Rectangle that is
@@ -322,6 +340,8 @@ namespace Majorsilence.Reporting.Rdl
                     else
                         bottom = SplitAcrossPages(pgs, pageIndex, itemsBefore, pr);
                 }
+                if (_ResetPageNumberAfter)
+                    pgs.CurrentPage.EndPageNumbering();
 
                 // Handle page breaking at end
                 if (this.PageBreakAtEnd && !IsTableOrMatrixCell(r) && !pgs.CurrentPage.IsEmpty()

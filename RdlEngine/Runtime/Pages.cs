@@ -110,11 +110,15 @@ namespace Majorsilence.Reporting.Rdl
             Report.PageName = name;
         }
 
-        /// <summary>The page's number since the last page that reset the numbering.</summary>
+        /// <summary>
+        /// The page's number since the last page that reset the numbering: one a break with
+        /// ResetPageNumber started, or one after a page that ends the numbering
+        /// (Page.EndsPageNumbering).
+        /// </summary>
         internal int LogicalPageNumber(Page p)
         {
             int n = 1;
-            for (int i = p.PageNumber - 1; i > 0 && !_pages[i].ResetPageNumber; i--)
+            for (int i = p.PageNumber - 1; i > 0 && !StartsNumbering(i); i--)
                 n++;
             return n;
         }
@@ -123,10 +127,14 @@ namespace Majorsilence.Reporting.Rdl
         internal int LogicalTotalPages(Page p)
         {
             int total = LogicalPageNumber(p);
-            for (int i = p.PageNumber; i < _pages.Count && !_pages[i].ResetPageNumber; i++)
+            for (int i = p.PageNumber; i < _pages.Count && !StartsNumbering(i); i++)
                 total++;
             return total;
         }
+
+        // Whether the page at index i (from 0) is page 1 of its numbering.
+        private bool StartsNumbering(int i) =>
+            _pages[i].ResetPageNumber || i > 0 && _pages[i - 1].EndsPageNumbering;
 
         /// <summary>Sets the report's page globals for an expression evaluated on page p.</summary>
         internal void SetPageGlobals(Page p)
