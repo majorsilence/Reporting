@@ -209,7 +209,7 @@ namespace Majorsilence.Reporting.RdlDesign
                     var settings = new XmlWriterSettings
                     {
                         // RdlDesigner is only wired up when this DesignCtl is hosted inside the
-                        // full MDI RdlDesigner shell (see RdlDesigner.CreateMDIChildAsync); guard
+                        // full RdlDesigner shell (see RdlDesigner.OpenDocumentAsync); guard
                         // against it being null (e.g. a standalone/test-hosted DesignCtl) instead
                         // of throwing here -- this was a silent NullReferenceException swallowed
                         // by the catch below, surfacing only as an empty ReportSource with no
@@ -272,6 +272,13 @@ namespace Majorsilence.Reporting.RdlDesign
 		{
 			var affected = new List<XmlNode>();
 			_Undo.undo(affected);
+			AfterUndoOrRedo(affected);
+		}
+
+		// The report changed under the design surface: drops selected items that are no longer in
+		// it and selects what the undo or redo touched.
+		private void AfterUndoOrRedo(List<XmlNode> affected)
+		{
 			_DrawPanel.ReportNames = null;	// may not be required; but if reportitem deleted/inserted it must be
             // determine if any of the selected nodes has been affected
             bool clearSelect = false;
@@ -303,6 +310,14 @@ namespace Majorsilence.Reporting.RdlDesign
 
 		public void Redo()
 		{
+			var affected = new List<XmlNode>();
+			_Undo.redo(affected);
+			AfterUndoOrRedo(affected);
+		}
+
+		public bool CanRedo
+		{
+			get { return _Undo.CanRedo; }
 		}
 
 		public string UndoDescription
@@ -1146,9 +1161,9 @@ namespace Majorsilence.Reporting.RdlDesign
             _ = Internal_DrawPanelPaintAsync();
         }
 
-        // A paint asked for while a render was already running. It was dropped, so a window maximized
-        // while its first render was in flight (an MDI child opened maximized at startup) kept the
-        // smaller render. Re-rendered once the running one finishes instead.
+        // A paint asked for while a render was already running. It was dropped, so a report resized
+        // while its first render was in flight (one opened at startup, as the window took its size)
+        // kept the smaller render. Re-rendered once the running one finishes instead.
         private bool _renderRequestedDuringPaint;
 
         private async Task Internal_DrawPanelPaintAsync()

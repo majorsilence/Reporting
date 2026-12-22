@@ -33,13 +33,13 @@ private Majorsilence.Forms.Label label2;
 private Majorsilence.Forms.TextBox txtReplace;
 private Majorsilence.Forms.Button bCloseReplace;
 private Majorsilence.Forms.Button bCloseGoto;
-public Majorsilence.Forms.TabControl tcFRG;
+public Majorsilence.Reporting.RdlViewer.Shell.SidePages tcFRG;
 private System.ComponentModel.Container components = null;
 
 		private void InitializeComponent()
 		{
 			Majorsilence.Forms.ComponentResourceManager resources = new Majorsilence.Forms.ComponentResourceManager(typeof(FindTab));
-			this.tcFRG = new Majorsilence.Forms.TabControl();
+			this.tcFRG = new Majorsilence.Reporting.RdlViewer.Shell.SidePages();
 			this.tabFind = new Majorsilence.Forms.TabPage();
 			this.btnCancel = new Majorsilence.Forms.Button();
 			this.btnNext = new Majorsilence.Forms.Button();
@@ -64,7 +64,6 @@ private System.ComponentModel.Container components = null;
 			this.txtLine = new Majorsilence.Forms.TextBox();
 			this.label4 = new Majorsilence.Forms.Label();
 			this.btnGoto = new Majorsilence.Forms.Button();
-			this.tcFRG.SuspendLayout();
 			this.tabFind.SuspendLayout();
 			this.groupBox1.SuspendLayout();
 			this.tabReplace.SuspendLayout();
@@ -73,14 +72,8 @@ private System.ComponentModel.Container components = null;
 			// 
 			// tcFRG
 			// 
-			this.tcFRG.Controls.Add(this.tabFind);
-			this.tcFRG.Controls.Add(this.tabReplace);
-			this.tcFRG.Controls.Add(this.tabGoTo);
-			resources.ApplyResources(this.tcFRG, "tcFRG");
 			this.tcFRG.Name = "tcFRG";
-			this.tcFRG.SelectedIndex = 0;
 			this.tcFRG.SelectedIndexChanged += this.tcFRG_SelectedIndexChanged;
-			this.tcFRG.Enter += this.tcFRG_Enter;
 			// 
 			// tabFind
 			// 
@@ -244,11 +237,9 @@ private System.ComponentModel.Container components = null;
 			// 
 			resources.ApplyResources(this, "$this");
 			this.CancelButton = this.btnCancel;
-			this.Controls.Add(this.tcFRG);
 			this.Name = "FindTab";
 			this.TopMost = true;
 			this.FormClosed += this.FindTab_FormClosed;
-			this.tcFRG.ResumeLayout(false);
 			this.tabFind.ResumeLayout(false);
 			this.tabFind.PerformLayout();
 			this.groupBox1.ResumeLayout(false);

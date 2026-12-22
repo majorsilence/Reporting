@@ -23,17 +23,16 @@ namespace SampleApp2_SetData
             // path of a CSS theme file to use instead of Dark, e.g. ReportDesigner/Themes/graphite.css.
             //
             // issue #471: a "Toggle theme" button on each side flips that designer's own ThemeScope
-            // between Light and Dark without restarting, so every surface it draws -- toolbar, menus,
+            // between Light and Dark without restarting, so every surface it draws -- ribbon, status bar,
             // PropertyGrid, canvas, bands, selection handles, the Edit tab's SQL/XML syntax highlighting --
             // can be compared in both themes from the sample's own UI. See Examples/Hosting/Readme.md's
             // "Theming and white-labelling" section for what still has to be reached through the designer's
             // own UI (e.g. selecting a Value expression's "..." button for the expression editor) rather
             // than a button here.
             //
-            // issue #469/#470: RdlUserControl has no built-in toolbar/menu entry for the Data Sources and
-            // Dataset dialogs (only the stand-alone RdlDesigner shell does), so this sample adds its own
-            // "Data Sources..." and "Datasets..." buttons calling the designer's ShowDataSourcesDialog()
-            // and ShowDataSetDialog() directly.
+            // issue #469/#470: the ribbon's Data tab opens the Data Sources and Dataset dialogs; this
+            // sample also has its own "Data Sources..." and "Datasets..." buttons, to show a host calling
+            // the designer's ShowDataSourcesDialog() and ShowDataSetDialog() directly.
             string report = System.IO.Path.Combine(AppContext.BaseDirectory, "SampleApp2-TestReport.rdl");
             string startupTheme = args.Length > 0 ? args[0] : "Dark";
 

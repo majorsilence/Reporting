@@ -35,9 +35,18 @@
     <Compile Update="ViewerToolstrip.cs">
       <SubType>Component</SubType>
     </Compile>
-    <EmbeddedResource Include="Resources\document-print.png" />
-    <EmbeddedResource Include="Resources\document-open.png" />
-    <EmbeddedResource Include="Resources\document-save.png" />
+    <!-- The Lucide icons of the viewer, and those it shares with the designer and the reader
+         (Icons/LucideIcons.cs renders them), unchanged from upstream. Only the icons
+         Icons/ViewerIcons.cs names are here; a test checks both ways. -->
+    <EmbeddedResource Include="Icons\Lucide\*.svg" LogicalName="Majorsilence.Reporting.RdlViewer.Icons.Lucide.%(Filename)%(Extension)" />
+    <!-- Lucide's licence (ISC, and MIT for the Feather-derived icons) travels with the icons: in the
+         assembly beside them, and in the package. -->
+    <EmbeddedResource Include="Icons\Lucide\LICENSE" LogicalName="Majorsilence.Reporting.RdlViewer.Icons.Lucide.LICENSE" />
+    <None Remove="Icons\Lucide\LICENSE" />
+    <None Include="Icons\Lucide\LICENSE" Pack="true" PackagePath="licenses\Lucide" Visible="false" />
+    <!-- The default light and dark themes (Shell/ThemeApplier.cs applies them by name), in the assembly
+         so that a host application has them without a file to deploy. -->
+    <EmbeddedResource Include="Themes\*.css" LogicalName="Majorsilence.Reporting.RdlViewer.Themes.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\EncryptionProvider\EncryptionProvider.csproj" />

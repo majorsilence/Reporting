@@ -15,7 +15,6 @@ private Majorsilence.Forms.LinkLabel linkLabel4;
 private Majorsilence.Forms.Label label5;
 private Majorsilence.Forms.Label label6;
 private Majorsilence.Forms.Label label8;
-private Majorsilence.Forms.PictureBox pictureBox2;
 private Majorsilence.Forms.Label lVersion;
 private Majorsilence.Forms.Label lVMVersion;
 private System.ComponentModel.Container components = null;
@@ -32,8 +31,6 @@ private System.ComponentModel.Container components = null;
 			this.lVersion = new Majorsilence.Forms.Label();
 			this.label8 = new Majorsilence.Forms.Label();
 			this.lVMVersion = new Majorsilence.Forms.Label();
-			this.pictureBox2 = new Majorsilence.Forms.PictureBox();
-			((System.ComponentModel.ISupportInitialize)(this.pictureBox2)).BeginInit();
 			this.SuspendLayout();
 			// 
 			// bOK
@@ -89,12 +86,6 @@ private System.ComponentModel.Container components = null;
 			resources.ApplyResources(this.lVMVersion, "lVMVersion");
 			this.lVMVersion.Name = "lVMVersion";
 			// 
-			// pictureBox2
-			// 
-			resources.ApplyResources(this.pictureBox2, "pictureBox2");
-			this.pictureBox2.Name = "pictureBox2";
-			this.pictureBox2.TabStop = false;
-			// 
 			// DialogAbout
 			// 
 			this.AcceptButton = this.bOK;
@@ -107,7 +98,6 @@ private System.ComponentModel.Container components = null;
 			this.Controls.Add(this.label6);
 			this.Controls.Add(this.lVersion);
 			this.Controls.Add(this.label8);
-			this.Controls.Add(this.pictureBox2);
 			this.Controls.Add(this.tbLicense);
 			this.Controls.Add(this.bOK);
 			this.FormBorderStyle = Majorsilence.Forms.FormBorderStyle.FixedDialog;
@@ -116,7 +106,6 @@ private System.ComponentModel.Container components = null;
 			this.Name = "DialogAbout";
 			this.ShowInTaskbar = false;
 			this.SizeGripStyle = Majorsilence.Forms.SizeGripStyle.Hide;
-			((System.ComponentModel.ISupportInitialize)(this.pictureBox2)).EndInit();
 			this.ResumeLayout(false);
 			this.PerformLayout();
 

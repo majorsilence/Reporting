@@ -149,36 +149,6 @@
     <value>NoControl</value>
   </data>
   <assembly alias="System.Drawing" name="System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
-  <data name="pictureBox1.Image" type="System.Drawing.Bitmap, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
-    <value>
-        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
-</value>
-  </data>
-  <data name="pictureBox1.ImeMode" type="System.Windows.Forms.ImeMode, System.Windows.Forms">
-    <value>NoControl</value>
-  </data>
   <data name="$this.ImeMode" type="System.Windows.Forms.ImeMode, System.Windows.Forms">
     <value>NoControl</value>
   </data>

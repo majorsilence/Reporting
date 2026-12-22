@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- regions -->
+<MapData>
+  <Polygon>
+    <Points>300,50,560,80,590,240,330,210,300,50</Points>
+    <Keys>E</Keys>
+  </Polygon>
+  <Polygon>
+    <Points>50,260,90,260,130,260,170,260,210,262,220,410,70,430,50,260</Points>
+    <Keys>W,Outer</Keys>
+    <FillColor>Wheat</FillColor>
+  </Polygon>
+  <!-- the coast -->
+  <Lines>
+    <Points>20,300,40,440</Points>
+  </Lines>
+  <Text>
+    <Value>Sales &lt;2026&gt;</Value>
+    <Location>240,300</Location>
+    <FontFamily>Arial</FontFamily>
+    <FontSize>14</FontSize>
+  </Text>
+</MapData>

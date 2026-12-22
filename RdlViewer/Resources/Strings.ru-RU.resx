@@ -117,12 +117,6 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="DialogWait_Minutes" xml:space="preserve">
-    <value>минут</value>
-  </data>
-  <data name="DialogWait_Seconds" xml:space="preserve">
-    <value>секунд</value>
-  </data>
   <data name="PageDrawing_OnMouseDown_HyperLinkError" xml:space="preserve">
     <value>Не правильная гиперссылка</value>
   </data>
@@ -152,15 +146,6 @@
   </data>
   <data name="RdlViewer_menuFileSaveAs_Click_FilesFilter" xml:space="preserve">
     <value>PDF (*.pdf)|*.pdf|XML (*.xml)|*.xml|HTML (*.html)|*.html|CSV files (*.csv)|*.csv|RTF (*.rtf)|*.rtf|TIF (*.tif)|*.tif|Excel 2007 только таблица (*.xlsx)|*.xlsx|Excel 2007 (*.xlsx)|*.xlsx|MHT (*.mht)|*.mht|Word (*.docx)|*.docx|SVG, по файлу на страницу (*.svg)|*.svg|PowerPoint (*.pptx)|*.pptx</value>
-  </data>
-  <data name="RdlViewer_ParametersLeave_InvalidReportParameter" xml:space="preserve">
-    <value>Некорректный параметр отчёта</value>
-  </data>
-  <data name="RdlViewer_ParametersViewClick_ReportParameterMissing" xml:space="preserve">
-    <value>Отсутствует параметр отчёта</value>
-  </data>
-  <data name="RdlViewer_ParametersViewClick_RequiredParameterNotProvided" xml:space="preserve">
-    <value>Параметр '{0}' обязателен, но не указан</value>
   </data>
   <data name="RdlViewer_ShowD_Error" xml:space="preserve">
     <value>Ошибка</value>

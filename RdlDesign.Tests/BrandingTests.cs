@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using Majorsilence.Forms;
 using Majorsilence.Reporting.Rdl.Utility;
+using Majorsilence.Reporting.RdlDesign.Commands;
 using Majorsilence.Reporting.RdlDesign.Resources;
 using Majorsilence.Reporting.RdlViewer;
 using NUnit.Framework;
@@ -92,10 +93,18 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             using var designer = new RdlDesigner("BrandingTest", false);
 
             Assert.That(designer.Text, Is.EqualTo("Acme Report Studio"));
-            var about = (ToolStripMenuItem)typeof(RdlDesigner)
-                .GetField("aboutToolStripMenuItem", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-                .GetValue(designer)!;
+            var about = DesignerShell.Field<ToolStripMenuItem>(designer, "aboutMenuItem");
             Assert.That(about.Visible, Is.False);
+            Assert.That(about.Name, Is.EqualTo(DesignerCommandIds.HelpAbout), "it is the File menu's About entry that is hidden");
+            Assert.That(DesignerShell.FileMenu(designer), Does.Contain(about));
+        }
+
+        [Test]
+        public void DesignerWindow_ShowsAbout_UnlessTheBrandingHidesIt()
+        {
+            using var designer = new RdlDesigner("BrandingTest", false);
+
+            Assert.That(DesignerShell.FileEntry(designer, DesignerCommandIds.HelpAbout).Visible, Is.True);
         }
 
         private static T Find<T>(Form form, string name) where T : Control =>

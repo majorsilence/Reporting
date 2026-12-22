@@ -1,0 +1,68 @@
+DialogAbout
+  ctor public ()
+  method protected System.Void Dispose(System.Boolean)
+ColorPickerPopup
+  ctor public (Majorsilence.Reporting.RdlDesign.ColorPicker)
+  method protected System.Void Dispose(System.Boolean)
+  method protected System.Void OnPaint(Majorsilence.Forms.PaintEventArgs)
+DialogExprEditor
+  method protected System.Boolean ProcessDialogKey(Majorsilence.Forms.Keys)
+  method protected System.Void Dispose(System.Boolean)
+  property System.String Expression get:public
+DialogDatabase
+  ctor public (Majorsilence.Reporting.RdlDesign.RdlDesigner)
+  ctor public (Majorsilence.Reporting.RdlDesign.RdlUserControl)
+  method protected System.Void Dispose(System.Boolean)
+  method public System.Void SetConnection(System.String, System.Boolean, Majorsilence.Reporting.RdlDesign.DialogDatabase+ConnectionType)
+  method public System.Void SetParameters(System.Collections.Generic.IEnumerable<Majorsilence.Reporting.RdlDesign.DefaultReportParameter>)
+  property System.String ResultReport get:public
+  type public ConnectionType
+ConnectionType
+  field public Majorsilence.Reporting.RdlDesign.DialogDatabase+ConnectionType MSSQL
+  field public Majorsilence.Reporting.RdlDesign.DialogDatabase+ConnectionType MYSQL
+  field public Majorsilence.Reporting.RdlDesign.DialogDatabase+ConnectionType POSTGRESQL
+  field public Majorsilence.Reporting.RdlDesign.DialogDatabase+ConnectionType SQLITE
+  field public Majorsilence.Reporting.RdlDesign.DialogDatabase+ConnectionType WEBSERVICE
+  field public Majorsilence.Reporting.RdlDesign.DialogDatabase+ConnectionType XML
+  field public System.Int32 value__
+DefaultReportParameter
+  ctor public ()
+  property System.Boolean AllowBlank get:public set:public
+  property System.Boolean AllowNull get:public set:public
+  property System.String DataType get:public set:public
+  property System.String DefaultValue get:public set:public
+  property System.String Name get:public set:public
+  property System.String Prompt get:public set:public
+DialogDataSourceRef
+  ctor public ()
+  method protected System.Void Dispose(System.Boolean)
+DialogValidateRdl
+  ctor public (Majorsilence.Reporting.RdlDesign.RdlDesigner)
+  method protected System.Void Dispose(System.Boolean)
+  method public System.Void ValidationHandler(System.Object, System.Xml.Schema.ValidationEventArgs)
+DialogFilterOperator
+  method protected System.Void Dispose(System.Boolean)
+  property System.String Operator get:public
+DialogToolOptions
+  ctor public (Majorsilence.Reporting.RdlDesign.RdlDesigner)
+  method protected System.Void Dispose(System.Boolean)
+  property Majorsilence.Reporting.RdlDesign.DesktopConfig DesktopConfiguration get:public
+DesktopConfig
+  ctor public ()
+  field public System.String Directory
+  field public System.String Language
+  field public System.String Port
+  field public System.String Theme
+  field public System.String ThemeCss
+  field public System.String Units
+DialogListOfStrings
+  ctor public (System.Collections.Generic.List<System.String>)
+  method protected System.Void Dispose(System.Boolean)
+  property System.Collections.Generic.List<System.String> ListOfStrings get:public
+DialogMessages
+  ctor public (System.Collections.IList)
+  method protected System.Void Dispose(System.Boolean)
+DataSourcePassword
+  ctor public ()
+  method protected System.Void Dispose(System.Boolean)
+  property System.String PassPhrase get:public

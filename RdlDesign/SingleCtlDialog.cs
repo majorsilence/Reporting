@@ -6,6 +6,7 @@ using System.ComponentModel;
 using Majorsilence.Forms;
 using System.Xml;
 using Majorsilence.Reporting.RdlDesign.Resources;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -106,15 +107,12 @@ namespace Majorsilence.Reporting.RdlDesign
 
             if (uc == null)
                 return;
-            int h = uc.Height;
-            int w = uc.Width;
-            uc.Top = 0;
-            uc.Left = 0;
+            System.Drawing.Size natural = uc.Size;
+            pMain.Padding = new Padding(DialogHeader.Inset - 8, 0, DialogHeader.Inset - 8, 8);
+            pMain.MinimumSize = natural + pMain.Padding.Size;
             uc.Dock = DockStyle.Fill;
             uc.Parent = this.pMain;
-            this.Height = h + (this.Height - pMain.Height);
-            this.Width = w + (this.Width - pMain.Width);
-            this.ResumeLayout(true);
+            DialogStyle.Arrange(this, new DialogHeader(title), pMain, bOK, bCancel, pMain.MinimumSize, true);
         }
 
         private void bOK_Click(object sender, System.EventArgs e)

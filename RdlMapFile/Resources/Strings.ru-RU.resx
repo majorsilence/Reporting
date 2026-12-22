@@ -170,9 +170,6 @@ http://www.apache.org/licenses/LICENSE-2.0
   <data name="DialogAbout_Version" xml:space="preserve">
     <value>Версия {0}</value>
   </data>
-  <data name="MapFile_editToolStripMenuItem_DropDownOpening_Undo" xml:space="preserve">
-    <value>Отменить</value>
-  </data>
   <data name="MapFile_SetTitle_fyiReporting_MapFile_Designer" xml:space="preserve">
     <value>Редактор карт</value>
   </data>

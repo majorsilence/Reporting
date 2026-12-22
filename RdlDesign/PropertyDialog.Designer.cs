@@ -9,35 +9,22 @@ namespace Majorsilence.Reporting.RdlDesign
 	{
 		#region Windows Form Designer generated code
 		private DesignXmlDraw _Draw;
-private Majorsilence.Forms.Panel panel1;
 private Majorsilence.Forms.Button bCancel;
 private Majorsilence.Forms.Button bOK;
 private Majorsilence.Forms.Button bApply;
-private Majorsilence.Forms.TabControl tcProps;
+private Majorsilence.Reporting.RdlViewer.Shell.SidePages tcProps;
 private Majorsilence.Forms.Button bDelete;
 private System.ComponentModel.Container components = null;
 
 		private void InitializeComponent()
 		{
             Majorsilence.Forms.ComponentResourceManager resources = new Majorsilence.Forms.ComponentResourceManager(typeof(PropertyDialog));
-            this.panel1 = new Majorsilence.Forms.Panel();
             this.bDelete = new Majorsilence.Forms.Button();
             this.bApply = new Majorsilence.Forms.Button();
             this.bOK = new Majorsilence.Forms.Button();
             this.bCancel = new Majorsilence.Forms.Button();
-            this.tcProps = new Majorsilence.Forms.TabControl();
-            this.panel1.SuspendLayout();
+            this.tcProps = new Majorsilence.Reporting.RdlViewer.Shell.SidePages();
             this.SuspendLayout();
-            // 
-            // panel1
-            // 
-            this.panel1.CausesValidation = false;
-            this.panel1.Controls.Add(this.bDelete);
-            this.panel1.Controls.Add(this.bApply);
-            this.panel1.Controls.Add(this.bOK);
-            this.panel1.Controls.Add(this.bCancel);
-            resources.ApplyResources(this.panel1, "panel1");
-            this.panel1.Name = "panel1";
             // 
             // bDelete
             // 
@@ -66,11 +53,8 @@ private System.ComponentModel.Container components = null;
             // 
             // tcProps
             // 
-            resources.ApplyResources(this.tcProps, "tcProps");
-            this.tcProps.Multiline = true;
             this.tcProps.Name = "tcProps";
             // SelectedIndex = 0 removed: tcProps has 0 tabs at this point (property tabs are
-            // added dynamically at runtime via tcProps.Controls.Add), same gap as
             // RdlDesigner.Designer.cs's mainTC -- see that file's comment.
             //
             // PropertyDialog
@@ -78,15 +62,12 @@ private System.ComponentModel.Container components = null;
             this.AcceptButton = this.bOK;
             resources.ApplyResources(this, "$this");
             this.CancelButton = this.bCancel;
-            this.Controls.Add(this.tcProps);
-            this.Controls.Add(this.panel1);
             this.MaximizeBox = false;
             this.MinimizeBox = false;
             this.Name = "PropertyDialog";
             this.ShowIcon = false;
             this.ShowInTaskbar = false;
             this.FormClosing += this.PropertyDialog_Closing;
-            this.panel1.ResumeLayout(false);
             this.ResumeLayout(false);
 
 		}

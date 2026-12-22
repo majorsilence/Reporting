@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Threading.Tasks;
 using Majorsilence.Forms;
+using Majorsilence.Forms.Skia;
 using NUnit.Framework;
 
 namespace Majorsilence.Reporting.RdlDesign.Tests

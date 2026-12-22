@@ -172,12 +172,6 @@
   <data name="rbPBRight.Text" xml:space="preserve">
     <value>Справа</value>
   </data>
-  <data name="cbTabInterface.Size" type="System.Drawing.Size, System.Drawing">
-    <value>215, 17</value>
-  </data>
-  <data name="cbTabInterface.Text" xml:space="preserve">
-    <value>Показывать интерфейс с вкладками</value>
-  </data>
   <data name="cbOutline.Size" type="System.Drawing.Size, System.Drawing">
     <value>286, 17</value>
   </data>
@@ -225,36 +219,6 @@
   </data>
   <data name="label1.Text" xml:space="preserve">
     <value>Отображать</value>
-  </data>
-  <data name="tpToolbar.Size" type="System.Drawing.Size, System.Drawing">
-    <value>458, 273</value>
-  </data>
-  <data name="tpToolbar.Text" xml:space="preserve">
-    <value>Панели инструментов</value>
-  </data>
-  <data name="bReset.Size" type="System.Drawing.Size, System.Drawing">
-    <value>73, 23</value>
-  </data>
-  <data name="bReset.Text" xml:space="preserve">
-    <value>Сбросить</value>
-  </data>
-  <data name="bDown.Size" type="System.Drawing.Size, System.Drawing">
-    <value>73, 23</value>
-  </data>
-  <data name="bDown.Text" xml:space="preserve">
-    <value>Вниз</value>
-  </data>
-  <data name="bUp.Size" type="System.Drawing.Size, System.Drawing">
-    <value>73, 23</value>
-  </data>
-  <data name="bUp.Text" xml:space="preserve">
-    <value>Вверх</value>
-  </data>
-  <data name="label5.Text" xml:space="preserve">
-    <value>Панель макета</value>
-  </data>
-  <data name="label4.Text" xml:space="preserve">
-    <value>Панель операций</value>
   </data>
   <data name="tpDesktop.Size" type="System.Drawing.Size, System.Drawing">
     <value>458, 273</value>

@@ -5,6 +5,7 @@ using Majorsilence.Forms;
 using System.Text;
 using Majorsilence.Reporting.Rdl;
 using Majorsilence.Reporting.RdlDesign.Resources;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 
 namespace Majorsilence.Reporting.RdlDesign
@@ -20,6 +21,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			// Required for Windows Form Designer support
 			//
 			InitializeComponent();
+			LayOut();
 
 			string[] items = RdlEngineConfig.GetProviders();
 
@@ -27,6 +29,33 @@ namespace Majorsilence.Reporting.RdlDesign
 
 			this.cbDataProvider.SelectedIndex = 0;
 			this.bOK.Enabled = false;		
+		}
+
+		private DialogRows _rows;
+
+		private void LayOut()
+		{
+			_rows = new DialogRows()
+				.Field(DesignerDialogs.Label("Dialog.DataSourceRef.PassPhrase"), tbPassword, label6, tbPassword2)
+				.Space(4)
+				.Note(label2)
+				.Line(tbFilename, bGetFilename)
+				.Space(4)
+				.Field(label3, cbDataProvider, lODBC, cbOdbcNames)
+				.Note(label4)
+				.Fill(60, tbConnection)
+				.Line(ckbIntSecurity)
+				.Note(label5)
+				.Line(tbPrompt);
+			ShowOdbcNames(false);
+			DialogStyle.Arrange(this, DesignerDialogs.Header(this, Commands.DesignerCommandIds.DataCreateSharedDataSource, label1.Text),
+				_rows, bOK, bCancel, new System.Drawing.Size(600, 480), true, left: new[] { bTestConnection });
+		}
+
+		private void ShowOdbcNames(bool show)
+		{
+			_rows.Show(lODBC, show);
+			_rows.Show(cbOdbcNames, show);
 		}
 
 		private void bGetFilename_Click(object sender, System.EventArgs e)
@@ -74,12 +103,12 @@ namespace Majorsilence.Reporting.RdlDesign
 			sb.AppendFormat("<DataProvider>{0}</DataProvider>", 
 				this.cbDataProvider.Text);
 			sb.AppendFormat("<ConnectString>{0}</ConnectString>", 
-				this.tbConnection.Text.Replace("<", "&lt;"));
+				Escaped(this.tbConnection.Text));
 			sb.AppendFormat("<IntegratedSecurity>{0}</IntegratedSecurity>", 
 				this.ckbIntSecurity.Checked? "true": "false");
 			if (this.tbPrompt.Text.Length > 0)
 				sb.AppendFormat("<Prompt>{0}</Prompt>",
-					this.tbPrompt.Text.Replace("<", "&lt;"));
+					Escaped(this.tbPrompt.Text));
 			sb.Append("</ConnectionProperties>");
 			try
 			{
@@ -94,6 +123,9 @@ namespace Majorsilence.Reporting.RdlDesign
 			DialogResult = DialogResult.OK;
 		}
 
+		// text as XML content; the "&" first, or those of the other escapes would be escaped again
+		private static string Escaped(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;");
+
 		private void bTestConnection_Click(object sender, System.EventArgs e)
 		{
 			if (DesignerUtility.TestConnection(this.cbDataProvider.Text, tbConnection.Text, this))
@@ -105,12 +137,12 @@ namespace Majorsilence.Reporting.RdlDesign
 		{
 			if (cbDataProvider.Text == "ODBC")
 			{
-				lODBC.Visible = cbOdbcNames.Visible = true;
+				ShowOdbcNames(true);
 				DesignerUtility.FillOdbcNames(cbOdbcNames);
 			}
 			else
 			{
-				lODBC.Visible = cbOdbcNames.Visible = false;
+				ShowOdbcNames(false);
 			}
 
 		}

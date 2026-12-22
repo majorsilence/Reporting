@@ -76,6 +76,7 @@
   <Project Path="RdlMcp/Majorsilence.Reporting.Mcp.csproj" />
   <Project Path="RdlGtk3Viewer/RdlGtk3Viewer.csproj" />
   <Project Path="RdlNative/Majorsilence.Reporting.RdlNative.csproj" />
+  <Project Path="RdlMapFile.Tests/RdlMapFile.Tests.csproj" />
   <Project Path="RdlReader.Tests/RdlReader.Tests.csproj" />
   <Project Path="Templates.Tests/Templates.Tests.csproj" />
   <Project Path="WebDesigner.Tests/WebDesigner.Tests.csproj" />

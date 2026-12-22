@@ -5,41 +5,62 @@ using System.Data;
 using System.Drawing;
 using System.Text;
 using Majorsilence.Forms;
-using System.Runtime.InteropServices;
 using System.Xml;
 using System.IO;
+using Majorsilence.Reporting.RdlViewer.Shell;
 using RdlMapFile.Resources;
 
 namespace Majorsilence.Reporting.RdlMapFile
 {
-    public partial class MapFile : Form, IMessageFilter
+    public partial class MapFile : Form
     {
-        private DesignXmlDraw map;
+        private const int ShapesWidth = 264;
+        private const int PropertiesWidth = 288;
 
+        private readonly MapState _state;
+        private DesignXmlDraw map;
+        private readonly ShapeList _shapes;
+        private readonly SidePanel _shapesPanel;
+        private readonly SidePanel _propertiesPanel;
+        private readonly Splitter _shapesSplitter;
+        private readonly Splitter _propertiesSplitter;
+
+        /// <summary>Opens the designer.</summary>
+        /// <param name="file">The map to open; null for a new one.</param>
         public MapFile(string file)
         {
+            _state = MapState.Load();
+            ThemeApplier.Apply(null, _state.Theme, null);       // before anything is painted
 
             InitializeComponent();
-            //map = new DesignXmlDraw();          // designer keeps deleting this code??!!
-            Application.AddMessageFilter(this);
-            // 
-            // manually add controls to the splitter.  visual studio keeps deleting them
-            // 
-            map = new DesignXmlDraw();         
-            this.splitContainer1.Panel1.Controls.Add(this.map);
-            // 
-            // map
-            // 
-            this.map.Dock = Majorsilence.Forms.DockStyle.Fill;
-            this.map.Location = new System.Drawing.Point(0, 0);
-            this.map.Name = "map";
-            this.map.Size = new System.Drawing.Size(620, 474);
-            this.map.TabIndex = 0;
-            this.map.Zoom = 1F;
-            map.ZoomChange += new DesignXmlDraw.DrawEventHandler(map_ZoomChange);
-            map.XmlChange += new DesignXmlDraw.DrawEventHandler(map_XmlChange);
-            map.SelectionChange += new DesignXmlDraw.DrawEventHandler(map_SelectionChange);
-            map.ToolChange += new DesignXmlDraw.DrawEventHandler(map_ToolChange);
+            map = new DesignXmlDraw { Name = "map", TabIndex = 0, Zoom = 1F };
+            _shapes = new ShapeList(map) { Name = "shapes", TabIndex = 1 };
+            _shapes.DeleteRequested += (sender, e) => _chrome.Commands[MapCommandIds.EditDelete].Execute();
+            _shapesPanel = new SidePanel("shapesPanel", MapStrings.Get("Shapes.Title"), _shapes, DockStyle.Left, ShapesWidth);
+            _propertiesPanel = new SidePanel("propertiesPanel", MapStrings.Get("Panel.Properties"), pgXmlNode, DockStyle.Right, PropertiesWidth);
+            _shapesSplitter = new Splitter { Name = "shapesSplitter", Dock = DockStyle.Left, Width = 4, MinSize = 160, MinExtra = 240 };
+            _propertiesSplitter = new Splitter { Name = "propertiesSplitter", Dock = DockStyle.Right, Width = 4, MinSize = 200, MinExtra = 240 };
+
+            _chrome = new MapChrome(this, mainTC, map, _shapes, components);
+            RegisterCommands();
+            _chrome.Build();
+
+            // docked controls are laid out from the last one added to the first: the map's tab is on top,
+            // and the canvas takes what is left
+            Controls.Add(new CanvasHost(map));
+            Controls.Add(_propertiesSplitter);
+            Controls.Add(_propertiesPanel);
+            Controls.Add(_shapesSplitter);
+            Controls.Add(_shapesPanel);
+            Controls.Add(_chrome.StatusBar);
+            Controls.Add(_chrome.Ribbon);
+            Controls.Add(_chrome.DocumentRow);
+
+            map.ZoomChange += _ => _chrome.ShowZoom();
+            map.XmlChange += map_XmlChange;
+            map.SelectionChange += map_SelectionChange;
+            map.ToolChange += _ => _chrome.SyncViewCommands();
+            map.PointerChange += _ => _chrome.ShowPointer();
             this.Closing += MapFile_Closing;
 
             if (file != null)
@@ -50,12 +71,28 @@ namespace Majorsilence.Reporting.RdlMapFile
             }
             else
                 map.SetNew();
-            SetTitle(false);
+            ShowSaved();
         }
 
-        void map_ToolChange(DesignXmlDraw dxd)
+        // The pictures are drawn in the theme's text colour, at the display's scale.
+        protected override void OnThemeChanged(EventArgs e)
         {
-            bToolStrip.Image = selectionToolStripMenuItem.Image;
+            _chrome?.ApplyThemeColors();
+            base.OnThemeChanged(e);
+        }
+
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            base.OnDpiChanged(e);
+            _chrome.ApplyThemeColors();
+            _chrome.PlaceNewReportButton();     // the tab's text has another width in the display's pixels
+        }
+
+        // The window knows the scale of the display it is on once it is shown; it was built before.
+        protected override void OnLoad(EventArgs e)
+        {
+            _chrome.ApplyThemeColors();
+            base.OnLoad(e);
         }
 
         private bool _closeConfirmed;
@@ -83,6 +120,8 @@ namespace Majorsilence.Reporting.RdlMapFile
         void map_SelectionChange(DesignXmlDraw dxd)
         {
             XmlNode sNode = dxd.SelectedItem;
+            ShowPropertiesHeader();
+            _chrome.SyncViewCommands();
             if (sNode == null)
             {
                 pgXmlNode.SelectedObject = null;
@@ -140,41 +179,33 @@ namespace Majorsilence.Reporting.RdlMapFile
             return null;
         }
  
+        // The header names the shape whose properties show: the first, when several are selected.
+        private void ShowPropertiesHeader()
+        {
+            if (map.SelectedList.Count == 1)
+            {
+                (string title, string name) = ShapeNames.Titled(map, map.SelectedItem, _shapes.NumberOf(map.SelectedItem));
+                _propertiesPanel.Header.Set(MapIcons.OfShape(map.SelectedItem.Name), title, name);
+            }
+            else if (map.SelectedList.Count > 1)
+                _propertiesPanel.Header.Set(null, MapStrings.Format("Status.Selected", map.SelectedList.Count), "");
+            else
+                _propertiesPanel.Header.Set(null, MapStrings.Get("Panel.Properties"), "");
+        }
+
         void map_XmlChange(DesignXmlDraw dxd)
         {
             pgXmlNode.Refresh();
-            if (map.Modified)           // only need to process on the first change
-                return;
+            ShowPropertiesHeader();
             SetTitle(true);
+            _chrome.SyncViewCommands();
         }
 
-        void map_ZoomChange(DesignXmlDraw dxd)
+        // The map is as its file has it: just opened, saved, or new.
+        private void ShowSaved()
         {
-            string z = string.Format("{0}%", Math.Round(dxd.Zoom * 100, 0));
-            cbZoom.Text = z;
-        }
-        // Windows-only P/Invoke cross-app mousewheel routing (WindowFromPoint/SendMessage) --
-        // already dead under Majorsilence.Forms (Application.AddMessageFilter is a documented
-        // no-op) and would fail at runtime on Linux/macOS anyway. Same pattern as D3 (RdlReader.cs)
-        // and D4 (RdlDesigner.cs). Gutted to a no-op rather than ported.
-        public bool PreFilterMessage(ref Message m)
-        {
-            return false;
-        }
-
-        // P/Invoke declarations
-        [DllImport("user32.dll")]
-        private static extern IntPtr WindowFromPoint(Point pt);
-        [DllImport("user32.dll")]
-        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
-
-        private async void exitToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            if (!await OkToCloseAsync())
-                return;
-            _closeConfirmed = true;
-            Application.Exit();
-
+            SetTitle(false);
+            _chrome.SyncViewCommands();
         }
 
         private DialogResult AskToSave()
@@ -219,7 +250,7 @@ namespace Majorsilence.Reporting.RdlMapFile
                 writer.Write(map.MapSource);
                 map.Modified = false;
                 map.ClearUndo();
-                SetTitle(false);
+                ShowSaved();
             }
             catch (Exception ae)
             {
@@ -228,7 +259,7 @@ namespace Majorsilence.Reporting.RdlMapFile
             }
             finally
             {
-                writer.Close();
+                writer?.Close();        // null when the file cannot be written at all
             }
             if (bOK)
                 map.Modified = false;
@@ -264,13 +295,16 @@ namespace Majorsilence.Reporting.RdlMapFile
 
         private void SetTitle(bool bModified)
         {
-            var title = Strings.MapFile_SetTitle_fyiReporting_MapFile_Designer + " - " +
+            string title = Strings.MapFile_SetTitle_fyiReporting_MapFile_Designer + " - " +
                 (map.File ?? Strings.MapFile_SetTitle_untitled) +
                 (bModified ? "*" : "");
 
-            Text = title;
+            if (Text != title)
+                Text = title;
+            _chrome.ShowDocument(map.File == null ? Strings.MapFile_SetTitle_untitled : Path.GetFileName(map.File), map.File ?? "", bModified);
         }
-        private async void openToolStripMenuItem_Click(object sender, EventArgs e)
+
+        private async System.Threading.Tasks.Task OpenAsync()
         {
             if (!await OkToCloseAsync())
                 return;
@@ -297,7 +331,8 @@ namespace Majorsilence.Reporting.RdlMapFile
                 if ( ofd.ShowDialog(this) == DialogResult.OK)
                 {
                     map.SetMapFile(ofd.FileName);
-                    SetTitle(false);
+                    if (map.File == ofd.FileName)
+                        ShowSaved();        // one that could not be opened leaves the map that was there
                 }
             }
             catch (Exception ex)
@@ -311,7 +346,7 @@ namespace Majorsilence.Reporting.RdlMapFile
 
         }
 
-        private async void setBackgroundImageToolStripMenuItem_Click(object sender, EventArgs e)
+        private void ChooseBackgroundImage()
         {
             OpenFileDialog ofd = new OpenFileDialog();
             ofd.Filter = Strings.MapFile_setBackgroundImageToolStripMenuItem_Click_OpenPicture;
@@ -335,141 +370,36 @@ namespace Majorsilence.Reporting.RdlMapFile
 
         }
 
-        private void cbZoom_SelectedIndexChanged(object sender, EventArgs e)
+        // A map that cannot be written under its new name keeps the one it had.
+        private async System.Threading.Tasks.Task SaveAsNewFileAsync()
         {
-            try
-            {
-                float z = int.Parse(cbZoom.Text.Replace("%", ""), System.Globalization.NumberStyles.Integer) / 100f;
-                if (z < .1f)
-                    z = .1f;
-                else if (z > 10)
-                    z = 8;
-                this.map.Zoom = z;
-            }
-            catch { }       // happens when user types in a bad zoom value
+            string file = map.File;
+            if (await SaveAsAsync() && !WriteMapFile())
+                map.File = file;
         }
 
-        private void deleteToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            this.map.DeleteSelected();
-        }
-
-        private void undoToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            this.map.Undo();
-        }
-
-        private void editToolStripMenuItem_DropDownOpening(object sender, EventArgs e)
-        {
-            undoToolStripMenuItem.Enabled = map.CanUndo;
-			undoToolStripMenuItem.Text = map.CanUndo ? Strings.MapFile_editToolStripMenuItem_DropDownOpening_Undo + " " + map.UndoText : Strings.MapFile_editToolStripMenuItem_DropDownOpening_Undo;
-
-            deleteToolStripMenuItem.Enabled = reducePolygonPointsToolStripMenuItem.Enabled = (map.SelectedItem != null);
-            
-            selectAllToolStripMenuItem.Enabled = map.MapDoc != null;
-        }
-
-        private async void saveToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            await this.SaveAsync();
-        }
-
-        private async void saveAsToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            if (await SaveAsAsync())
-                WriteMapFile();
-        }
-
-        private void aboutToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            using (DialogAbout dlg = new DialogAbout())
-            { 
-                dlg.ShowDialog();
-            }
-        }
-
-        private void insertPolygonToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            map.Tool = DesignXmlDraw.ToolMode.InsertPolygon;
-            bToolStrip.Image = ((ToolStripMenuItem)sender).Image;
-        }
-
-        private void insertTextToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            map.Tool = DesignXmlDraw.ToolMode.InsertText;
-            bToolStrip.Image = ((ToolStripMenuItem)sender).Image;
-        }
-
-        private void insertLineToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            map.Tool = DesignXmlDraw.ToolMode.InsertLine;
-            bToolStrip.Image = ((ToolStripMenuItem)sender).Image;
-        }
-
-        private void selectionToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            map.Tool = DesignXmlDraw.ToolMode.Selection;
-            bToolStrip.Image = ((ToolStripMenuItem)sender).Image;
-        }
-
-        private async void newToolStripMenuItem_Click(object sender, EventArgs e)
+        private async System.Threading.Tasks.Task NewAsync()
         {
             if (!await OkToCloseAsync())
                 return;
-            
+
             map.SetNew();
-            pgXmlNode.SelectedObject = null;
-            SetTitle(false);
+            ShowSaved();
         }
 
-        private void selectAllToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            map.SelectAll();
-        }
-
-        private void copyToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            map.Copy();
-        }
-
-        private void pasteToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            map.Paste(new Point(0, 0));
-        }
-
-        private void cutToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            map.Copy();
-            this.map.DeleteSelected();
-        }
-
-        private void helpHelpToolStripMenuItem_Click(object sender, EventArgs e)
+        private static void OpenLink(string url, string errorTitle)
         {
             try
             {
-                System.Diagnostics.Process.Start("https://github.com/majorsilence/Reporting/discussions");
+                OpenUrl(url);
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, Strings.MapFile_helpHelpToolStripMenuItem_Click_Help_URL_Invalid);
+                MessageBox.Show(ex.Message, errorTitle);
             }
-
         }
 
-        private void supportToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            try
-            {
-                System.Diagnostics.Process.Start("https://github.com/majorsilence/Reporting/discussions");
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message, Strings.MapFile_supportToolStripMenuItem_Click_Support_URL_Invalid);
-            }
-
-        }
-
-        private async void importMenuItem_Click(object sender, EventArgs e)
+        private void Import()
         {
             OpenFileDialog ofd = new OpenFileDialog();
             ofd.Filter = Strings.MapFile_importMenuItem_Click_OpenShape;
@@ -517,7 +447,7 @@ namespace Majorsilence.Reporting.RdlMapFile
             // we'll use this key for all the polygons
             StringBuilder keys = new StringBuilder();
             keys.Append("<Keys>");
-            int len = sfr.Attributes.ItemArray.GetLength(0);
+            int len = sfr.Attributes?.ItemArray.GetLength(0) ?? 0;      // none without the .dbf file beside it
             for (int j = 0; j < len; j++)
             {
                 string key = sfr.Attributes.ItemArray[j].ToString();
@@ -602,34 +532,17 @@ namespace Majorsilence.Reporting.RdlMapFile
             return r * 180 / Math.PI;
         }
 
-        private void reducePolygonPointsToolStripMenuItem_Click(object sender, EventArgs e)
+        private void ReducePoints()
         {
             int count = map.ReducePointCount();
 
-			MessageBox.Show(string.Format("{1} {0}.", count, Strings.MapFile_reducePolygonPointsToolStripMenuItem_ReducePolygon), Strings.MapFile_reducePolygonPointsToolStripMenuItem_Click_Reduce_Polygon_Count);
+            MessageBox.Show(string.Format("{1} {0}.", count, Strings.MapFile_reducePolygonPointsToolStripMenuItem_ReducePolygon), Strings.MapFile_reducePolygonPointsToolStripMenuItem_Click_Reduce_Polygon_Count);
         }
 
-        private void sizePolygonPoints_Click(object sender, EventArgs e)
+        private void FindByKey()
         {
-            ToolStripItem tsi = (ToolStripItem)sender;
-            float zoom = (100f + Convert.ToSingle((string)(tsi.Tag))) / 100f;
-            map.SizeSelected(zoom);
+            using var dialog = new DialogFindByKey(map);
+            dialog.ShowDialog(this);            // it does all the work
         }
-
-        private void menuFindByKey_Click(object sender, EventArgs e)
-        {
-            DialogFindByKey fbk = new DialogFindByKey(map);
-            try
-            {
-                fbk.ShowDialog(this);           // it does all the work
-            }
-            finally
-            {
-                fbk.Dispose();
-            }
-        }
-
-
-
     }
 }

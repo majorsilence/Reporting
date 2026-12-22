@@ -79,6 +79,27 @@ namespace Majorsilence.Reporting.RdlDesign
         public Size SizeGridPt = new Size(4, 4);
         public Size SizeGridTwips = new Size(8, 8);
 
+        private bool _showExpressions;
+
+        /// <summary>
+        /// Whether expressions are drawn in full, rather than as the placeholders of
+        /// <see cref="ExpressionPlaceholder"/>. Of the drawing only; the report is the same either way.
+        /// </summary>
+        internal bool ShowExpressions
+        {
+            get { return _showExpressions; }
+            set
+            {
+                if (_showExpressions == value)
+                    return;
+                _showExpressions = value;
+                Invalidate();
+            }
+        }
+
+        // The text drawn for a value of the report.
+        private string DrawnText(string value) => _showExpressions ? value : ExpressionPlaceholder.For(value);
+
         internal DesignXmlDraw():base()
 		{
             this.DoubleBuffered = true;
@@ -1945,7 +1966,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				if (caption == "")
 					caption = "Chart";
 				else
-					caption = "Chart: " + caption;
+					caption = "Chart: " + DrawnText(caption);
 				// Blend the styles of the chart and the title; 
 				StyleInfo tsi = await GetStyleInfo(title);
 				csi.FontFamily = tsi.FontFamily;
@@ -2092,7 +2113,7 @@ namespace Majorsilence.Reporting.RdlDesign
                     DrawBorder(si, ir);
                     break;
                 case "Database":
-                    DrawString(string.Format("Database Image: {0}.", vNode.InnerText), si, ir);
+                    DrawString(string.Format("Database Image: {0}.", DrawnText(vNode.InnerText)), si, ir);
                     break;
                 default:
                     DrawString(string.Format("Image, invalid source={0}.", sNode.InnerText), si, ir);
@@ -2216,7 +2237,7 @@ namespace Majorsilence.Reporting.RdlDesign
             {
                 if (vNode.InnerText[0] == '=')
                 {   // Image is an expression; can't calculate at design time
-                    DrawString(string.Format("Image: {0}", vNode.InnerText), si, r);
+                    DrawString(string.Format("Image: {0}", DrawnText(vNode.InnerText)), si, r);
                 }
                 else
                 {
@@ -2528,12 +2549,13 @@ namespace Majorsilence.Reporting.RdlDesign
             int descColumnsHeight = 10;
 
             StyleInfo siDefault = new StyleInfo();
-            siDefault.BackgroundColor = Color.Aqua;
+            siDefault.BackgroundColor = DesignerColors.Decorator;
+            siDefault.Color = DesignerColors.DecoratorText;
             siDefault.FontFamily = "Arial";
             siDefault.FontSize = 8;
             siDefault.FontWeight = FontWeightEnum.Bold;
             siDefault.BStyleBottom = siDefault.BStyleLeft = siDefault.BStyleRight = siDefault.BStyleTop = BorderStyleEnum.Solid;
-            siDefault.BColorBottom = siDefault.BColorLeft = siDefault.BColorRight = siDefault.BColorTop =  Color.Black;
+            siDefault.BColorBottom = siDefault.BColorLeft = siDefault.BColorRight = siDefault.BColorTop = DesignerColors.DecoratorBorder;
             
             RectangleF bandPos = r;
             bandPos.X = r.X + r.Width;
@@ -2571,7 +2593,8 @@ namespace Majorsilence.Reporting.RdlDesign
                                     assignedGroupColors.Add(groupDesc, groupColor);
                                     colorGroupIndex++;
                             }
-                            si.BackgroundColor = groupColor;
+                            si.BackgroundColor = DesignerColors.TableGroup(groupColor);
+                            si.Color = DesignerColors.TextOn(si.BackgroundColor);
                         }
                     }
                     DrawString(s.Key, si, bandPos);
@@ -2922,7 +2945,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			XmlNode v = GetNamedChildNode(xNode, "Value");
 			string t = v == null? "": v.InnerText;
 			RectangleF ir = GetReportItemRect(xNode, r);
-			DrawString(t, si, ir, !t.StartsWith("="));
+			DrawString(DrawnText(t), si, ir, !ExpressionPlaceholder.IsExpression(t));
 			return ir;
 		}
 

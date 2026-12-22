@@ -39,7 +39,7 @@ End Function</Code>
         [Test]
         public void ModulesClassesCtl_LoadsAndReapplies_ExistingModulesAndClasses()
         {
-            using var mc = new MDIChild(800, 600) { SourceRdl = Rdl };
+            using var mc = new DesignerDocument(800, 600) { SourceRdl = Rdl };
             using var ctl = new ModulesClassesCtl(mc.DrawCtl);
 
             Assert.That(ctl.IsValid(), Is.True);
@@ -59,7 +59,7 @@ End Function</Code>
   <Body><Height>1in</Height><ReportItems /></Body>
   <Width>4in</Width>
 </Report>";
-            using var mc = new MDIChild(800, 600) { SourceRdl = bare };
+            using var mc = new DesignerDocument(800, 600) { SourceRdl = bare };
             using var ctl = new ModulesClassesCtl(mc.DrawCtl);
             ctl.Apply();
 
@@ -71,7 +71,7 @@ End Function</Code>
         [Test]
         public void CodeCtl_LoadsAndReapplies_EmbeddedCode()
         {
-            using var mc = new MDIChild(800, 600) { SourceRdl = Rdl };
+            using var mc = new DesignerDocument(800, 600) { SourceRdl = Rdl };
             using var ctl = new CodeCtl(mc.DrawCtl);
             ctl.Apply();
 

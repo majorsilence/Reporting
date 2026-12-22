@@ -22,6 +22,25 @@ dotnet run --project Examples/Hosting/Avalonia [report.rdl]
 
 WinForms and WPF run on Windows only. The default report is `Products.rdl` with its SQLite database.
 
+The packages need Majorsilence.Forms 26.12.0 or later. That version moved its SkiaSharp-typed members
+(`Graphics.FromCanvas`, `SkiaGraphics`, `SkiaConversions`) to the package `Majorsilence.Forms.Skia`, which comes with
+the report engine; keep the `Majorsilence.Forms.*` packages you reference yourself on the same version.
+
+## What the viewer shows while a report runs
+
+The viewer shows its state where the pages go: that nothing is open, that the report is running, that it needs
+parameters, or why it failed.
+
+- `ShowProgress` (default `true`) shows, once a run takes longer than a moment, what it is doing and a **Cancel**
+  button. Cancel gives the run up. It does not interrupt a query or a layout that has already started: that ends by
+  itself in the background and its result is thrown away, so set a command timeout for a query that may run too long.
+- `ShowWaitDialog` is now `false` by default, because the viewer shows its own progress. Set it to `true` to have the
+  separate wait dialog of earlier versions instead; it has no Cancel button.
+- `SaveAs`, `Print` and `CreatePrintDocument` throw `OperationCanceledException` when the user cancels the run they
+  wait for.
+- `ShowThumbnails` (default `false`) shows a column of page pictures beside the report, `ThumbnailsWidth` (default 160)
+  wide. Clicking one goes to its page.
+
 ## Embedding the designer in WPF (issue #470)
 
 There are two supported ways to put `RdlUserControl` (the embeddable designer) in a WPF window, depending on
@@ -59,23 +78,28 @@ The viewer and designer are Majorsilence.Forms controls, so they follow its
 [CSS themes](https://github.com/majorsilence/Majorsilence.Forms/blob/main/docs/theming.md).
 
 - **The whole application:** call `Theme.SetBuiltInTheme (BuiltInTheme.Dark)` or `Theme.LoadFromCssFile ("theme.css")`.
-  The stand-alone designer does this from **Tools > Options > Appearance**.
+  The stand-alone designer does this from **File > Options > Appearance**, and its light/dark switch above the ribbon changes between "Modern Light"
+  and "Modern Dark".
 - **One designer or viewer:** give it its own theme without touching the rest of the host's UI.
-  - `rdlUserControl.UseTheme ("Dark")` takes a built-in theme name.
-  - `rdlUserControl.UseTheme (DesignerTheme.Custom, "theme.css")` or `UseThemeCss (css)` takes a CSS theme.
+  - `rdlUserControl.UseTheme ("Modern Dark")` takes a theme name. "Modern Light" and "Modern Dark" are the designer's
+    own and come inside `Majorsilence.Reporting.RdlViewer`, with no file to deploy; the others are Majorsilence.Forms'
+    built-in ones: "Default", "Light", "Dark", "Classic" and "Aero". `RdlViewer.UseTheme` takes the same names.
+    A toolbar beside a viewer follows it with `toolbar.ThemeScope = viewer.ThemeScope`.
+  - `rdlUserControl.UseTheme (DesignerTheme.Custom, "theme.css")` or `UseThemeCss (css)` takes a CSS theme; `RdlViewer` has both too.
+    None of them throws for a bad theme: the result they return says what was wrong and whether the Default theme was used
+    instead (`FellBack`, `Messages`).
   - Any viewer or designer control also accepts `control.ThemeScope = scope` with a Majorsilence.Forms `ThemeScope`.
 
   Its dialogs follow it. `Examples/SampleDesignerControl` shows two designers in one window, each with its own
   theme, with a "Toggle theme" button above each one so you can flip between Light and Dark without restarting
   (issue #471). Surfaces you can compare across both themes in that one running sample:
-  - Toolbar, menus, PropertyGrid, canvas, bands and selection handles — visible as soon as the report loads;
+  - Ribbon, File menu, PropertyGrid, canvas, bands and selection handles — visible as soon as the report loads;
     select the Table or a cell to see selection handles and the PropertyGrid follow the theme.
   - The Edit tab's SQL/XML syntax highlighting — click the designer's **Edit** tab.
   - The expression editor dialog — select a cell with a `=Fields!...` value and open its `Value` property's
     "..." button in the PropertyGrid.
 
-  The Data Sources and Dataset dialogs (below) follow the theme too, once a host wires up a button to open them —
-  `RdlUserControl` has no built-in toolbar/menu entry for either, unlike the stand-alone shell.
+  The Data Sources and Dataset dialogs (below) follow the theme too — open them from the ribbon's **Data** tab.
 - **Designer colours:** besides the Forms tokens, a theme can set the designer's own colours with `--rdl-*` variables
   (the area behind the page, bands, rulers, selection handles, ...).
   [`ReportDesigner/Themes/graphite.css`](../../ReportDesigner/Themes/graphite.css) lists every variable.
@@ -97,13 +121,27 @@ ReportingBranding.Current = new ReportingBranding {
 ```
 
 - Anything left unset keeps the built-in text.
-- `ShowAboutBox = false` hides Help > About.
+- `ShowAboutBox = false` hides About in the File menu.
 - The About box always keeps the fyiReporting licence notice, which the licence requires. `AboutText` is shown above it.
 
-## Overriding toolbar/menu actions
+## The embeddable designer's ribbon
+
+`RdlUserControl` has the same chrome as the stand-alone designer: the ribbon (Home, Insert, Layout, Data, View),
+the `fx` expression row and the status bar, with the same commands, the same enabled/checked rules and the same
+keyboard shortcuts. What only a window of many reports has is left out: the report tabs and "+", Recent Files,
+Options, Validate RDL and Help. Its **File** button holds New, Open, Save, Save As, Print and Export.
+
+- `ShowFileButton = false` hides the File button and the Save button above the ribbon, for a host that keeps its
+  own file handling. The control then leaves the File shortcuts (Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+P) to the host's form.
+- `ShowThemeSwitch = true` shows the light/dark switch above the ribbon (hidden by default: the theme is usually the
+  host's to choose). It changes that control's theme only, and the choice is not saved.
+- The shortcuts work while the keyboard is somewhere in the control; a key pressed elsewhere on the host's form is
+  the form's.
+
+## Overriding ribbon/menu actions
 
 `RdlDesigner` raises a cancellable event just before it opens a couple of its built-in dialogs, so a host
-can show its own UI instead without replacing the whole toolbar or menu (issue #469):
+can show its own UI instead without replacing the ribbon (issue #469):
 
 ```csharp
 designer.DataSourcesPropertiesRequested += (s, e) =>
@@ -126,11 +164,12 @@ designer.DataSetPropertiesRequested += (s, e) =>
 Leaving `Handled` `false` (the default, and the behavior with no subscribers at all) runs the designer's
 own dialog exactly as before these events existed.
 
-## Host-supplied toolbar/menu icons
+## Host-supplied ribbon/menu icons
 
 `RdlUserControl.IconProvider` (and `RdlDesigner.IconProvider` for the stand-alone shell) lets a host override
-individual toolbar/menu icons, keyed by a stable name (the icon's resource name in
-`RdlDesign/Properties/Resources.resx`, e.g. `"document_new"`, `"edit_cut"`, `"format_justify_left"`):
+individual ribbon/menu icons, keyed by a stable name: the id of the command the item runs (`"File.Save"`,
+`"Edit.Cut"`, `"Insert.Table"`, ...), or the older names the toolbar icons had (`"document_new"`, `"edit_cut"`,
+`"format_justify_left"`, ...). `IDesignerIconProvider`'s documentation lists them:
 
 ```csharp
 class DarkIcons : IDesignerIconProvider
@@ -146,13 +185,12 @@ class DarkIcons : IDesignerIconProvider
 designer.IconProvider = new DarkIcons();
 ```
 
-Returning `null` for a name keeps the built-in raster icon, so a host can override as few or as many icons as
-it wants. No provider (the default) is identical to before this property existed.
+Returning `null` for a name keeps the built-in icon (drawn from the Lucide set in the theme's text colour), so a
+host can override as few or as many icons as it wants. No provider (the default) means the built-in icons throughout.
 
 ## Data Sources and Dataset dialogs on the embeddable designer (issue #469/#470)
 
-Unlike the stand-alone `RdlDesigner` MDI shell, `RdlUserControl` has no built-in toolbar button or menu for
-managing data sources or datasets — a host wires its own UI to call these:
+The ribbon's **Data** tab opens both dialogs. A host can also open them from its own UI:
 
 ```csharp
 // Host-provided "Data Sources..." button:
@@ -165,7 +203,7 @@ AddMenuItem("New...", () => designer.ShowDataSetDialog());   // no name -- creat
 ```
 
 Both raise a cancellable event first — `DataSourcesPropertiesRequested` / `DataSetPropertiesRequested` — so a
-host can show its own UI instead of the native dialog, the same pattern as "Overriding toolbar/menu actions"
+host can show its own UI instead of the native dialog, the same pattern as "Overriding ribbon/menu actions"
 above but on `RdlUserControl` rather than `RdlDesigner`:
 
 ```csharp

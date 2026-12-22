@@ -88,7 +88,6 @@ namespace Majorsilence.Reporting.RdlDesign
 			// label1
 			// 
 			resources.ApplyResources(this.label1, "label1");
-			this.label1.ForeColor = System.Drawing.Color.Maroon;
 			this.label1.Name = "label1";
 			// 
 			// bLoad

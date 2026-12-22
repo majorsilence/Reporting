@@ -1,8 +1,8 @@
 # Majorsilence Reporting
 
-> Open-source .NET reporting framework (formerly My-FyiReporting) for building, rendering, and viewing RDL-based reports — a self-hosted alternative to SQL Server Reporting Services (SSRS) and Crystal Reports. Targets .NET 8 and .NET 10; the core engine runs on Linux, macOS, and Windows, with a Windows-only WinForms drag-and-drop designer and viewer.
+> Open-source .NET reporting framework (formerly My-FyiReporting) for building, rendering, and viewing RDL-based reports — a self-hosted alternative to SQL Server Reporting Services (SSRS) and Crystal Reports. Targets .NET 8 and .NET 10; the core engine, the drag-and-drop designer and the viewer run on Linux, macOS, and Windows.
 
-Majorsilence Reporting lets developers generate reports two ways: programmatically, via a fluent C# API (`Majorsilence.Reporting.RdlCreator`) or by parsing an existing `.rdl` report definition (`Majorsilence.Reporting.Rdl`), or visually, with a Windows drag-and-drop designer. Reports render to PDF and other output formats, pulling data from providers including SQL Server, MySQL, PostgreSQL, SQLite, Firebird, and JSON. Licensed Apache 2.0 (select sub-projects are additionally tri-licensed MIT/Apache-2.0/BSD-2-Clause).
+Majorsilence Reporting lets developers generate reports two ways: programmatically, via a fluent C# API (`Majorsilence.Reporting.RdlCreator`) or by parsing an existing `.rdl` report definition (`Majorsilence.Reporting.Rdl`), or visually, with a drag-and-drop designer (ribbon interface, light and dark themes) that also embeds in other applications. Reports render to PDF and other output formats, pulling data from providers including SQL Server, MySQL, PostgreSQL, SQLite, Firebird, and JSON. Licensed Apache 2.0 (select sub-projects are additionally tri-licensed MIT/Apache-2.0/BSD-2-Clause).
 
 ## Docs
 
@@ -11,6 +11,7 @@ Majorsilence Reporting lets developers generate reports two ways: programmatical
 - [Database Providers Howto](https://github.com/majorsilence/My-FyiReporting/wiki/Database-Providers-Howto): connecting reports to a data source
 - [Downloads](https://github.com/majorsilence/My-FyiReporting/wiki/Downloads): prebuilt designer/viewer downloads
 - [Contribute](https://github.com/majorsilence/My-FyiReporting/wiki/Contribute): contribution workflow
+- [Hosting](https://github.com/majorsilence/Reporting/blob/main/Examples/Hosting/Readme.md): embedding the viewer and the designer (WinForms, WPF, Avalonia, Uno, GTK 4), themes, progress, thumbnails and white-labelling
 - [Specification](https://github.com/majorsilence/Reporting/blob/main/Specification.md): the RDL report-definition format this project implements
 
 ## Packages

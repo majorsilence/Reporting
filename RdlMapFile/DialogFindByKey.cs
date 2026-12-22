@@ -4,7 +4,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
 using Majorsilence.Forms;
-using System.Reflection;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 namespace Majorsilence.Reporting.RdlMapFile
 {
@@ -26,7 +26,19 @@ namespace Majorsilence.Reporting.RdlMapFile
             SortedList<string, string> keys = _Draw.GetAllKeys();
             foreach (string key in keys.Keys)
                 lbKeyList.Items.Add(key);
-            return;
+            LayOut();
+        }
+
+        private void LayOut()
+        {
+            lbKeyList.TabIndex = 0;
+            var rows = new DialogRows().Fill(120, lbKeyList);
+            var header = new DialogHeader(Text, label1.Text,
+                (h, size) => MapIcons.Render(h, MapCommandIds.ShapesFindByKey, size, ChromePalette.AccentText));
+            // the header says it
+            Controls.Remove(label1);
+            label1.Dispose();
+            DialogStyle.Arrange(this, header, rows, bOK, bCancel, new System.Drawing.Size(400, 420), resizable: true);
         }
 
         private void bOK_Click(object sender, EventArgs e)

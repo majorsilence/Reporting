@@ -391,7 +391,7 @@
     <value>True</value>
   </data>
   <data name="cbShowReportWaitDialog.Location" type="System.Drawing.Point, System.Drawing">
-    <value>14, 155</value>
+    <value>14, 132</value>
   </data>
   <data name="cbShowReportWaitDialog.Size" type="System.Drawing.Size, System.Drawing">
     <value>229, 17</value>
@@ -400,7 +400,7 @@
     <value>8</value>
   </data>
   <data name="cbShowReportWaitDialog.Text" xml:space="preserve">
-    <value>Show Rendering Report Dialog on Preview</value>
+    <value>Show progress while Preview runs a report</value>
   </data>
   <data name="&gt;&gt;cbShowReportWaitDialog.Name" xml:space="preserve">
     <value>cbShowReportWaitDialog</value>
@@ -572,33 +572,6 @@
   </data>
   <data name="&gt;&gt;gbPropLoc.ZOrder" xml:space="preserve">
     <value>6</value>
-  </data>
-  <data name="cbTabInterface.AutoSize" type="System.Boolean, mscorlib">
-    <value>True</value>
-  </data>
-  <data name="cbTabInterface.Location" type="System.Drawing.Point, System.Drawing">
-    <value>14, 132</value>
-  </data>
-  <data name="cbTabInterface.Size" type="System.Drawing.Size, System.Drawing">
-    <value>133, 17</value>
-  </data>
-  <data name="cbTabInterface.TabIndex" type="System.Int32, mscorlib">
-    <value>7</value>
-  </data>
-  <data name="cbTabInterface.Text" xml:space="preserve">
-    <value>Show tabbed interface</value>
-  </data>
-  <data name="&gt;&gt;cbTabInterface.Name" xml:space="preserve">
-    <value>cbTabInterface</value>
-  </data>
-  <data name="&gt;&gt;cbTabInterface.Type" xml:space="preserve">
-    <value>System.Windows.Forms.CheckBox, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;cbTabInterface.Parent" xml:space="preserve">
-    <value>tpGeneral</value>
-  </data>
-  <data name="&gt;&gt;cbTabInterface.ZOrder" xml:space="preserve">
-    <value>7</value>
   </data>
   <data name="cbOutline.AutoSize" type="System.Boolean, mscorlib">
     <value>True</value>
@@ -794,240 +767,6 @@
   </data>
   <data name="&gt;&gt;tpGeneral.ZOrder" xml:space="preserve">
     <value>0</value>
-  </data>
-  <data name="bRemove.Location" type="System.Drawing.Point, System.Drawing">
-    <value>179, 74</value>
-  </data>
-  <data name="bRemove.Size" type="System.Drawing.Size, System.Drawing">
-    <value>23, 23</value>
-  </data>
-  <data name="bRemove.TabIndex" type="System.Int32, mscorlib">
-    <value>2</value>
-  </data>
-  <data name="bRemove.Text" xml:space="preserve">
-    <value>&lt;</value>
-  </data>
-  <data name="&gt;&gt;bRemove.Name" xml:space="preserve">
-    <value>bRemove</value>
-  </data>
-  <data name="&gt;&gt;bRemove.Type" xml:space="preserve">
-    <value>System.Windows.Forms.Button, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;bRemove.Parent" xml:space="preserve">
-    <value>tpToolbar</value>
-  </data>
-  <data name="&gt;&gt;bRemove.ZOrder" xml:space="preserve">
-    <value>0</value>
-  </data>
-  <data name="bReset.Location" type="System.Drawing.Point, System.Drawing">
-    <value>374, 104</value>
-  </data>
-  <data name="bReset.Size" type="System.Drawing.Size, System.Drawing">
-    <value>53, 23</value>
-  </data>
-  <data name="bReset.TabIndex" type="System.Int32, mscorlib">
-    <value>6</value>
-  </data>
-  <data name="bReset.Text" xml:space="preserve">
-    <value>Reset</value>
-  </data>
-  <data name="&gt;&gt;bReset.Name" xml:space="preserve">
-    <value>bReset</value>
-  </data>
-  <data name="&gt;&gt;bReset.Type" xml:space="preserve">
-    <value>System.Windows.Forms.Button, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;bReset.Parent" xml:space="preserve">
-    <value>tpToolbar</value>
-  </data>
-  <data name="&gt;&gt;bReset.ZOrder" xml:space="preserve">
-    <value>1</value>
-  </data>
-  <data name="bDown.Location" type="System.Drawing.Point, System.Drawing">
-    <value>374, 65</value>
-  </data>
-  <data name="bDown.Size" type="System.Drawing.Size, System.Drawing">
-    <value>53, 23</value>
-  </data>
-  <data name="bDown.TabIndex" type="System.Int32, mscorlib">
-    <value>5</value>
-  </data>
-  <data name="bDown.Text" xml:space="preserve">
-    <value>Down</value>
-  </data>
-  <data name="&gt;&gt;bDown.Name" xml:space="preserve">
-    <value>bDown</value>
-  </data>
-  <data name="&gt;&gt;bDown.Type" xml:space="preserve">
-    <value>System.Windows.Forms.Button, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;bDown.Parent" xml:space="preserve">
-    <value>tpToolbar</value>
-  </data>
-  <data name="&gt;&gt;bDown.ZOrder" xml:space="preserve">
-    <value>2</value>
-  </data>
-  <data name="bUp.Location" type="System.Drawing.Point, System.Drawing">
-    <value>374, 35</value>
-  </data>
-  <data name="bUp.Size" type="System.Drawing.Size, System.Drawing">
-    <value>53, 23</value>
-  </data>
-  <data name="bUp.TabIndex" type="System.Int32, mscorlib">
-    <value>4</value>
-  </data>
-  <data name="bUp.Text" xml:space="preserve">
-    <value>Up</value>
-  </data>
-  <data name="&gt;&gt;bUp.Name" xml:space="preserve">
-    <value>bUp</value>
-  </data>
-  <data name="&gt;&gt;bUp.Type" xml:space="preserve">
-    <value>System.Windows.Forms.Button, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;bUp.Parent" xml:space="preserve">
-    <value>tpToolbar</value>
-  </data>
-  <data name="&gt;&gt;bUp.ZOrder" xml:space="preserve">
-    <value>3</value>
-  </data>
-  <data name="bCopyItem.Location" type="System.Drawing.Point, System.Drawing">
-    <value>179, 40</value>
-  </data>
-  <data name="bCopyItem.Size" type="System.Drawing.Size, System.Drawing">
-    <value>23, 23</value>
-  </data>
-  <data name="bCopyItem.TabIndex" type="System.Int32, mscorlib">
-    <value>1</value>
-  </data>
-  <data name="bCopyItem.Text" xml:space="preserve">
-    <value>&gt;</value>
-  </data>
-  <data name="&gt;&gt;bCopyItem.Name" xml:space="preserve">
-    <value>bCopyItem</value>
-  </data>
-  <data name="&gt;&gt;bCopyItem.Type" xml:space="preserve">
-    <value>System.Windows.Forms.Button, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;bCopyItem.Parent" xml:space="preserve">
-    <value>tpToolbar</value>
-  </data>
-  <data name="&gt;&gt;bCopyItem.ZOrder" xml:space="preserve">
-    <value>4</value>
-  </data>
-  <data name="label5.Location" type="System.Drawing.Point, System.Drawing">
-    <value>213, 8</value>
-  </data>
-  <data name="label5.Size" type="System.Drawing.Size, System.Drawing">
-    <value>100, 23</value>
-  </data>
-  <data name="label5.TabIndex" type="System.Int32, mscorlib">
-    <value>8</value>
-  </data>
-  <data name="label5.Text" xml:space="preserve">
-    <value>Toolbar Layout</value>
-  </data>
-  <data name="&gt;&gt;label5.Name" xml:space="preserve">
-    <value>label5</value>
-  </data>
-  <data name="&gt;&gt;label5.Type" xml:space="preserve">
-    <value>System.Windows.Forms.Label, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;label5.Parent" xml:space="preserve">
-    <value>tpToolbar</value>
-  </data>
-  <data name="&gt;&gt;label5.ZOrder" xml:space="preserve">
-    <value>5</value>
-  </data>
-  <data name="label4.Location" type="System.Drawing.Point, System.Drawing">
-    <value>15, 8</value>
-  </data>
-  <data name="label4.Size" type="System.Drawing.Size, System.Drawing">
-    <value>112, 23</value>
-  </data>
-  <data name="label4.TabIndex" type="System.Int32, mscorlib">
-    <value>7</value>
-  </data>
-  <data name="label4.Text" xml:space="preserve">
-    <value>ToolBar Operations</value>
-  </data>
-  <data name="&gt;&gt;label4.Name" xml:space="preserve">
-    <value>label4</value>
-  </data>
-  <data name="&gt;&gt;label4.Type" xml:space="preserve">
-    <value>System.Windows.Forms.Label, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;label4.Parent" xml:space="preserve">
-    <value>tpToolbar</value>
-  </data>
-  <data name="&gt;&gt;label4.ZOrder" xml:space="preserve">
-    <value>6</value>
-  </data>
-  <data name="lbToolbar.Location" type="System.Drawing.Point, System.Drawing">
-    <value>213, 33</value>
-  </data>
-  <data name="lbToolbar.Size" type="System.Drawing.Size, System.Drawing">
-    <value>152, 225</value>
-  </data>
-  <data name="lbToolbar.TabIndex" type="System.Int32, mscorlib">
-    <value>3</value>
-  </data>
-  <data name="&gt;&gt;lbToolbar.Name" xml:space="preserve">
-    <value>lbToolbar</value>
-  </data>
-  <data name="&gt;&gt;lbToolbar.Type" xml:space="preserve">
-    <value>System.Windows.Forms.ListBox, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;lbToolbar.Parent" xml:space="preserve">
-    <value>tpToolbar</value>
-  </data>
-  <data name="&gt;&gt;lbToolbar.ZOrder" xml:space="preserve">
-    <value>7</value>
-  </data>
-  <data name="lbOperation.Location" type="System.Drawing.Point, System.Drawing">
-    <value>14, 33</value>
-  </data>
-  <data name="lbOperation.Size" type="System.Drawing.Size, System.Drawing">
-    <value>152, 225</value>
-  </data>
-  <data name="lbOperation.TabIndex" type="System.Int32, mscorlib">
-    <value>0</value>
-  </data>
-  <data name="&gt;&gt;lbOperation.Name" xml:space="preserve">
-    <value>lbOperation</value>
-  </data>
-  <data name="&gt;&gt;lbOperation.Type" xml:space="preserve">
-    <value>System.Windows.Forms.ListBox, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;lbOperation.Parent" xml:space="preserve">
-    <value>tpToolbar</value>
-  </data>
-  <data name="&gt;&gt;lbOperation.ZOrder" xml:space="preserve">
-    <value>8</value>
-  </data>
-  <data name="tpToolbar.Location" type="System.Drawing.Point, System.Drawing">
-    <value>4, 22</value>
-  </data>
-  <data name="tpToolbar.Size" type="System.Drawing.Size, System.Drawing">
-    <value>458, 273</value>
-  </data>
-  <data name="tpToolbar.TabIndex" type="System.Int32, mscorlib">
-    <value>1</value>
-  </data>
-  <data name="tpToolbar.Text" xml:space="preserve">
-    <value>Toolbar</value>
-  </data>
-  <data name="&gt;&gt;tpToolbar.Name" xml:space="preserve">
-    <value>tpToolbar</value>
-  </data>
-  <data name="&gt;&gt;tpToolbar.Type" xml:space="preserve">
-    <value>System.Windows.Forms.TabPage, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;tpToolbar.Parent" xml:space="preserve">
-    <value>tabControl1</value>
-  </data>
-  <data name="&gt;&gt;tpToolbar.ZOrder" xml:space="preserve">
-    <value>1</value>
   </data>
   <data name="bBrowse.Location" type="System.Drawing.Point, System.Drawing">
     <value>411, 102</value>
@@ -1361,27 +1100,6 @@
   </data>
   <data name="&gt;&gt;tabPage1.ZOrder" xml:space="preserve">
     <value>3</value>
-  </data>
-  <data name="tabControl1.Location" type="System.Drawing.Point, System.Drawing">
-    <value>3, 3</value>
-  </data>
-  <data name="tabControl1.Size" type="System.Drawing.Size, System.Drawing">
-    <value>466, 299</value>
-  </data>
-  <data name="tabControl1.TabIndex" type="System.Int32, mscorlib">
-    <value>0</value>
-  </data>
-  <data name="&gt;&gt;tabControl1.Name" xml:space="preserve">
-    <value>tabControl1</value>
-  </data>
-  <data name="&gt;&gt;tabControl1.Type" xml:space="preserve">
-    <value>System.Windows.Forms.TabControl, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;tabControl1.Parent" xml:space="preserve">
-    <value>$this</value>
-  </data>
-  <data name="&gt;&gt;tabControl1.ZOrder" xml:space="preserve">
-    <value>1</value>
   </data>
   <data name="bApply.Location" type="System.Drawing.Point, System.Drawing">
     <value>386, 305</value>

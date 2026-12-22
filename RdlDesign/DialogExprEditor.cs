@@ -11,6 +11,8 @@ using System.Text;
 using Majorsilence.Forms;
 using System.Xml;
 using System.Linq;
+using Majorsilence.Reporting.RdlViewer.Shell;
+using Majorsilence.Reporting.RdlDesign.Icons;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -57,6 +59,8 @@ namespace Majorsilence.Reporting.RdlDesign
             // Required for Windows Form Designer support
             //
             InitializeComponent();
+            _node = node;
+            LayOut();
 
             var styling = new ScintillaExprStyle(rdlLexer, scintilla1);
 			styling.ConfigureScintillaStyle();
@@ -74,6 +78,7 @@ namespace Majorsilence.Reporting.RdlDesign
                     string dsname = _Draw.GetDataSetNameValue(pNode);
                     if (dsname != null)	// found it
                     {
+                        _dataSet = dsname;
                         fields = _Draw.GetFields(dsname, true);
                     }
                 }
@@ -84,7 +89,78 @@ namespace Majorsilence.Reporting.RdlDesign
 			if (expr != null)
 				scintilla1.Text = expr.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
 
+            CheckNow();
             return;
+        }
+
+        // ---- The layout, and the check of the expression while it is typed ----
+
+        private const int CheckDelay = 350;     // milliseconds without a key before the engine is asked
+        private XmlNode _node;
+        private string _dataSet;
+        private ExpressionCheckLine _checkLine;
+        private Label _insertion;
+        private Timer _checkTimer;
+        private int _checks;                    // counts the checks asked for, to drop an answer that comes late
+
+        private void LayOut()
+        {
+            _checkLine = new ExpressionCheckLine { Name = "checkLine" };
+            _insertion = new Label();
+            bCopy.Text = PanelStrings.Get("Dialog.Insert");
+            var detail = new DialogRows()
+                .Fill(66, _insertion)
+                .Note(new Label { Text = PanelStrings.Get("Dialog.Expression.Hint") })
+                .Line(bCopy);
+            var rows = new DialogRows()
+                .Fill(100, scintilla1)
+                .Line(_checkLine)
+                .Fill(170, tvOp, new DialogCell(detail, 230));
+            DialogStyle.Arrange(this, DesignerDialogs.Header(this, DesignerIcons.DialogExpression, lExpr.Text), rows, bOK, bCancel,
+                new System.Drawing.Size(840, 580), true);
+
+            tvOp.AfterSelect += (sender, e) => _insertion.Text = Insertion() ?? "";
+            _checkTimer = new Timer { Interval = CheckDelay };
+            _checkTimer.Tick += (sender, e) => CheckNow();
+            scintilla1.TextChanged += (sender, e) =>
+            {
+                _checkTimer.Stop();
+                _checkTimer.Start();
+            };
+            FormClosed += (sender, e) => StopChecking();
+        }
+
+        private void StopChecking()
+        {
+            _checks++;
+            _checkTimer.Stop();
+        }
+
+        /// <summary>The check that is running, or the last one.</summary>
+        internal System.Threading.Tasks.Task Checking { get; private set; } = System.Threading.Tasks.Task.CompletedTask;
+
+        private void CheckNow()
+        {
+            _checkTimer.Stop();
+            Checking = CheckAsync(++_checks);
+        }
+
+        private async System.Threading.Tasks.Task CheckAsync(int check)
+        {
+            var (result, message) = await ExpressionCheck.CheckAsync(_Draw.ReportDocument, _node, _dataSet, scintilla1.Text);
+            if (check == _checks && !IsDisposed)
+                _checkLine.Show(result, message);
+        }
+
+        // Enter presses OK everywhere but in the tree, where it puts in what is picked.
+        protected override bool ProcessDialogKey(Keys keyData)
+        {
+            if (keyData == Keys.Enter && tvOp.Focused)
+            {
+                bCopy.PerformClick();
+                return true;
+            }
+            return base.ProcessDialogKey(keyData);
         }
 
 		void FillLexerByFields(DesignXmlDraw dxDraw)
@@ -449,21 +525,28 @@ namespace Majorsilence.Reporting.RdlDesign
             get { return resultExpression != null ? resultExpression : scintilla1.Text; }
         }
 
-        private void bCopy_Click(object sender, System.EventArgs e)
+        // What the picked entry of the tree puts in; null for one that only holds others.
+        private string Insertion()
         {
             if (tvOp.SelectedNode == null ||
             tvOp.SelectedNode.Parent == null ||
             tvOp.SelectedNode.Nodes.Count > 0)
-                return; // this is the top level nodes (Fields, Parameters, ...)
+                return null; // this is the top level nodes (Fields, Parameters, ...)
 
             TreeNode node = (TreeNode)tvOp.SelectedNode;
-            string t = string.Empty;
             // Josh: 6:21:10 Changed to add parent node name for grouped nodes (eg: Convert.ToByte(value))
             // and not to add it for the root functions (the non grouped).
             if (tvOp.Nodes.Contains(node.Parent))
-                t = node.Text;
+                return node.Text;
             else
-                t = node.Parent.Text + "." + node.Text;
+                return node.Parent.Text + "." + node.Text;
+        }
+
+        private void bCopy_Click(object sender, System.EventArgs e)
+        {
+            string t = Insertion();
+            if (t == null)
+                return;
 
             if (scintilla1.TextLength == 0)
                 t = "=" + t;

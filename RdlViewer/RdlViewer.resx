@@ -118,9 +118,6 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <assembly alias="System.Drawing" name="System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
-  <data name="_RunButton.Size" type="System.Drawing.Size, System.Drawing">
-    <value>90, 23</value>
-  </data>
   <assembly alias="mscorlib" name="mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" />
   <data name="_hScroll.TabIndex" type="System.Int32, mscorlib">
     <value>2</value>
@@ -149,9 +146,6 @@
   <data name="_vScroll.TabIndex" type="System.Int32, mscorlib">
     <value>3</value>
   </data>
-  <data name="_RunButton.TabIndex" type="System.Int32, mscorlib">
-    <value>1</value>
-  </data>
   <data name="&gt;&gt;_vScroll.Parent" xml:space="preserve">
     <value>$this</value>
   </data>
@@ -160,12 +154,6 @@
   </data>
   <data name="_vScroll.Size" type="System.Drawing.Size, System.Drawing">
     <value>17, 80</value>
-  </data>
-  <data name="&gt;&gt;_RunButton.Name" xml:space="preserve">
-    <value>_RunButton</value>
-  </data>
-  <data name="&gt;&gt;_RunButton.ZOrder" xml:space="preserve">
-    <value>2</value>
   </data>
   <data name="&gt;&gt;_DrawPanel.Name" xml:space="preserve">
     <value>_DrawPanel</value>
@@ -188,14 +176,8 @@
   <data name="&gt;&gt;_vScroll.Type" xml:space="preserve">
     <value>System.Windows.Forms.VScrollBar, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
-  <data name="_RunButton.Location" type="System.Drawing.Point, System.Drawing">
-    <value>454, 14</value>
-  </data>
   <data name="&gt;&gt;_DrawPanel.ZOrder" xml:space="preserve">
     <value>3</value>
-  </data>
-  <data name="&gt;&gt;_RunButton.Parent" xml:space="preserve">
-    <value>$this</value>
   </data>
   <data name="_vScroll.Location" type="System.Drawing.Point, System.Drawing">
     <value>541, 142</value>
@@ -205,9 +187,6 @@
   </data>
   <data name="&gt;&gt;_hScroll.Type" xml:space="preserve">
     <value>System.Windows.Forms.HScrollBar, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;_RunButton.Type" xml:space="preserve">
-    <value>System.Windows.Forms.Button, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="_DrawPanel.TabIndex" type="System.Int32, mscorlib">
     <value>0</value>
@@ -219,9 +198,6 @@
     <value>RdlViewer</value>
   </data>
   <assembly alias="System.Windows.Forms" name="System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" />
-  <data name="_RunButton.FlatStyle" type="System.Windows.Forms.FlatStyle, System.Windows.Forms">
-    <value>Flat</value>
-  </data>
   <metadata name="$this.Localizable" type="System.Boolean, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">
     <value>True</value>
   </metadata>

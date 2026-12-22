@@ -64,6 +64,8 @@
 	<ItemGroup>
 		<PackageReference Include="Majorsilence.Forms" />
 		<PackageReference Include="Majorsilence.Forms.Drawing.Common" />
+		<!-- Graphics.FromCanvas (RenderSvg): the SkiaSharp-typed members of the core moved here in 26.12. -->
+		<PackageReference Include="Majorsilence.Forms.Skia" />
 	</ItemGroup>
 	<ItemGroup>
 		<EmbeddedResource Update="Resources\Strings.resx">

@@ -11,6 +11,7 @@ using System.IO;
 using Majorsilence.Reporting.Rdl;
 using Majorsilence.Reporting.RdlDesign.Resources;
 using System.Threading.Tasks;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -28,6 +29,9 @@ namespace Majorsilence.Reporting.RdlDesign
 
             // This call is required by the Windows.Forms Form Designer.
             InitializeComponent();
+            DialogStyle.Arrange(this, DesignerDialogs.Header(this, Commands.DesignerCommandIds.InsertSubreport, "Dialog.DrillParameters.About"),
+                new DialogRows().Field(label1, tbReportFile, bFile, bRefreshParms).Fill(140, dgParms),
+                bOK, bCancel, new System.Drawing.Size(560, 380), true);
 
             // Initialize form using the style node values
             InitValues(parameters);

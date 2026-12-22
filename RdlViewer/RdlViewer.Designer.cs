@@ -11,8 +11,6 @@ namespace Majorsilence.Reporting.RdlViewer
 
 private ToolTip _vScrollToolTip;
 private PageDrawing _DrawPanel;
-private Button _RunButton;
-private PictureBox _WarningButton;
 private ScrollableControl _ParameterPanel;
 private RdlViewerFind _FindCtl;
 
@@ -26,18 +24,10 @@ private void InitializeComponent()
 {
 			Majorsilence.Forms.ComponentResourceManager resources = new Majorsilence.Forms.ComponentResourceManager(typeof(RdlViewer));
             this.DoubleBuffered = true;
-			this._RunButton = new Majorsilence.Forms.Button();
 			this._hScroll = new Majorsilence.Forms.HScrollBar();
 			this._vScroll = new Majorsilence.Forms.VScrollBar();
 			this._DrawPanel = new Majorsilence.Reporting.RdlViewer.PageDrawing();
 			this.SuspendLayout();
-			// 
-			// _RunButton
-			// 
-			resources.ApplyResources(this._RunButton, "_RunButton");
-			this._RunButton.Name = "_RunButton";
-			this._RunButton.UseVisualStyleBackColor = true;
-			this._RunButton.Click += new System.EventHandler(this.ParametersViewClick);
 			// 
 			// _hScroll
 			// 
@@ -65,7 +55,6 @@ private void InitializeComponent()
 			resources.ApplyResources(this, "$this");
 			this.Controls.Add(this._vScroll);
 			this.Controls.Add(this._hScroll);
-			this.Controls.Add(this._RunButton);
 			this.Controls.Add(this._DrawPanel);
 			this.Name = "RdlViewer";
 			this.ResumeLayout(false);

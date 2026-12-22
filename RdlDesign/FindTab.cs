@@ -4,6 +4,7 @@ using System.Collections;
 using System.ComponentModel;
 using Majorsilence.Forms;
 using Majorsilence.Reporting.RdlDesign.Resources;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -18,10 +19,7 @@ namespace Majorsilence.Reporting.RdlDesign
             // Required for Windows Form Designer support
             //
             InitializeComponent();
-
-            this.AcceptButton = btnNext;
-            this.CancelButton = btnCancel;
-            txtFind.Focus();
+            LayOut();
         }
 
         internal FindTab(RdlEditPreview pad)
@@ -29,11 +27,57 @@ namespace Majorsilence.Reporting.RdlDesign
             rdlEdit = pad;
 			rdlEdit.FindTab = this;
             InitializeComponent();
-
-            this.AcceptButton = btnNext;
-            this.CancelButton = btnCancel;
-            txtFind.Focus();
+            LayOut();
 		}
+
+        private DialogFooter _footer;
+
+        // The buttons of the three pages share the row at the bottom; those of the page that shows are there.
+        private void LayOut()
+        {
+            Add(tabFind, Commands.DesignerCommandIds.EditFind, new DialogRows()
+                .Field(label1, txtFind)
+                .Under(chkCase)
+                .Field(new Label { Text = groupBox1.Text }, new DialogRows().Line(radioDown, radioUp)));
+            Add(tabReplace, Commands.DesignerCommandIds.EditReplace, new DialogRows()
+                .Field(label3, txtFindR)
+                .Field(label2, txtReplace)
+                .Under(chkMatchCase));
+            Add(tabGoTo, Commands.DesignerCommandIds.EditGoTo, new DialogRows()
+                .Field(label4, txtLine));
+
+            _footer = DialogStyle.Arrange(this, null, tcFRG, btnNext, btnCancel, new System.Drawing.Size(620, 250),
+                between: new[] { bCloseReplace, btnReplaceAll, btnReplace, btnFindNext, bCloseGoto, btnGoto });
+            ShowButtons();
+        }
+
+        private void Add(TabPage page, string iconKey, DialogRows rows)
+        {
+            page.Controls.Clear();
+            rows.Dock = DockStyle.Fill;
+            page.Controls.Add(rows);
+            tcFRG.Add(page, null, DesignerDialogs.Picture(iconKey));
+        }
+
+        private void ShowButtons()
+        {
+            TabPage page = tcFRG.SelectedTab;
+            btnCancel.Visible = btnNext.Visible = page == tabFind;
+            bCloseReplace.Visible = btnReplaceAll.Visible = btnReplace.Visible = btnFindNext.Visible = page == tabReplace;
+            bCloseGoto.Visible = btnGoto.Visible = page == tabGoTo;
+            Button accept = page == tabReplace ? btnFindNext : page == tabGoTo ? btnGoto : btnNext;
+            AcceptButton = accept;
+            CancelButton = page == tabReplace ? bCloseReplace : page == tabGoTo ? bCloseGoto : btnCancel;
+            _footer.Primary = accept;
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            FocusField();
+        }
+
+        private void FocusField() => (tcFRG.SelectedTab == tabReplace ? txtFindR : tcFRG.SelectedTab == tabGoTo ? txtLine : txtFind).Focus();
 
         private void btnNext_Click(object sender, System.EventArgs e)
         {
@@ -106,31 +150,10 @@ namespace Majorsilence.Reporting.RdlDesign
 
         private void tcFRG_SelectedIndexChanged(object sender, System.EventArgs e)
         {
-            TabControl tc = (TabControl)sender;
-            string tag = (string)tc.TabPages[tc.SelectedIndex].Tag;
-            switch (tag)
-            {
-                case "find":
-                    this.AcceptButton = btnNext;
-                    this.CancelButton = btnCancel;
-                    txtFind.Focus();
-                    break;
-                case "replace":
-                    this.AcceptButton = this.btnFindNext;
-                    this.CancelButton = this.bCloseReplace;
-                    txtFindR.Focus();
-                    break;
-                case "goto":
-                    this.AcceptButton = btnGoto;
-                    this.CancelButton = this.bCloseGoto;
-                    txtLine.Focus();
-                    break;
-            }
-        }
-
-        private void tcFRG_Enter(object sender, System.EventArgs e)
-        {
-            tcFRG_SelectedIndexChanged(this.tcFRG, new EventArgs());
+            ShowButtons();
+            // with the arrow keys the list keeps the keyboard, so that the next arrow goes on from there
+            if (!tcFRG.List.Focused)
+                FocusField();
         }
 
 		private void FindTab_FormClosed(object sender, FormClosedEventArgs e)

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using Majorsilence.Forms;
-using SkiaSharp;
 
 namespace Majorsilence.Reporting.RdlViewer
 {
@@ -34,6 +33,7 @@ namespace Majorsilence.Reporting.RdlViewer
             "--rdl-band-text",
             "--rdl-decorator",
             "--rdl-decorator-border",
+            "--rdl-error",
             "--rdl-expression-hover",
             "--rdl-find-close-background",
             "--rdl-find-status",
@@ -64,6 +64,7 @@ namespace Majorsilence.Reporting.RdlViewer
             "--rdl-syntax-system",
             "--rdl-syntax-tag",
             "--rdl-text",
+            "--rdl-warning",
             "--rdl-zoom-background",
         };
 
@@ -123,8 +124,8 @@ namespace Majorsilence.Reporting.RdlViewer
             });
         }
 
-        /// <summary>Converts a Forms theme token to a System.Drawing colour.</summary>
-        public static Color FromToken(SKColor c) => Color.FromArgb(c.Alpha, c.Red, c.Green, c.Blue);
+        /// <summary>A Forms theme token as a plain ARGB System.Drawing colour.</summary>
+        public static Color FromToken(Color c) => Color.FromArgb(c.A, c.R, c.G, c.B);
 
         // The stylesheets whose variables apply: the current scope's own; none when the scope has a full
         // theme without a stylesheet (a built-in one); otherwise the application's, as for its tokens.
@@ -160,8 +161,8 @@ namespace Majorsilence.Reporting.RdlViewer
             return false;
         }
 
-        private static float Luminance(SKColor c) =>
-            (0.2126f * c.Red + 0.7152f * c.Green + 0.0722f * c.Blue) / 255f;
+        private static float Luminance(Color c) =>
+            (0.2126f * c.R + 0.7152f * c.G + 0.0722f * c.B) / 255f;
 
         // ---- Viewer colours ----
 
@@ -182,5 +183,11 @@ namespace Majorsilence.Reporting.RdlViewer
 
         /// <summary>Text drawn on the control itself, such as a render error.</summary>
         public static Color Text => Resolve("--rdl-text", Color.Black, () => FromToken(Theme.ForegroundColor));
+
+        /// <summary>The report's warnings: their count on the toolbar and beside the parameters.</summary>
+        public static Color Warning => Resolve("--rdl-warning", Color.FromArgb(0x9A, 0x5B, 0x00), () => Color.FromArgb(0xF0, 0xB9, 0x5A));
+
+        /// <summary>What went wrong: a value a report cannot run with, a report that could not be rendered.</summary>
+        public static Color Error => Resolve("--rdl-error", Color.FromArgb(0xB3, 0x26, 0x1E), () => Color.FromArgb(0xFF, 0x8A, 0x80));
     }
 }

@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition" xmlns:rd="http://schemas.microsoft.com/SQLServer/reporting/reportdesigner">
+  <Description>Regional sales</Description>
+  <Author>Someone</Author>
+  <Width>7.5in</Width>
+  <PageWidth>8.5in</PageWidth>
+  <PageHeight>11in</PageHeight>
+  <DataSources>
+    <DataSource Name="DS1">
+      <ConnectionProperties>
+        <DataProvider>SQLite</DataProvider>
+        <ConnectString>Data Source=a.db</ConnectString>
+        <Prompt>Who are you?</Prompt>
+      </ConnectionProperties>
+    </DataSource>
+    <DataSource Name="Shared">
+      <DataSourceReference>common/warehouse</DataSourceReference>
+    </DataSource>
+  </DataSources>
+  <DataSets>
+    <DataSet Name="Sales">
+      <Query>
+        <DataSourceName>DS1</DataSourceName>
+        <CommandText>SELECT Region, Total FROM Sales WHERE Total &lt; @Most</CommandText>
+        <Timeout>30</Timeout>
+        <QueryParameters>
+          <QueryParameter Name="@Most">
+            <Value>=Parameters!Most</Value>
+          </QueryParameter>
+        </QueryParameters>
+      </Query>
+      <Fields>
+        <Field Name="Region">
+          <DataField>Region</DataField>
+          <rd:TypeName>System.String</rd:TypeName>
+        </Field>
+        <Field Name="Total">
+          <DataField>Total</DataField>
+          <rd:TypeName>System.Decimal</rd:TypeName>
+        </Field>
+        <Field Name="Twice">
+          <Value>=Fields!Total.Value * 2</Value>
+        </Field>
+      </Fields>
+    </DataSet>
+  </DataSets>
+  <ReportParameters>
+    <ReportParameter Name="Most">
+      <DataType>Integer</DataType>
+      <Prompt>At most</Prompt>
+    </ReportParameter>
+  </ReportParameters>
+  <Body>
+    <Height>4in</Height>
+    <ReportItems>
+      <Textbox Name="Title">
+        <Top>0.25in</Top>
+        <Left>0.25in</Left>
+        <Width>3in</Width>
+        <Height>0.35in</Height>
+        <Value>Regional sales</Value>
+        <Style>
+          <FontSize>16pt</FontSize>
+          <Color>Navy</Color>
+        </Style>
+      </Textbox>
+      <Rectangle Name="Box">
+        <Top>0.7in</Top>
+        <Left>0.25in</Left>
+        <Width>3in</Width>
+        <Height>0.3in</Height>
+      </Rectangle>
+      <Line Name="Rule">
+        <Top>0.6in</Top>
+        <Left>0.25in</Left>
+        <Width>3in</Width>
+        <Height>0in</Height>
+      </Line>
+      <Image Name="Logo">
+        <Top>0.1in</Top>
+        <Left>4in</Left>
+        <Width>1in</Width>
+        <Height>0.5in</Height>
+        <Source>External</Source>
+        <Value>logo.png</Value>
+      </Image>
+      <Subreport Name="Sub">
+        <Top>3in</Top>
+        <Left>4in</Left>
+        <Width>1in</Width>
+        <Height>0.5in</Height>
+        <ReportName>Detail</ReportName>
+      </Subreport>
+      <List Name="Regions">
+        <DataSetName>Sales</DataSetName>
+        <Top>3in</Top>
+        <Left>0.5in</Left>
+        <Width>3in</Width>
+        <Height>0.5in</Height>
+        <Style xmlns="">
+          <BorderStyle />
+          <BorderColor />
+          <BorderWidth />
+        </Style>
+      </List>
+      <Chart Name="Trend">
+        <DataSetName>Sales</DataSetName>
+        <Top>1in</Top>
+        <Left>4in</Left>
+        <Width>3in</Width>
+        <Height>1.5in</Height>
+        <Type>Column</Type>
+        <Subtype>Plain</Subtype>
+        <CategoryGroupings>
+          <CategoryGrouping>
+            <DynamicCategories>
+              <Grouping Name="DynamicCategoriesGroup1">
+                <GroupExpressions>
+                  <GroupExpression>=Fields!Region.Value</GroupExpression>
+                </GroupExpressions>
+              </Grouping>
+            </DynamicCategories>
+          </CategoryGrouping>
+        </CategoryGroupings>
+        <ChartData>
+          <ChartSeries>
+            <DataPoints>
+              <DataPoint>
+                <DataValues>
+                  <DataValue>
+                    <Value>=Sum(Fields!Total.Value)</Value>
+                  </DataValue>
+                </DataValues>
+              </DataPoint>
+            </DataPoints>
+          </ChartSeries>
+        </ChartData>
+      </Chart>
+      <Matrix Name="Cross">
+        <DataSetName>Sales</DataSetName>
+        <Top>3.5in</Top>
+        <Left>0.25in</Left>
+        <Corner>
+          <ReportItems>
+            <Textbox Name="Corner">
+              <Value />
+            </Textbox>
+          </ReportItems>
+        </Corner>
+        <ColumnGroupings>
+          <ColumnGrouping>
+            <Height>12pt</Height>
+            <DynamicColumns>
+              <Grouping Name="DynamicColumnsGroup1">
+                <GroupExpressions>
+                  <GroupExpression>=Fields!Region.Value</GroupExpression>
+                </GroupExpressions>
+              </Grouping>
+              <ReportItems>
+                <Textbox Name="mc">
+                  <Value>=Fields!Region.Value</Value>
+                </Textbox>
+              </ReportItems>
+            </DynamicColumns>
+          </ColumnGrouping>
+        </ColumnGroupings>
+        <RowGroupings>
+          <RowGrouping>
+            <Width>1in</Width>
+            <DynamicRows>
+              <Grouping Name="DynamicRowsGroup1">
+                <GroupExpressions>
+                  <GroupExpression>=Fields!Region.Value</GroupExpression>
+                </GroupExpressions>
+              </Grouping>
+              <ReportItems>
+                <Textbox Name="mr">
+                  <Value>=Fields!Region.Value</Value>
+                </Textbox>
+              </ReportItems>
+            </DynamicRows>
+          </RowGrouping>
+        </RowGroupings>
+        <MatrixColumns>
+          <MatrixColumn>
+            <Width>1in</Width>
+          </MatrixColumn>
+        </MatrixColumns>
+        <MatrixRows>
+          <MatrixRow>
+            <Height>12pt</Height>
+            <MatrixCells>
+              <MatrixCell>
+                <ReportItems>
+                  <Textbox Name="md">
+                    <Value>=Sum(Fields!Total.Value)</Value>
+                  </Textbox>
+                </ReportItems>
+              </MatrixCell>
+            </MatrixCells>
+          </MatrixRow>
+        </MatrixRows>
+      </Matrix>
+      <Table Name="SalesTable">
+        <DataSetName>Sales</DataSetName>
+        <Top>1.5in</Top>
+        <Left>0.25in</Left>
+        <TableColumns>
+          <TableColumn>
+            <Width>2in</Width>
+          </TableColumn>
+        </TableColumns>
+        <Header>
+          <TableRows>
+            <TableRow>
+              <Height>0.3in</Height>
+              <TableCells>
+                <TableCell>
+                  <ReportItems>
+                    <Textbox Name="hRegion">
+                      <Value>Region</Value>
+                    </Textbox>
+                  </ReportItems>
+                </TableCell>
+              </TableCells>
+            </TableRow>
+          </TableRows>
+        </Header>
+        <Details>
+          <TableRows>
+            <TableRow>
+              <Height>0.3in</Height>
+              <TableCells>
+                <TableCell>
+                  <ReportItems>
+                    <Textbox Name="txtRegion">
+                      <Value>=Fields!Region.Value</Value>
+                    </Textbox>
+                  </ReportItems>
+                </TableCell>
+              </TableCells>
+            </TableRow>
+          </TableRows>
+        </Details>
+      </Table>
+    </ReportItems>
+  </Body>
+  <PageHeader xmlns="">
+    <Height>0pt</Height>
+  </PageHeader>
+  <PageFooter xmlns="">
+    <Height>0pt</Height>
+  </PageFooter>
+</Report>

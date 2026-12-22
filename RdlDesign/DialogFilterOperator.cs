@@ -8,6 +8,8 @@ using System.Text;
 using System.Reflection;
 using Majorsilence.Reporting.Rdl;
 using Majorsilence.Reporting.RdlDesign.Resources;
+using Majorsilence.Reporting.RdlViewer.Shell;
+using Majorsilence.Reporting.RdlDesign.Icons;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -23,6 +25,8 @@ namespace Majorsilence.Reporting.RdlDesign
             // Required for Windows Form Designer support
             //
             InitializeComponent();
+            DialogStyle.Arrange(this, DesignerDialogs.Header(this, DesignerIcons.DialogFilters, lOp.Text),
+                new DialogRows().Fill(150, cbOperator), bOK, bCancel, new System.Drawing.Size(340, 300), true);
 
             if (op != null && op.Length > 0)
                 cbOperator.Text = op;

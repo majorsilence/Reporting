@@ -15,21 +15,24 @@ using System.Globalization;
 using System.Xml;
 using Majorsilence.Forms.Printing;
 using System.Threading.Tasks;
+using Majorsilence.Reporting.RdlDesign.Commands;
+using Ids = Majorsilence.Reporting.RdlDesign.Commands.DesignerCommandIds;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
+    /// <summary>
+    /// The report designer as a control a host application puts on its own form: one report, with
+    /// the designer window's ribbon (Home, Insert, Layout, Data, View), expression row and status
+    /// bar, less what only a window of many reports has (the report tabs and "+", Recent Files,
+    /// Options, Help).
+    /// </summary>
     public partial class RdlUserControl : UserControl
     {
-
-
         private Rdl.NeedPassword _GetPassword;
         private bool bGotPassword = false;
         private string _DataSourceReferencePassword = null;
         public delegate void RdlChangeHandler(object sender, EventArgs e);
 
-        private ToolStripButton ctlInsertCurrent = null;
-        private ToolStripMenuItem ctlMenuInsertCurrent = null;
-        bool bSuppressChange = false;
         private bool _ShowProperties = true;
 
         public event RdlDesign.RdlDesignerSavedFileEventHandler SavedFileEvent;
@@ -58,54 +61,91 @@ namespace Majorsilence.Reporting.RdlDesign
         public event EventHandler<DesignerDataSetCommandEventArgs> DataSetPropertiesRequested;
 
         /// <summary>
-        /// Gives this designer a theme of its own -- a built-in theme name (Default, Light, Dark, Classic,
-        /// Aero) or <see cref="DesignerTheme.Custom"/> with a CSS file -- leaving the rest of the host
+        /// Gives this designer a theme of its own -- one of <see cref="DesignerTheme.BuiltInNames"/>
+        /// (Modern Light, Modern Dark, Default, Light, Dark, Classic, Aero) or <see cref="DesignerTheme.Custom"/> with a CSS file -- leaving the rest of the host
         /// application on its theme. Creates the control's <see cref="Control.ThemeScope"/> when it has none.
         /// Never throws for a bad theme; see <see cref="DesignerTheme.Apply"/>.
         /// </summary>
         public DesignerThemeResult UseTheme(string theme, string cssPath = null)
-            => DesignerTheme.ApplyTo(EnsureThemeScope(), theme, cssPath);
+            => Themed(DesignerTheme.ApplyTo(EnsureThemeScope(), theme, cssPath));
 
         /// <summary>As <see cref="UseTheme"/>, from CSS theme text (Majorsilence.Forms docs/theming.md, plus <c>--rdl-*</c> variables).</summary>
         public DesignerThemeResult UseThemeCss(string css)
-            => DesignerTheme.ApplyCssTo(EnsureThemeScope(), css);
+            => Themed(DesignerTheme.ApplyCssTo(EnsureThemeScope(), css));
 
         private ThemeScope EnsureThemeScope() => ThemeScope ??= new ThemeScope();
 
-        // The older toolbar bitmaps have a variant for dark themes (#526).
+        // The ribbon's pictures are drawn in the theme's text colour: a theme of the control's own
+        // draws them again, as a change of the application's theme does (OnThemeChanged).
+        private DesignerThemeResult Themed(DesignerThemeResult result)
+        {
+            ThemeChangedHere();
+            Invalidate(true);
+            return result;
+        }
+
+        private void ThemeChangedHere()
+        {
+            _chrome?.ApplyShellIcons();
+            _chrome?.ApplyFieldColors();
+        }
+
         protected override void OnThemeChanged(EventArgs e)
         {
-            ToolbarIconTheme.Apply(this, mainTB, toolStrip1);
+            ThemeChangedHere();
             base.OnThemeChanged(e);
         }
 
+        // In another parent the control may be under another theme and on another display.
         protected override void OnParentChanged(EventArgs e)
         {
-            ToolbarIconTheme.Apply(this, mainTB, toolStrip1);      // the parent's scope may be another theme
+            ThemeChangedHere();
             base.OnParentChanged(e);
+        }
+
+        /// <summary>Draws the ribbon's pictures for the display the control is shown on, which it knows once it is.</summary>
+        protected override void OnLoad(EventArgs e)
+        {
+            _chrome?.ApplyShellIcons();
+            base.OnLoad(e);
+        }
+
+        /// <summary>Draws the ribbon's pictures again for the display's new scale.</summary>
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            _chrome?.ApplyShellIcons();
+            base.OnDpiChangedAfterParent(e);
         }
 
         public RdlUserControl()
         {
             InitializeComponent();
-            ToolbarIconTheme.Register(mainTB, toolStrip1);
-            ToolbarIconTheme.Apply(this, mainTB, toolStrip1);
 
+            _chrome = new DesignerChrome(new ChromeHost(this), new DesignerChromeOptions { DocumentRowHeight = DocumentRowHeight }, components);
+            RegisterCommands();
+            BuildShell();
 
             _GetPassword = new Rdl.NeedPassword(this.GetPassword);
 
-
-            rdlEditPreview1.OnSelectionChanged += SelectionChanged;
-            rdlEditPreview1.OnReportItemInserted += ReportItemInserted;
-            rdlEditPreview1.OnInsertCancelled += ReportItemInserted;
+            rdlEditPreview1.OnSelectionChanged += (sender, e) => _chrome.SelectionChanged();
+            rdlEditPreview1.OnReportItemInserted += (sender, e) => _chrome.ReportItemInserted();
+            rdlEditPreview1.OnInsertCancelled += (sender, e) => _chrome.ReportItemInserted();
             rdlEditPreview1.OnOpenSubreport += OpenSubReportEvent;
-            rdlEditPreview1.OnSelectionMoved += SelectionMoved;
+            rdlEditPreview1.OnSelectionMoved += (sender, e) => _chrome.SelectionMoved();
+            rdlEditPreview1.OnHeightChanged += _chrome.HeightChanged;
             rdlEditPreview1.OnDesignTabChanged += DesignTabChanged;
             rdlEditPreview1.OnRdlChanged += (sender, e) => RdlChanged?.Invoke(this, e);
             mainProperties.HidePropertiesClicked += delegate(object sender, EventArgs e)
             {
                 ShowProperties(!_ShowProperties);
             };
+
+            // The properties panel starts as wide as the designer window's (its Common view is laid
+            // out for it) and keeps that width as the control is resized; the splitter still moves.
+            splitContainer1.FixedPanel = FixedPanel.Panel2;
+            splitContainer1.SplitterDistance = Math.Max(0, splitContainer1.Width - splitContainer1.SplitterWidth - PanelPalette.PanelWidth);
+
+            DesignTabChanged(this, EventArgs.Empty);    // the ribbon shows the state the control starts in
         }
 
 
@@ -163,6 +203,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 _SourceFile = value;
                 string rdl = GetRdlSource();
                 this.rdlEditPreview1.SetRdlText(rdl == null ? "" : rdl);
+                ReportLoaded();
             }
         }
 
@@ -192,7 +233,11 @@ namespace Majorsilence.Reporting.RdlDesign
         public string SourceRdl
         {
             get { return this.rdlEditPreview1.GetRdlText(); }
-            set { this.rdlEditPreview1.SetRdlText(value); }
+            set
+            {
+                this.rdlEditPreview1.SetRdlText(value);
+                ReportLoaded();
+            }
         }
 
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -208,9 +253,11 @@ namespace Majorsilence.Reporting.RdlDesign
         private IDesignerIconProvider _IconProvider;
 
         /// <summary>
-        /// Lets a host application override individual toolbar/menu icons on this designer instance,
-        /// keeping the built-in defaults for any icon it doesn't override (issue #468). No provider (the
-        /// default) means identical behavior to before this property existed.
+        /// Lets a host application override individual icons of this designer -- its ribbon, File menu
+        /// and the row above the ribbon -- keeping the built-in Lucide icons for any it doesn't
+        /// override (issue #468). The names it is asked for are the designer window's: see
+        /// <see cref="IDesignerIconProvider"/>. No provider (the default) means the built-in icons
+        /// throughout; setting it to null again puts them back.
         /// </summary>
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public IDesignerIconProvider IconProvider
@@ -219,7 +266,7 @@ namespace Majorsilence.Reporting.RdlDesign
             set
             {
                 _IconProvider = value;
-                DesignerIconResolver.Apply(value, mainTB, toolStrip1);
+                _chrome.ApplyIconProvider();
             }
         }
 
@@ -260,7 +307,8 @@ namespace Majorsilence.Reporting.RdlDesign
         public bool NewReportHideConnectionTab { get; set; }
         public DialogDatabase.ConnectionType NewReportConnectionType { get; set; } = DialogDatabase.ConnectionType.MSSQL;
 
-        private void newToolStripButton1_Click(object sender, EventArgs e)
+        // File, New: the New Report wizard, with the connection and parameters the host preset.
+        private void NewReport()
         {
             using (DialogDatabase dlgDB = new DialogDatabase(this))
             {
@@ -276,7 +324,7 @@ namespace Majorsilence.Reporting.RdlDesign
                     return;
                 string rdl = dlgDB.ResultReport;
 
-                // Create the MDI child using the RDL syntax the wizard generates
+                // Load the report the wizard generated
                 LoadReport(null, rdl, false);
          
 
@@ -360,7 +408,7 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
 
-        // Create an MDI child.   Only creates it if not already open.
+        // Loads a report into the control, from its file or from RDL text.
         private void LoadReport(Uri file, string rdl, bool bMenuUpdate)
         {
 
@@ -439,24 +487,6 @@ namespace Majorsilence.Reporting.RdlDesign
             set { rdlEditPreview1.ZoomMode = value; }
         }
 
-        private void ReportItemInserted(object sender, System.EventArgs e)
-        {
-
-            // turn off the current selection after an item is inserted
-            if (ctlInsertCurrent != null)
-            {
-                ctlInsertCurrent.Checked = false;
-                CurrentInsert = null;
-                ctlInsertCurrent = null;
-            }
-            if (ctlMenuInsertCurrent != null)
-            {
-                ctlMenuInsertCurrent.Checked = false;
-                CurrentInsert = null;
-                ctlMenuInsertCurrent = null;
-            }
-        }
-
         private void OpenSubReportEvent(object sender, SubReportEventArgs e)
         {
   
@@ -473,325 +503,29 @@ namespace Majorsilence.Reporting.RdlDesign
             LoadReport(file, null, true);
         }
 
-        private void SelectionMoved(object sender, System.EventArgs e)
+        // The report shows another view: the properties panel shows the selection in Design only,
+        // and the ribbon shell follows the view as the designer window's does.
+        private void DesignTabChanged(object sender, EventArgs e)
         {
-            SetStatusNameAndPosition();
-        }
-
-        private async void SelectionChanged(object sender, System.EventArgs e)
-        {
-            // handle edit tab first
-            if (rdlEditPreview1.DesignTab == DesignTabs.Edit)
-            {
-                SetStatusNameAndPosition();
-                return;
-            }
-
-            bSuppressChange = true;			// don't process changes in status bar
-            try
-            {
-                SetStatusNameAndPosition();
-                this.EnableEditTextBox();	// handling enabling/disabling of textbox
-
-                StyleInfo si = await rdlEditPreview1.GetSelectedStyleAsync();
-                if (si == null)
-                    return;
-
-                if (centerAlignToolStripButton2 != null)
-                    centerAlignToolStripButton2.Checked = si.TextAlign == TextAlignEnum.Center ? true : false;
-                if (leftAlignToolStripButton2 != null)
-                    leftAlignToolStripButton2.Checked = si.TextAlign == TextAlignEnum.Left ? true : false;
-                if (rightAlignToolStripButton3 != null)
-                    rightAlignToolStripButton3.Checked = si.TextAlign == TextAlignEnum.Right ? true : false;
-                if (boldToolStripButton1 != null)
-                    boldToolStripButton1.Checked = si.IsFontBold() ? true : false;
-                if (italiacToolStripButton1 != null)
-                    italiacToolStripButton1.Checked = si.FontStyle == FontStyleEnum.Italic ? true : false;
-                if (underlineToolStripButton2 != null)
-                    underlineToolStripButton2.Checked = si.TextDecoration == TextDecorationEnum.Underline ? true : false;
-                if (fontToolStripComboBox1 != null)
-                    fontToolStripComboBox1.Text = si.FontFamily;
-                if (fontSizeToolStripComboBox1 != null)
-                {
-                    string rs = string.Format(NumberFormatInfo.InvariantInfo, "{0:0.#}", si.FontSize);
-                    fontSizeToolStripComboBox1.Text = rs;
-                }
-                if (foreColorPicker1 != null)
-                {
-                    foreColorPicker1.Text = si.Color.IsEmpty ? si.ColorText : Majorsilence.Forms.ColorTranslator.ToHtml(si.Color);
-                }
-                if (backColorPicker1 != null)
-                {
-                    backColorPicker1.Text = si.BackgroundColor.IsEmpty ? si.BackgroundColorText : Majorsilence.Forms.ColorTranslator.ToHtml(si.BackgroundColor);
-                }
-            }
-            finally
-            {
-                bSuppressChange = false;
-            }
-        }
-
-        private void DesignTabChanged(object sender, System.EventArgs e)
-        {
-            bool bEnableEdit = false;
-            bool bEnableDesign = false;
-            bool bEnablePreview = false;
-            bool bShowProp = _ShowProperties;
-            switch (rdlEditPreview1.DesignTab)
-            {
-                case DesignTabs.Edit:
-                    bEnableEdit = true;
-                    break;
-                case DesignTabs.Design:
-                    bEnableDesign = true;
-                    break;
-                case DesignTabs.Preview:
-                    bEnablePreview = true;
-                    break;
-            }
- 
-            ShowProperties(bShowProp);
-            if (leftAlignToolStripButton2 != null)
-            {
-                leftAlignToolStripButton2.Enabled = bEnableDesign;
-            }
-            if (centerAlignToolStripButton2 != null)
-            {
-                centerAlignToolStripButton2.Enabled = bEnableDesign;
-            }
-            if (rightAlignToolStripButton3 != null)
-            {
-                rightAlignToolStripButton3.Enabled = bEnableDesign;
-            }
-            if (boldToolStripButton1 != null)
-            {
-                boldToolStripButton1.Enabled = bEnableDesign;
-            }
-            if (italiacToolStripButton1 != null)
-            {
-                italiacToolStripButton1.Enabled = bEnableDesign;
-            }
-            if (underlineToolStripButton2 != null)
-            {
-                underlineToolStripButton2.Enabled = bEnableDesign;
-            }
-            if (fontToolStripComboBox1 != null)
-            {
-                fontToolStripComboBox1.Enabled = bEnableDesign;
-            }
-            if (fontSizeToolStripComboBox1 != null)
-            {
-                fontSizeToolStripComboBox1.Enabled = bEnableDesign;
-            }
-            if (foreColorPicker1 != null)
-            {
-                foreColorPicker1.Enabled = bEnableDesign;
-            }
-            if (backColorPicker1 != null)
-            {
-                backColorPicker1.Enabled = bEnableDesign;
-            }
-            if (cutToolStripButton1 != null)
-            {
-                cutToolStripButton1.Enabled = bEnableDesign | bEnableEdit;
-            }
-            if (copyToolStripButton1 != null)
-            {
-                copyToolStripButton1.Enabled = bEnableDesign | bEnableEdit | bEnablePreview;
-            }
-            if (undoToolStripButton1 != null)
-            {
-                undoToolStripButton1.Enabled = bEnableDesign | bEnableEdit;
-            }
-            if (pasteToolStripButton1 != null)
-            {
-                pasteToolStripButton1.Enabled = bEnableDesign | bEnableEdit;
-            }
-            if (printToolStripButton2 != null)
-            {
-                printToolStripButton2.Enabled = bEnablePreview;
-            }
-            if (textboxToolStripButton1 != null)
-            {
-                textboxToolStripButton1.Enabled = bEnableDesign;
-            }
-            if (selectToolStripButton2 != null)
-            {
-                selectToolStripButton2.Enabled = bEnablePreview;
-                selectToolStripButton2.Checked = SelectionTool;
-            }
-            if (chartToolStripButton1 != null)
-            {
-                chartToolStripButton1.Enabled = bEnableDesign;
-            }
-            if (rectangleToolStripButton1 != null)
-            {
-                rectangleToolStripButton1.Enabled = bEnableDesign;
-            }
-            if (tableToolStripButton1 != null)
-            {
-                tableToolStripButton1.Enabled = bEnableDesign;
-            }
-            if (matrixToolStripButton1 != null)
-            {
-                matrixToolStripButton1.Enabled = bEnableDesign;
-            }
-            if (listToolStripButton1 != null)
-            {
-                listToolStripButton1.Enabled = bEnableDesign;
-            }
-            if (lineToolStripButton1 != null)
-            {
-                lineToolStripButton1.Enabled = bEnableDesign;
-            }
-            if (imageToolStripButton1 != null)
-            {
-                imageToolStripButton1.Enabled = bEnableDesign;
-            }
-            if (subreportToolStripButton1 != null)
-            {
-                subreportToolStripButton1.Enabled = bEnableDesign;
-            }
-            if (pdfToolStripButton2 != null)
-            {
-                pdfToolStripButton2.Enabled = bEnablePreview;
-            }
-            if (TifToolStripButton2 != null)
-            {
-                TifToolStripButton2.Enabled = bEnablePreview;
-            }
-            if (SvgToolStripButton2 != null)
-            {
-                SvgToolStripButton2.Enabled = bEnablePreview;
-            }
-            if (PptxToolStripButton2 != null)
-            {
-                PptxToolStripButton2.Enabled = bEnablePreview;
-            }
-            if (XmlToolStripButton2 != null)
-            {
-                XmlToolStripButton2.Enabled = bEnablePreview;
-            }
-            if (htmlToolStripButton2 != null)
-            {
-                htmlToolStripButton2.Enabled = bEnablePreview;
-            }
-            if (MhtToolStripButton2 != null)
-            {
-                MhtToolStripButton2.Enabled = bEnablePreview;
-            }
-            if (CsvToolStripButton2 != null)
-            {
-                CsvToolStripButton2.Enabled = bEnablePreview;
-            }
-            if (excelToolStripButton2 != null)
-            {
-                excelToolStripButton2.Enabled = bEnablePreview;
-            }
-            if (RtfToolStripButton2 != null)
-            {
-                RtfToolStripButton2.Enabled = bEnablePreview;
-            }
-            
-            this.EnableEditTextBox();
-
-            if (zoomToolStripComboBox1 != null)
-            {
-                zoomToolStripComboBox1.Enabled = bEnablePreview;
-                string zText = "Actual Size";
-
-                switch (ZoomMode)
-                {
-                    case ZoomEnum.FitWidth:
-                        zText = "Fit Width";
-                        break;
-                    case ZoomEnum.FitPage:
-                        zText = "Fit Page";
-                        break;
-                    case ZoomEnum.UseZoom:
-                        if (Zoom == 1)
-                            zText = "Actual Size";
-                        else
-                            zText = string.Format("{0:0}", Zoom * 100f);
-                        break;
-                }
-                zoomToolStripComboBox1.Text = zText;
-                
-            }
-            // when no active sheet
-            if (this.saveToolStripButton1 != null)
-                this.saveToolStripButton1.Enabled = true;
-
-            // Update the status and position information
-            SetStatusNameAndPosition();
-        }
-
-        private void EnableEditTextBox()
-        {
-
-            bool bEnable = false;
-
-            if (this.ctlEditTextbox == null ||
-              rdlEditPreview1.DesignTab != DesignTabs.Design || rdlEditPreview1.DrawCtl.SelectedCount != 1)
-            { }
-            else
-            {
-                XmlNode tn = rdlEditPreview1.DrawCtl.SelectedList[0] as XmlNode;
-                if (tn != null && tn.Name == "Textbox")
-                {
-                    ctlEditTextbox.Text = rdlEditPreview1.DrawCtl.GetElementValue(tn, "Value", "");
-                    bEnable = true;
-                }
-            }
-            if (ctlEditTextbox != null)
-            {
-                if (!bEnable)
-                    ctlEditTextbox.Text = "";
-                ctlEditTextbox.Enabled = bEnable;
-                fxToolStripLabel1.Enabled = bEnable;
-            }
-        }
-
-        private void SetStatusNameAndPosition()
-        {
-
-            SetProperties();
-
-
-            return;
-        }
-
-
-        private void SetProperties()
-        {
-            if (!_ShowProperties || rdlEditPreview1.DesignTab != DesignTabs.Design)
-                mainProperties.ResetSelection(null, null);
-            else
-                mainProperties.ResetSelection(rdlEditPreview1.DrawCtl, rdlEditPreview1.DesignCtl);
+            ShowProperties(_ShowProperties);
+            _chrome.DesignTabChanged();
         }
 
         internal void ShowProperties(bool bShow)
         {
             _ShowProperties = bShow;
-            if (!_ShowProperties || rdlEditPreview1.DesignTab != DesignTabs.Design)
-                mainProperties.ResetSelection(null, null);
-            else
-                mainProperties.ResetSelection(rdlEditPreview1.DrawCtl, rdlEditPreview1.DesignCtl);
+            // the selection on the design surface, or nothing outside Design or with no report loaded
+            _chrome.SetProperties();
 
+            // View, Properties shows the panel again once it is hidden
             mainProperties.Visible = splitContainer1.Panel2.Visible = _ShowProperties;
-            if (splitContainer1.Panel2.Visible == false)
-            {
-                splitContainer1.Panel2Collapsed = true;
-                splitContainer1.Panel2.Hide();
-                ButtonShowProperties.Visible = true;
-            }
-            else 
-            {
-                ButtonShowProperties.Visible = false;
-                splitContainer1.Panel2Collapsed = false;
+            splitContainer1.Panel2Collapsed = !_ShowProperties;
+            if (_ShowProperties)
                 splitContainer1.Panel2.Show();
-            }
+            else
+                splitContainer1.Panel2.Hide();
 
+            _chrome?.SyncCommandChecks();
         }
 
         public void ApplyStyleToSelected(string name, string v)
@@ -954,7 +688,8 @@ namespace Majorsilence.Reporting.RdlDesign
         public Task<bool> PrintWithDialog() => rdlEditPreview1.PrintWithDialog(FindForm());
 
 
-        private void openToolStripButton1_Click(object sender, EventArgs e)
+        // File, Open: the report the user chooses takes the place of the one in the control.
+        private void OpenReportWithDialog()
         {
             OpenFileDialog ofd = new OpenFileDialog();
 
@@ -1009,7 +744,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 }
                 ShowEditLines(true);
                 ShowReportItemOutline = this.ShowReportItemOutline;
-                ShowPreviewWaitDialog(false);
+                ShowPreviewWaitDialog(true);
 
 
             }
@@ -1219,199 +954,33 @@ namespace Majorsilence.Reporting.RdlDesign
             }
         }
 
-        private void saveToolStripButton1_Click(object sender, EventArgs e)
+        // File, Save: saved where it came from (Save As, when it came from no file), and the host told.
+        private void SaveReport()
         {
-
             if (!FileSave())
                 return;
 
-            if (this.SavedFileEvent != null)
-            {
-                this.SavedFileEvent(this, new RdlDesignerSavedFileEvent(SourceFile));
-            }
+            this.SavedFileEvent?.Invoke(this, new RdlDesignerSavedFileEvent(SourceFile));
 
             if (rdlEditPreview1.CanEdit)
-            {
                 rdlEditPreview1.ClearUndo();
-            }
-
-
-            return;
         }
 
-        private void cutToolStripButton1_Click(object sender, EventArgs e)
+        // File, Save As: as Save, under the name the user chooses.
+        private void SaveReportAs()
         {
-            if (this.ctlEditTextbox != null && ctlEditTextbox.Focused)
-            {
-                ctlEditTextbox.Cut();
-                return;
-            }
-
-            RdlEditPreview e1 = rdlEditPreview1;
-            if (e1 == null)
+            if (!FileSaveAs())
                 return;
 
-            if (e1.SelectionLength > 0)
-                e1.Cut();
+            this.SavedFileEvent?.Invoke(this, new RdlDesignerSavedFileEvent(SourceFile));
+
+            if (rdlEditPreview1.CanEdit)
+                rdlEditPreview1.ClearUndo();
         }
-
-
-        private void copyToolStripButton1_Click(object sender, EventArgs e)
-        {
-            if (this.ctlEditTextbox != null && ctlEditTextbox.Focused)
-            {
-                ctlEditTextbox.Copy();
-                return;
-            }
-
-            RdlEditPreview e1 = rdlEditPreview1;
-            if (e1 == null)
-                return;
-
-            if (e1.SelectionLength > 0)
-                e1.Copy();
-        }
-
-        private void pasteToolStripButton1_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void undoToolStripButton1_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        
-        private void lineToolStripButton1_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void ctlEditTextbox_Validated(object sender, EventArgs e)
-        {
-
-        }
-
-        private void ctlEditTextbox_KeyDown(object sender, KeyEventArgs e)
-        {
-
-        }
-
-        private void mainTB_ItemClicked(object sender, EventArgs e)
-        {
-
-        }
-
-
-        private void ToolStripButtons_Clicked(object sender, EventArgs e)
-        {
-            if (ctlInsertCurrent != null)
-                ctlInsertCurrent.Checked = false;
-
-            ToolStripButton ctl = (ToolStripButton)sender;
-            ctlInsertCurrent = ctl.Checked ? ctl : null;
-
-            CurrentInsert = ctlInsertCurrent == null ? null : (string)ctlInsertCurrent.Tag;
-        }
-
-        private void boldToolStripButton1_Click(object sender, EventArgs e)
-        {
-
-            ApplyStyleToSelected("FontWeight", boldToolStripButton1.Checked ? "Bold" : "Normal");
-            SetProperties();
-
-        }
-
-        private void italiacToolStripButton1_Click(object sender, EventArgs e)
-        {
-
-            ApplyStyleToSelected("FontStyle", italiacToolStripButton1.Checked ? "Italic" : "Normal");
-            SetProperties();
-
-        }
-
-        private void underlineToolStripButton2_Click(object sender, EventArgs e)
-        {
-
-            ApplyStyleToSelected("TextDecoration", underlineToolStripButton2.Checked ? "Underline" : "None");
-            SetProperties();
-        }
-
-        private void leftAlignToolStripButton2_Click(object sender, EventArgs e)
-        {
-            TextAlignEnum ta = TextAlignEnum.General;
-
-            if (sender == leftAlignToolStripButton2)
-            {
-                ta = TextAlignEnum.Left;
-                leftAlignToolStripButton2.Checked = true;
-                rightAlignToolStripButton3.Checked = centerAlignToolStripButton2.Checked = false;
-            }
-            else if (sender == rightAlignToolStripButton3)
-            {
-                ta = TextAlignEnum.Right;
-                rightAlignToolStripButton3.Checked = true;
-                leftAlignToolStripButton2.Checked = centerAlignToolStripButton2.Checked = false;
-            }
-            else if (sender == centerAlignToolStripButton2)
-            {
-                ta = TextAlignEnum.Center;
-                centerAlignToolStripButton2.Checked = true;
-                rightAlignToolStripButton3.Checked = leftAlignToolStripButton2.Checked = false;
-            }
-
-            ApplyStyleToSelected("TextAlign", ta.ToString());
-            SetProperties();
-
-        }
-
-        private void fontToolStripComboBox1_SelectedIndexChanged(object sender, EventArgs e)
-        {
-            if (!bSuppressChange && !string.IsNullOrWhiteSpace(fontToolStripComboBox1.Text))
-            {
-                ApplyStyleToSelected("FontFamily", fontToolStripComboBox1.Text);
-                SetProperties();
-            }
-        }
-
-        private void fontToolStripComboBox1_Validated(object sender, EventArgs e)
-        {
-            if (!bSuppressChange && !string.IsNullOrWhiteSpace(fontToolStripComboBox1.Text))
-            {
-                ApplyStyleToSelected("FontFamily", fontToolStripComboBox1.Text);
-                SetProperties();
-            }
-        }
-
-        private void fontSizeToolStripComboBox1_SelectedIndexChanged(object sender, EventArgs e)
-        {
-            if (!bSuppressChange && IsValidFontSizeText(fontSizeToolStripComboBox1.Text))
-            {
-                ApplyStyleToSelected("FontSize", fontSizeToolStripComboBox1.Text + "pt");
-                SetProperties();
-            }
-        }
-
-        private void fontSizeToolStripComboBox1_Validated(object sender, EventArgs e)
-        {
-            if (!bSuppressChange && IsValidFontSizeText(fontSizeToolStripComboBox1.Text))
-            {
-                ApplyStyleToSelected("FontSize", fontSizeToolStripComboBox1.Text + "pt");
-                SetProperties();
-            }
-        }
-
-        private static bool IsValidFontSizeText(string text)
-        {
-            return !string.IsNullOrWhiteSpace(text) &&
-                float.TryParse(text, System.Globalization.NumberStyles.Float, NumberFormatInfo.InvariantInfo, out float size) &&
-                size > 0;
-        }
-
 
         private bool isPrinting = false;
-        private async void printToolStripButton2_Click(object sender, EventArgs e)
+        // File, Print: one report at a time.
+        private async Task PrintReportAsync()
         {
 
             if (isPrinting == true)			// already printing
@@ -1433,135 +1002,6 @@ namespace Majorsilence.Reporting.RdlDesign
             {
                 isPrinting = false;
             }
-        }
-
-        private void zoomToolStripComboBox1_SelectedIndexChanged(object sender, EventArgs e)
-        {
-
-            switch (zoomToolStripComboBox1.Text)
-            {
-                case "Actual Size":
-                    Zoom = 1;
-                    break;
-                case "Fit Page":
-                    ZoomMode = ZoomEnum.FitPage;
-                    break;
-                case "Fit Width":
-                    ZoomMode = ZoomEnum.FitWidth;
-                    break;
-                default:
-                    string s = zoomToolStripComboBox1.Text.Substring(0, zoomToolStripComboBox1.Text.Length - 1);
-                    float z;
-                    try
-                    {
-                        z = Convert.ToSingle(s) / 100f;
-                        Zoom = z;
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show(this, ex.Message, Strings.RdlUserControl_Show_ZoomValueInvalid);
-                    }
-                    break;
-            }
-        }
-
-        private void selectToolStripButton2_Click(object sender, EventArgs e)
-        {
-            SelectionTool = selectToolStripButton2.Checked;
-
-        }
-
-        private async void pdfToolStripButton2_Click(object sender, EventArgs e)
-        {
-
-            await ExportAsync(Rdl.OutputPresentationType.PDF);
-
-        }
-
-        private async void htmlToolStripButton2_Click(object sender, EventArgs e)
-        {
-            await ExportAsync(Rdl.OutputPresentationType.HTML);
-        }
-
-        private async void excelToolStripButton2_Click(object sender, EventArgs e)
-        {
-            await ExportAsync(Rdl.OutputPresentationType.Excel2007);
-        }
-
-        private async void XmlToolStripButton2_Click(object sender, EventArgs e)
-        {
-            await ExportAsync(Rdl.OutputPresentationType.XML);
-        }
-
-        private async void MhtToolStripButton2_Click(object sender, EventArgs e)
-        {
-            await ExportAsync(Rdl.OutputPresentationType.MHTML);
-        }
-
-        private async void CsvToolStripButton2_Click(object sender, EventArgs e)
-        {
-            await ExportAsync(Rdl.OutputPresentationType.CSV);
-        }
-
-        private async void RtfToolStripButton2_Click(object sender, EventArgs e)
-        {
-            await ExportAsync(Rdl.OutputPresentationType.RTF);
-        }
-
-        private async void TifToolStripButton2_Click(object sender, EventArgs e)
-        {
-            await ExportAsync(Rdl.OutputPresentationType.TIF);
-        }
-
-        private async void SvgToolStripButton2_Click(object sender, EventArgs e)
-        {
-            await ExportAsync(Rdl.OutputPresentationType.SVG);
-        }
-
-        private async void PptxToolStripButton2_Click(object sender, EventArgs e)
-        {
-            await ExportAsync(Rdl.OutputPresentationType.PPTX);
-        }
-
-        private void foreColorPicker1_Validated(object sender, EventArgs e)
-        {
-            if (!bSuppressChange)
-            {
-                ApplyStyleToSelected("Color", foreColorPicker1.Text);
-                SetProperties();
-            }
-        }
-
-        private void foreColorPicker1_SelectedValueChanged(object sender, EventArgs e)
-        {
-            if (!bSuppressChange)
-            {
-                ApplyStyleToSelected("Color", foreColorPicker1.Text);
-                SetProperties();
-            }
-        }
-
-        private void backColorPicker1_Validated(object sender, EventArgs e)
-        {
-            if (!bSuppressChange)
-            {
-                ApplyStyleToSelected("BackgroundColor", backColorPicker1.Text);
-                SetProperties();
-            }
-        }
-
-        private void backColorPicker1_Click(object sender, EventArgs e)
-        {
-            if (!bSuppressChange)
-            {
-                ApplyStyleToSelected("BackgroundColor", backColorPicker1.Text);
-                SetProperties();
-            }
-        }
-
-        private void ButtonShowProperties_Click(object sender, EventArgs e)
-        {
-            ShowProperties(!_ShowProperties);
         }
 
     }

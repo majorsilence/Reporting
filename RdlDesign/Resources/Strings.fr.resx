@@ -710,12 +710,6 @@
     <data name="RdlEditPreview_ShowI_ReachedEndDocument" xml:space="preserve">
         <value>Atteint la fin du document.</value>
     </data>
-    <data name="RdlEditPreview_Show_ErrorFind" xml:space="preserve">
-        <value>Veuillez réessayer. Erreur lors de la recherche : {0}</value>
-    </data>
-    <data name="RdlEditPreview_Show_InternalError" xml:space="preserve">
-        <value>Erreur interne</value>
-    </data>
     <data name="RdlEditPreview_Show_Report" xml:space="preserve">
         <value>Rapport</value>
     </data>
@@ -730,9 +724,6 @@
     </data>
     <data name="RdlUserControl_Show_RDLDesign" xml:space="preserve">
         <value>Conception RDL</value>
-    </data>
-    <data name="RdlUserControl_Show_ZoomValueInvalid" xml:space="preserve">
-        <value>Valeur de zoom non valide</value>
     </data>
     <data name="ReportCtl_Show_Field_Invalid" xml:space="preserve">
         <value>Champ non valide</value>

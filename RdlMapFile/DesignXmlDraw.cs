@@ -12,8 +12,10 @@ using System.Xml;
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Linq;
 using RdlMapFile.Resources;
 using System.ComponentModel;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 namespace Majorsilence.Reporting.RdlMapFile
 {
@@ -31,6 +33,10 @@ namespace Majorsilence.Reporting.RdlMapFile
         public event DrawEventHandler XmlChange;
         public event DrawEventHandler SelectionChange;
         public event DrawEventHandler ToolChange;
+        /// <summary>Another map was opened, or a new one started.</summary>
+        internal event DrawEventHandler MapChange;
+        /// <summary>The pointer is at another place of the map (see <see cref="PointerLocation"/>).</summary>
+        internal event DrawEventHandler PointerChange;
 
 		private XmlDocument _MapDoc;			// the map file XML document
         private Undo _Undo;					//  the undo object tied to the _MapDoc;
@@ -136,6 +142,113 @@ namespace Majorsilence.Reporting.RdlMapFile
             this.Invalidate();
         }
 
+        /// <summary>
+        /// Selects these shapes, as the list of shapes does. A drawing tool is put down first: with one in
+        /// hand, the next click would add a point to the shape just selected.
+        /// </summary>
+        internal void Select(IEnumerable<XmlNode> shapes)
+        {
+            if (_MapDoc == null)
+                return;
+
+            XmlNode[] nodes = shapes.ToArray();     // may be a query over the present selection
+            if (_Tool != ToolMode.Selection)
+            {
+                _Tool = ToolMode.Selection;
+                SignalToolChanged();
+            }
+            _SelectedList.Clear();
+            _SelectedList.AddRange(nodes);
+            SignalSelectionChanged();
+            this.Invalidate();
+        }
+
+        // The part of the map that shows, in the map's own units.
+        private RectangleF View => new RectangleF(hScrollBar.Value, vScrollBar.Value,
+            Math.Max(Width - vScrollBar.Width, 1) / Zoom, Math.Max(Height - hScrollBar.Height, 1) / Zoom);
+
+        /// <summary>Scrolls to a shape that is wholly out of view.</summary>
+        internal void Reveal(XmlNode shape)
+        {
+            Rectangle? bounds = BoundsOf(new[] { shape });
+            RectangleF view = View;
+            if (bounds == null || view.IntersectsWith(Rectangle.Inflate(bounds.Value, 1, 1)))
+                return;
+            ScrollTo(bounds.Value.Left + bounds.Value.Width / 2 - view.Width / 2, bounds.Value.Top + bounds.Value.Height / 2 - view.Height / 2);
+            this.Invalidate();
+        }
+
+        /// <summary>Zooms and scrolls so that every shape shows; nothing in an empty map.</summary>
+        internal void FitMap()
+        {
+            const int margin = 16;
+            Rectangle? all = BoundsOf(GetRoot()?.ChildNodes.Cast<XmlNode>() ?? Enumerable.Empty<XmlNode>());
+            if (all == null)
+                return;
+            float across = (Width - vScrollBar.Width - 2 * margin) / (float)Math.Max(all.Value.Width, 1);
+            float down = (Height - hScrollBar.Height - 2 * margin) / (float)Math.Max(all.Value.Height, 1);
+            // a whole percentage, which is what the zoom box shows
+            Zoom = Math.Clamp((float)Math.Floor(Math.Min(across, down) * 100) / 100, .1f, 8f);
+            ScrollTo(all.Value.Left - margin / Zoom, all.Value.Top - margin / Zoom);
+            this.Invalidate();
+        }
+
+        private void ScrollTo(float x, float y)
+        {
+            foreach (var (bar, value) in new (ScrollBar, float)[] { (hScrollBar, x), (vScrollBar, y) })
+            {
+                int to = Math.Max((int)value, 0);
+                if (to > bar.Maximum - bar.LargeChange)
+                    bar.Maximum = to + bar.LargeChange;     // a map can be larger than the bars were set up for
+                bar.Value = to;
+            }
+        }
+
+        // What the shapes cover, in the map's own units; null when none of them can be placed.
+        private Rectangle? BoundsOf(IEnumerable<XmlNode> shapes)
+        {
+            int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
+            foreach (XmlNode shape in shapes)
+            {
+                foreach (Point p in PointsOf(shape))
+                {
+                    left = Math.Min(left, p.X);
+                    top = Math.Min(top, p.Y);
+                    right = Math.Max(right, p.X);
+                    bottom = Math.Max(bottom, p.Y);
+                }
+            }
+            return right < left ? null : Rectangle.FromLTRB(left, top, right, bottom);
+        }
+
+        /// <summary>The points of a polygon or line, or the corners of a text; none for one that cannot be read.</summary>
+        internal Point[] PointsOf(XmlNode shape)
+        {
+            try
+            {
+                switch (shape.Name)
+                {
+                    case "Polygon":
+                    case "Lines":
+                        return GetPolygon(shape, true) ?? Array.Empty<Point>();
+                    case "Text":
+                        Point at = GetTextPoint(shape, true);
+                        Size size = GetTextRect(shape).Size;
+                        return new[] { at, at + size };
+                }
+            }
+            catch (Exception ex) when (ex is FormatException || ex is OverflowException)
+            {
+                // the canvas says what is wrong with it
+            }
+            return Array.Empty<Point>();
+        }
+
+        /// <summary>Where the pointer was last on the map, in the map's own units.</summary>
+        internal Point PointerLocation => ToMap(_MouseLocation);
+
+        private Point ToMap(Point p) => new Point((int)(p.X / Zoom + hScrollBar.Value), (int)(p.Y / Zoom + vScrollBar.Value));
+
         internal void SelectByKey(List<string> select)
         {
             if (_MapDoc == null)
@@ -197,30 +310,18 @@ namespace Majorsilence.Reporting.RdlMapFile
         }
         internal void Undo()
         {
-            if (_Undo == null)
+            if (!CanUndo)
                 return;
             _Undo.undo();
 
-            // We need to validate the selected list
+            // a shape that is gone again cannot stay selected
             XmlNode root = GetRoot();
-            foreach (XmlNode sn in _SelectedList)
+            if (_SelectedList.Exists(shape => shape.ParentNode != root))
             {
-                bool bFound = false;
-                foreach (XmlNode n in root.ChildNodes)
-                {
-                    if (sn == n)
-                    {
-                        bFound = true;
-                        break;
-                    }
-                }
-                if (!bFound)
-                {
-                    _SelectedList.Clear();
-                    SignalSelectionChanged();
-                    break;
-                }
+                _SelectedList.Clear();
+                SignalSelectionChanged();
             }
+            SignalXmlChanged();     // what shows the map's values has to show the old ones again
             this.Invalidate();
         }
 
@@ -524,8 +625,9 @@ namespace Majorsilence.Reporting.RdlMapFile
                 _Undo.GroupsOnly = true;				// don't record changes that we don't group.
                 _Modified = false;
                 _SelectedList.Clear();
-                SignalSelectionChanged();
                 SetBackgroundImage(null);
+                MapChange?.Invoke(this);
+                SignalSelectionChanged();
             }
             catch (Exception ex)
             {
@@ -552,6 +654,8 @@ namespace Majorsilence.Reporting.RdlMapFile
             _Modified = false;
             _SelectedList.Clear();
             SetBackgroundImage(null);
+            MapChange?.Invoke(this);
+            SignalSelectionChanged();
             hScrollBar.Value = 0;
             vScrollBar.Value = 0;
             vScrollBar.Maximum = 1000;
@@ -799,20 +903,20 @@ namespace Majorsilence.Reporting.RdlMapFile
             ContextMenuStrip mc = new ContextMenuStrip();
             mc.Opening += mc_Popup;
             if (_menuCopy == null)
-                _menuCopy = new ToolStripMenuItem("&Copy", (Image)null, mc_Copy);
+                _menuCopy = new ToolStripMenuItem(MapStrings.Get("Command." + MapCommandIds.EditCopy), (Image)null, mc_Copy);
             if (_menuPaste == null)
-                _menuPaste = new ToolStripMenuItem("&Paste", (Image)null, mc_Paste);
+                _menuPaste = new ToolStripMenuItem(MapStrings.Get("Command." + MapCommandIds.EditPaste), (Image)null, mc_Paste);
 
             mc.Items.AddRange(
                 new ToolStripMenuItem[] {_menuCopy, _menuPaste});
-            if (_SelectedList.Count == 1)
+            string[] keys = _SelectedList.Count == 1 ? GetKeysInPolygon(_SelectedList[0]) : Array.Empty<string>();
+            if (keys.Length > 0)
             {
                 // add in the select by key options
-                mc.Items.Add(new ToolStripMenuItem("-"));
-                string[] keys = GetKeysInPolygon(_SelectedList[0]);
+                mc.Items.Add(new ToolStripSeparator());
                 foreach (string k in keys)
                 {
-                    ToolStripMenuItem mi = new ToolStripMenuItem(string.Format("Select by key = {0}", k), (Image)null, mc_Keys);
+                    ToolStripMenuItem mi = new ToolStripMenuItem(string.Format(MapStrings.Get("Canvas.SelectByKey"), k), (Image)null, mc_Keys);
                     mi.Tag = k;
                     mc.Items.Add(mi);
                 }
@@ -917,6 +1021,7 @@ namespace Majorsilence.Reporting.RdlMapFile
                 new_pts[pts.Length - 1] = new Point(np.X, np.Y);
                 new_pts[pts.Length] = new_pts[0];
                 SetPoints(SelectedItem, new_pts);
+                SignalXmlChanged();
             }
             EndUndoGroup();
             this.Invalidate();          // should get bounding rectangle of rectangle
@@ -1005,6 +1110,7 @@ namespace Majorsilence.Reporting.RdlMapFile
 
             _MouseLocation = e.Location;
             SetCursor(e);
+            PointerChange?.Invoke(this);
         }
 
         private void SetCursor(MouseEventArgs e)
@@ -1099,7 +1205,7 @@ namespace Majorsilence.Reporting.RdlMapFile
         
         protected override void OnMouseUp(MouseEventArgs e)
         {
-            base.OnMouseDown(e);
+            base.OnMouseUp(e);
             if (_MapDoc == null)
                 return;
 
@@ -1184,7 +1290,11 @@ namespace Majorsilence.Reporting.RdlMapFile
 		internal void Draw(System.Drawing.Rectangle cr)
 		{
 			g.PageUnit = GraphicsUnit.Pixel;
+            // The map is drawn on white paper in every theme, as reports are: its shapes have black
+            // outlines and colours of their own that are chosen for it.
             g.FillRectangle(Brushes.White, cr);
+            if (_BackImage == null && IsEmpty)
+                DrawEmptyHint();
             g.ScaleTransform(Zoom, Zoom);
 
 
@@ -1208,7 +1318,19 @@ namespace Majorsilence.Reporting.RdlMapFile
             ProcessSelected();
 		}
 
-        private XmlNode GetRoot()
+        /// <summary>Whether the map has no shape.</summary>
+        internal bool IsEmpty => GetRoot() is XmlNode root && !root.ChildNodes.OfType<XmlElement>().Any();
+
+        // What to do with a map that has nothing in it yet.
+        private void DrawEmptyHint()
+        {
+            int middle = (Height - hScrollBar.Height) / 2, width = Width - vScrollBar.Width;
+            using Font title = ChromePalette.FontOf(this, 16, Majorsilence.Forms.Drawing.FontStyle.Bold), about = ChromePalette.FontOf(this, 13);
+            ChromeDrawing.Text(g, MapStrings.Get("Canvas.Empty"), title, MapColors.PaperText, new Rectangle(0, middle - 28, width, 26), StringAlignment.Center);
+            ChromeDrawing.Text(g, MapStrings.Get("Canvas.Empty.About"), about, MapColors.PaperText, new Rectangle(0, middle, width, 24), StringAlignment.Center);
+        }
+
+        internal XmlNode GetRoot()
         {
             if (_MapDoc == null)
                 return null;
@@ -1222,19 +1344,22 @@ namespace Majorsilence.Reporting.RdlMapFile
 		private void ProcessMap(XmlNode xNode)
 		{
 
+			// looked up for every shape: with thousands selected, the list itself is too slow
+			var selected = new HashSet<XmlNode>(_SelectedList);
+
 			// Loop thru all the child nodes
 			foreach(XmlNode xNodeLoop in xNode.ChildNodes)
 			{
 				if (xNodeLoop.NodeType != XmlNodeType.Element)
 					continue;
-                bool bSelected = _SelectedList.Contains(xNodeLoop);
+                bool bSelected = selected.Contains(xNodeLoop);
 				switch (xNodeLoop.Name)
 				{
 					case "Polygon":
-						DrawPolygon(xNodeLoop, bSelected);
+						DrawPolygon(xNodeLoop);
 						break;
 					case "Lines":
-                        DrawLines(xNodeLoop, bSelected);
+                        DrawLines(xNodeLoop);
                         break;
 					case "Text":
                         DrawText(xNodeLoop, bSelected);
@@ -1247,6 +1372,11 @@ namespace Majorsilence.Reporting.RdlMapFile
         private void ProcessSelected()
         {
             bool bReset = false;
+            // The outline and the handles keep their size on the screen whatever the zoom. They are drawn
+            // over all shapes, whose fills would cover them.
+            float side = 6 / Zoom;
+            using var outline = new Pen(MapColors.Selection, 2 / Zoom);
+            using var handle = new Pen(MapColors.Handle, 1.5f / Zoom);
             try
             {
                 // Loop thru all the child nodes
@@ -1270,9 +1400,14 @@ namespace Majorsilence.Reporting.RdlMapFile
                     }
                     if (pts == null)
                         continue;
+                    if (xNodeLoop.Name == "Polygon" && pts.Length > 1)
+                        g.DrawPolygon(outline, pts);
+                    else if (pts.Length > 1)
+                        g.DrawLine(outline, pts[0], pts[1]);
                     foreach (Point p in pts)
                     {
-                        g.DrawEllipse(Pens.Red, p.X - 2, p.Y - 2, 4, 4);
+                        g.FillRectangle(Brushes.White, p.X - side / 2, p.Y - side / 2, side, side);
+                        g.DrawRectangle(handle, p.X - side / 2, p.Y - side / 2, side, side);
                     }
                 }
             }
@@ -1290,13 +1425,12 @@ namespace Majorsilence.Reporting.RdlMapFile
             }
         }
 
-		private void DrawLines(XmlNode xNode, bool bSelected)
+		private void DrawLines(XmlNode xNode)
 		{
             try
             {
                 Point[] coord = GetLineCoord(xNode, false);
-                Pen p = bSelected ? Pens.Red : Pens.Black;
-                g.DrawLine(p, coord[0].X, coord[0].Y, coord[1].X, coord[1].Y);
+                g.DrawLine(Pens.Black, coord[0].X, coord[0].Y, coord[1].X, coord[1].Y);
             }
             catch (Exception e)
             {
@@ -1325,14 +1459,13 @@ namespace Majorsilence.Reporting.RdlMapFile
             return pts;
         }
 
-        private void DrawPolygon(XmlNode xNode, bool bSelected)
+        private void DrawPolygon(XmlNode xNode)
         {
             try
             {
                 Point[] pts = GetPolygon(xNode, false);
                 Color fill = GetColor(GetNamedChildNode(xNode, "FillColor"));
-                Pen p = bSelected ? Pens.Red : Pens.Black;
-                g.DrawPolygon(p, pts);
+                g.DrawPolygon(Pens.Black, pts);
                 if (!fill.IsEmpty)
                 {
                     Brush b = new SolidBrush(fill);
@@ -1342,7 +1475,7 @@ namespace Majorsilence.Reporting.RdlMapFile
             }
             catch (Exception e)
             {
-                g.DrawString(e.Message, new Font("Arial", 12), bSelected?Brushes.Red: Brushes.Black, new PointF(0, 0));
+                g.DrawString(e.Message, new Font("Arial", 12), Brushes.Black, new PointF(0, 0));
             }
             finally
             {
@@ -1430,7 +1563,8 @@ namespace Majorsilence.Reporting.RdlMapFile
                 {
                     SizeF sz = g.MeasureString(t, font);
                     Rectangle r = new Rectangle(p.X, p.Y, (int)Math.Round(sz.Width, 0), (int)Math.Round(sz.Height, 0));
-                    g.DrawRectangle(Pens.Red, r);
+                    using var outline = new Pen(MapColors.Selection, 1.5f / Zoom);
+                    g.DrawRectangle(outline, r);
                 }
             }
             catch (Exception e)
@@ -1744,6 +1878,7 @@ namespace Majorsilence.Reporting.RdlMapFile
             EndUndoGroup();
 
             _SelectedList.Clear();
+            SignalXmlChanged();
             SignalSelectionChanged();
             this.Refresh();
         }

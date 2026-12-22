@@ -676,12 +676,6 @@ XML in error:
   <data name="RdlDesigner_Show_UnableShowReport" xml:space="preserve">
     <value>Unable to Show Report</value>
   </data>
-  <data name="RdlEditPreview_Show_InternalError" xml:space="preserve">
-    <value>Internal Error</value>
-  </data>
-  <data name="RdlEditPreview_Show_ErrorFind" xml:space="preserve">
-    <value>Please retry.  Error during find: {0}</value>
-  </data>
   <data name="RdlEditPreview_Show_Report" xml:space="preserve">
     <value>Report</value>
   </data>
@@ -693,9 +687,6 @@ XML in error:
   </data>
   <data name="RdlUserControl_Show_PrintError" xml:space="preserve">
     <value>Print error: </value>
-  </data>
-  <data name="RdlUserControl_Show_ZoomValueInvalid" xml:space="preserve">
-    <value>Zoom Value Invalid</value>
   </data>
   <data name="ReportCtl_Show_Field_Invalid" xml:space="preserve">
     <value>Field Invalid</value>

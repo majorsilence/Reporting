@@ -1117,3 +1117,12 @@ project references `Majorsilence.Forms.WinFormsShims.Compat` any more (D11/D12 a
   rows with an `XmlReader` when the row path and columns are plain names (see `docs/performance/dataprovider-read.md`).
   A streamed Xml file stays open until the reader reaches the last row or is disposed (the `XPathDocument` path read
   it all up front). `JsonTableExtractor` has a new `Extract(byte[])`; `Extract(string)` is unchanged.
+
+## Majorsilence.Forms 26.12.0 (2026-12)
+
+- **The whole family is pinned at `26.12.0`** in `Directory.Packages.props`. It was `26.11.21`.
+- **New package `Majorsilence.Forms.Skia`.** The core no longer exposes SkiaSharp types: `Graphics.FromCanvas`,
+  `SkiaGraphics` and `SkiaConversions` moved there. `RdlEngine` references it (`RenderSvg` draws on an SVG canvas, now
+  through `GraphicsSkiaExtensions.FromCanvas`), and every project that references the engine gets it that way.
+- **`Theme` colours are `System.Drawing.Color`**, no longer `SKColor`. The public `ChromeColors.FromToken` takes that
+  type now, so code that called it with an `SKColor` has to change.

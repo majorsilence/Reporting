@@ -10,6 +10,7 @@ using Majorsilence.Forms.Drawing.Imaging;
 using System.Text.RegularExpressions;
 using Majorsilence.Reporting.Rdl;
 using Majorsilence.Reporting.RdlDesign.Resources;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 
 namespace Majorsilence.Reporting.RdlDesign
@@ -26,8 +27,21 @@ namespace Majorsilence.Reporting.RdlDesign
             // Required for Windows Form Designer support
             //
             InitializeComponent();
+            LayOut();
 
             InitValues();
+        }
+
+        private void LayOut()
+        {
+            var list = new DialogRows().Fill(120, lbImages).Line(bImport, bPaste, bRemove);
+            var detail = new DialogRows()
+                .Field(label1, tbEIName)
+                .Field(lDataProvider, lbMIMEType)
+                .Fill(140, pictureImage);
+            var rows = new DialogRows().Fill(200, new DialogCell(list, 220), detail);
+            DialogStyle.Arrange(this, DesignerDialogs.Header(this, Commands.DesignerCommandIds.DataEmbeddedImages, "Dialog.EmbeddedImages.About"),
+                rows, bOK, bCancel, new System.Drawing.Size(680, 440), true);
         }
 
         private void InitValues()

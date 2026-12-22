@@ -15,7 +15,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
     // drag-drop machinery driven interactively, better verified manually per the plan's own "on
     // Linux desktop, create/save/preview a report end-to-end" note) -- instead edits the design
     // surface's underlying RDL XML directly, which is exactly what a completed drag-drop operation
-    // itself produces, and verifies the design surface (MDIChild.SourceRdl) picks up and round-trips
+    // itself produces, and verifies the design surface (DesignerDocument.SourceRdl) picks up and round-trips
     // that edit correctly, and that the result renders.
     [TestFixture]
     public class DesignerRoundTripTests
@@ -37,7 +37,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             await File.WriteAllTextAsync(openedRdlPath, rdlXml);
             try
             {
-                using var mc = new Majorsilence.Reporting.RdlDesign.MDIChild(800, 600);
+                using var mc = new Majorsilence.Reporting.RdlDesign.DesignerDocument(800, 600);
 
                 // 1. Open: the design surface loads and reflects the report.
                 await mc.SetSourceFileAsync(new Uri(openedRdlPath));
@@ -114,7 +114,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
   <Width>4in</Width>
 </Report>";
 
-            using var mc = new Majorsilence.Reporting.RdlDesign.MDIChild(800, 600);
+            using var mc = new Majorsilence.Reporting.RdlDesign.DesignerDocument(800, 600);
             mc.SourceRdl = rdlc;
 
             Assert.That(mc.SourceRdl, Does.Not.Contain("<List"), "RDLC schema has no List element");

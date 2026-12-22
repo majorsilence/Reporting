@@ -7,6 +7,7 @@ using System.Xml;
 using System.IO;
 using Majorsilence.Reporting.Rdl;
 using Majorsilence.Reporting.RdlDesign.Resources;
+using Majorsilence.Reporting.RdlViewer.Shell;
 
 
 namespace Majorsilence.Reporting.RdlDesign
@@ -27,6 +28,7 @@ namespace Majorsilence.Reporting.RdlDesign
             // Required for Windows Form Designer support
             //
             InitializeComponent();
+            LayOut();
 
             InitValues();
         }
@@ -85,6 +87,24 @@ namespace Majorsilence.Reporting.RdlDesign
                 lbDataSources.SelectedIndex = 0;
             else
                 this.bOK.Enabled = false;
+        }
+
+        private void LayOut()
+        {
+            var list = new DialogRows().Fill(180, lbDataSources).Line(bAdd, bRemove);
+            var detail = new DialogRows()
+                .Field(label1, tbDSName)
+                .Line(chkSharedDataSource)
+                .Field(DesignerDialogs.Label("Dialog.DataSources.File"), tbFilename, bGetFilename)
+                .Space(4)
+                .Field(lDataProvider, cbDataProvider)
+                .FillField(60, lConnectionString, tbConnection, bExprConnect)
+                .Under(ckbIntSecurity)
+                .Note(lPrompt)
+                .Line(tbPrompt);
+            var rows = new DialogRows().Fill(300, new DialogCell(list, 200), detail);
+            DialogStyle.Arrange(this, DesignerDialogs.Header(this, Commands.DesignerCommandIds.DataDataSources, "Dialog.DataSources.About"),
+                rows, bOK, bCancel, new System.Drawing.Size(760, 460), true, left: new[] { bTestConnection });
         }
 
         public void Apply()
@@ -306,6 +326,8 @@ namespace Majorsilence.Reporting.RdlDesign
         {
             DataSourceValues dsv = new DataSourceValues("datasource");
             int cur = this.lbDataSources.Items.Add(dsv);
+            // OK starts off when the report has none; without this its first one could not be kept
+            bOK.Enabled = true;
 
             lbDataSources.SelectedIndex = cur;
 

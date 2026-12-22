@@ -89,6 +89,16 @@ namespace Majorsilence.Reporting.RdlDesign
 
 		}
 
+		/// <summary>
+		/// The names in a list with check boxes. The list's own enumerator hands out the entries it
+		/// wraps them in; only its indexer gives back what was put in.
+		/// </summary>
+		static internal IEnumerable<string> ItemsOf(CheckedListBox list)
+		{
+			for (int i = 0; i < list.Items.Count; i++)
+				yield return (string)list.Items[i];
+		}
+
 		static internal string FormatXml(string sDoc)
 		{
 			XmlDocument xDoc = new XmlDocument();
@@ -150,7 +160,7 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
 
-        static internal bool GetSharedConnectionInfo(RdlDesigner dsr, string filename, out string dataProvider, out string connectInfo)
+        static internal bool GetSharedConnectionInfo(IDesignerHost dsr, string filename, out string dataProvider, out string connectInfo)
         {
             dataProvider = null;
             connectInfo = null;
@@ -169,7 +179,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch
             {
-                MessageBox.Show(dsr, Strings.DesignerUtility_Show_SharedConnectionError, Strings.DesignerUtility_Show_TestConnection);
+                MessageBox.Show(dsr.DialogOwner, Strings.DesignerUtility_Show_SharedConnectionError, Strings.DesignerUtility_Show_TestConnection);
                 dsr.ResetPassword();			// make sure to prompt again for the password
                 return false;
             }
@@ -256,13 +266,11 @@ namespace Majorsilence.Reporting.RdlDesign
             string dataSourceReference = d.GetElementValue(dsNode, "DataSourceReference", null);
             if (dataSourceReference != null)
             {
-                // Was: walk d.Parent looking for an MDIChild then an RdlDesigner ancestor. Form
-                // isn't Control-derived in Majorsilence.Forms (see MIGRATION-NOTES.md's Form-vs-
-                // Control table), so a Control's .Parent chain can never reach either -- use
-                // FindForm()/MdiParent instead, which are how a Control actually finds its owning
-                // top-level window in this architecture.
-                MDIChild mc = d.FindForm() as MDIChild;
-                RdlDesigner rd = mc?.MdiParent as RdlDesigner;
+                // A shared data source is a file next to the report, read with the pass phrase the
+                // shell keeps: both come from the designer host the report is open in. There is no
+                // host when the draw control belongs to the embeddable RdlUserControl.
+                IDesignerHost rd = DesignerHostFinder.HostOf(d);
+                DesignerDocument mc = DesignerHostFinder.DocumentOf(d);
                 if (rd == null || mc == null || mc.SourceFile == null)
                 {
                     MessageBox.Show(mc, Strings.DataSetRowsCtl_ShowC_UnableLocateDSR);
@@ -1469,6 +1477,11 @@ namespace Majorsilence.Reporting.RdlDesign
 																		"Stdevp(expr [, scope])",
 																		"Var(expr [, scope])",
 																		"Varp(expr [, scope])"};
+		/// <summary>
+		/// Font sizes, in points, offered by the toolbar
+		/// </summary>
+		static public readonly string[] FontSizeList = new string[] {
+									"8", "9", "10", "11", "12", "14", "16", "18", "20", "22", "24", "26", "28", "36", "48", "72" };
 		/// <summary>
 		/// Zoom values
 		/// </summary>

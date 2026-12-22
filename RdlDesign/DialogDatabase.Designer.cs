@@ -24,7 +24,7 @@ namespace Majorsilence.Reporting.RdlDesign
             this.tvTablesColumns = new Majorsilence.Forms.TreeView();
             this.tbSQL = new Majorsilence.Forms.TextBox();
             this.bMove = new Majorsilence.Forms.Button();
-            this.tcDialog = new Majorsilence.Forms.TabControl();
+            this.tcDialog = new Majorsilence.Reporting.RdlViewer.Shell.SidePages(true);
             this.ReportType = new Majorsilence.Forms.TabPage();
             this.groupBox2 = new Majorsilence.Forms.GroupBox();
             this.rbSchema2005 = new Majorsilence.Forms.RadioButton();
@@ -78,7 +78,6 @@ namespace Majorsilence.Reporting.RdlDesign
             this.ReportPreview = new Majorsilence.Forms.TabPage();
             this.rdlViewer1 = new Majorsilence.Reporting.RdlViewer.RdlViewer();
             this.btnCancel = new Majorsilence.Forms.Button();
-            this.panel1 = new Majorsilence.Forms.Panel();
             this.btnOK = new Majorsilence.Forms.Button();
             this.rbEmpty = new Majorsilence.Forms.RadioButton();
             this.reportParameterCtl1 = new Majorsilence.Reporting.RdlDesign.ReportParameterCtl();
@@ -86,7 +85,6 @@ namespace Majorsilence.Reporting.RdlDesign
             this.splitContainer1.Panel1.SuspendLayout();
             this.splitContainer1.Panel2.SuspendLayout();
             this.splitContainer1.SuspendLayout();
-            this.tcDialog.SuspendLayout();
             this.ReportType.SuspendLayout();
             this.groupBox2.SuspendLayout();
             this.groupBox1.SuspendLayout();
@@ -98,7 +96,6 @@ namespace Majorsilence.Reporting.RdlDesign
             this.TabularGroup.SuspendLayout();
             this.ReportSyntax.SuspendLayout();
             this.ReportPreview.SuspendLayout();
-            this.panel1.SuspendLayout();
             this.SuspendLayout();
             // 
             // splitContainer1
@@ -138,16 +135,7 @@ namespace Majorsilence.Reporting.RdlDesign
             // 
             // tcDialog
             // 
-            this.tcDialog.Controls.Add(this.ReportType);
-            this.tcDialog.Controls.Add(this.DBConnection);
-            this.tcDialog.Controls.Add(this.ReportParameters);
-            this.tcDialog.Controls.Add(this.DBSql);
-            this.tcDialog.Controls.Add(this.TabularGroup);
-            this.tcDialog.Controls.Add(this.ReportSyntax);
-            this.tcDialog.Controls.Add(this.ReportPreview);
-            resources.ApplyResources(this.tcDialog, "tcDialog");
             this.tcDialog.Name = "tcDialog";
-            this.tcDialog.SelectedIndex = 0;
             this.tcDialog.SelectedIndexChanged += this.tabControl1_SelectedIndexChanged;
             // 
             // ReportType
@@ -523,7 +511,6 @@ namespace Majorsilence.Reporting.RdlDesign
             this.rdlViewer1.SelectTool = false;
             this.rdlViewer1.ShowFindPanel = false;
             this.rdlViewer1.ShowParameterPanel = true;
-            this.rdlViewer1.ShowWaitDialog = true;
             this.rdlViewer1.UseTrueMargins = true;
             this.rdlViewer1.Zoom = 0.7061753F;
             this.rdlViewer1.ZoomMode = Majorsilence.Reporting.RdlViewer.ZoomEnum.FitWidth;
@@ -534,13 +521,6 @@ namespace Majorsilence.Reporting.RdlDesign
             this.btnCancel.CausesValidation = false;
             this.btnCancel.DialogResult = Majorsilence.Forms.DialogResult.Cancel;
             this.btnCancel.Name = "btnCancel";
-            // 
-            // panel1
-            // 
-            this.panel1.Controls.Add(this.btnOK);
-            this.panel1.Controls.Add(this.btnCancel);
-            resources.ApplyResources(this.panel1, "panel1");
-            this.panel1.Name = "panel1";
             // 
             // btnOK
             // 
@@ -564,8 +544,6 @@ namespace Majorsilence.Reporting.RdlDesign
             this.AcceptButton = this.btnOK;
             resources.ApplyResources(this, "$this");
             this.CancelButton = this.btnCancel;
-            this.Controls.Add(this.tcDialog);
-            this.Controls.Add(this.panel1);
             this.MaximizeBox = false;
             this.MinimizeBox = false;
             this.Name = "DialogDatabase";
@@ -576,7 +554,6 @@ namespace Majorsilence.Reporting.RdlDesign
             this.splitContainer1.Panel2.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.splitContainer1)).EndInit();
             this.splitContainer1.ResumeLayout(false);
-            this.tcDialog.ResumeLayout(false);
             this.ReportType.ResumeLayout(false);
             this.ReportType.PerformLayout();
             this.groupBox2.ResumeLayout(false);
@@ -592,7 +569,6 @@ namespace Majorsilence.Reporting.RdlDesign
             this.ReportSyntax.ResumeLayout(false);
             this.ReportSyntax.PerformLayout();
             this.ReportPreview.ResumeLayout(false);
-            this.panel1.ResumeLayout(false);
             this.ResumeLayout(false);
 
 		}
@@ -600,7 +576,6 @@ namespace Majorsilence.Reporting.RdlDesign
 
 
         private Majorsilence.Forms.Button btnCancel;
-        private Majorsilence.Forms.Panel panel1;
         private Majorsilence.Forms.Button btnOK;
         private Majorsilence.Forms.TabPage DBConnection;
         private Majorsilence.Forms.TabPage DBSql;
@@ -624,7 +599,7 @@ namespace Majorsilence.Reporting.RdlDesign
         private Majorsilence.Forms.Panel panel2;
         private Majorsilence.Reporting.RdlViewer.RdlViewer rdlViewer1;
         private Majorsilence.Forms.TabPage ReportParameters;
-        private Majorsilence.Forms.TabControl tcDialog;
+        private Majorsilence.Reporting.RdlViewer.Shell.SidePages tcDialog;
         private Majorsilence.Forms.TabPage TabularGroup;
         private Majorsilence.Forms.ComboBox cbColumnList;
         private Majorsilence.Forms.Label label4;

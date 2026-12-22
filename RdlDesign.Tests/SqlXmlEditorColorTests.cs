@@ -47,7 +47,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             var span = Spans(scintilla).Where(s => s.Start == at && s.Length == token.Length).Select(s => (TextSpanStyle?)s).FirstOrDefault();
             if (span == null) return null;
             var c = span.Value.Color;
-            return Color.FromArgb(c.Alpha, c.Red, c.Green, c.Blue);
+            return Color.FromArgb(c.A, c.R, c.G, c.B);
         }
 
         private static void AssertColor(Scintilla scintilla, string token, Color expected, int from = 0)

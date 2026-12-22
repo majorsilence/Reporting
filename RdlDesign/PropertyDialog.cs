@@ -7,6 +7,8 @@ using System.ComponentModel;
 using Majorsilence.Forms;
 using System.Xml;
 using Majorsilence.Reporting.RdlDesign.Resources;
+using Majorsilence.Reporting.RdlViewer.Shell;
+using Majorsilence.Reporting.RdlDesign.Icons;
 
 namespace Majorsilence.Reporting.RdlDesign
 {
@@ -85,7 +87,49 @@ namespace Majorsilence.Reporting.RdlDesign
                     BuildReportItemTabs();
                     break;
             }
+            LayOut();
         }
+
+        private const int PageInset = 12;       // around an editor, whose controls keep a margin of their own
+        private System.Drawing.Size _natural;   // the size of the largest editor as it was drawn
+
+        private void LayOut()
+        {
+            tcProps.PagePadding = new Padding(PageInset, 0, PageInset, PageInset);
+            const int list = 200, header = 50;
+            var size = new System.Drawing.Size(
+                Math.Clamp(_natural.Width + list + 2 * PageInset, 720, 900),
+                Math.Clamp(_natural.Height + header + PageInset + DialogFooter.FooterHeight, 480, 620));
+            DialogStyle.Arrange(this, null, tcProps, bOK, bCancel, size, true, between: new[] { bApply }, left: new[] { bDelete });
+        }
+
+        // The picture of an editor's page in the list.
+        private static string PictureOf(UserControl editor) => editor switch
+        {
+            StyleTextCtl => Commands.DesignerCommandIds.InsertTextbox,
+            PositionCtl => DesignerIcons.DialogPosition,
+            StyleBorderCtl => DesignerIcons.DialogBorder,
+            StyleCtl => DesignerIcons.DialogAppearance,
+            InteractivityCtl => DesignerIcons.DialogInteractivity,
+            FiltersCtl => DesignerIcons.DialogFilters,
+            SortingCtl => DesignerIcons.DialogSorting,
+            GroupingCtl => DesignerIcons.DialogGrouping,
+            DataSetsCtl => "Ribbon.Menu.DataSets",
+            QueryParametersCtl or ReportParameterCtl => DesignerIcons.PanelPropertiesDialog,
+            DataSetRowsCtl => DesignerIcons.DialogRows,
+            CodeCtl => Commands.DesignerCommandIds.DataReportCode,
+            ModulesClassesCtl => Commands.DesignerCommandIds.DataModulesClasses,
+            ReportXmlCtl => Commands.DesignerCommandIds.FileExportXml,
+            ChartCtl or ChartAxisCtl or ChartLegendCtl or StaticSeriesCtl => Commands.DesignerCommandIds.InsertChart,
+            TableCtl or TableColumnCtl or TableRowCtl => Commands.DesignerCommandIds.InsertTable,
+            MatrixCtl => Commands.DesignerCommandIds.InsertMatrix,
+            GridCtl => Commands.DesignerCommandIds.InsertGrid,
+            ListCtl => Commands.DesignerCommandIds.InsertList,
+            ImageCtl => Commands.DesignerCommandIds.InsertImage,
+            SubreportCtl => Commands.DesignerCommandIds.InsertSubreport,
+            CustomReportItemCtl => DesignerIcons.CustomReportItem,
+            _ => DesignerIcons.PanelReport,
+        };
 
         internal bool Changed
         {
@@ -476,11 +520,12 @@ namespace Majorsilence.Reporting.RdlDesign
 
         private void AddTab(string name, UserControl uc)
         {
-            // Style tab
+            System.Drawing.Size natural = uc.Size;
+            _natural = new System.Drawing.Size(Math.Max(_natural.Width, natural.Width), Math.Max(_natural.Height, natural.Height));
             TabPage tp = new TabPage();
             tp.Location = new System.Drawing.Point(4, 22);
             tp.Name = name + "1";
-            tp.Size = new System.Drawing.Size(552, 284);
+            tp.Size = natural;      // what the editor's anchors were drawn for
             tp.TabIndex = 1;
             tp.Text = name;
 
@@ -490,10 +535,10 @@ namespace Majorsilence.Reporting.RdlDesign
             uc.Dock = Majorsilence.Forms.DockStyle.Fill;
             uc.Location = new System.Drawing.Point(0, 0);
             uc.Name = name + "1";
-            uc.Size = new System.Drawing.Size(552, 284);
             uc.TabIndex = 0;
 
-            tcProps.Controls.Add(tp);
+            DesignerDialogs.Scrolls(tp, uc, natural);
+            tcProps.Add(tp, null, DesignerDialogs.Picture(PictureOf(uc)));
         }
 
         private void bApply_Click(object sender, System.EventArgs e)

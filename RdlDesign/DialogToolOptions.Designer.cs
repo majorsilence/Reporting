@@ -11,23 +11,13 @@ namespace Majorsilence.Reporting.RdlDesign
 		RdlDesigner _RdlDesigner;
 private Majorsilence.Forms.Button bOK;
 private Majorsilence.Forms.Button bCancel;
-private Majorsilence.Forms.TabControl tabControl1;
+private Majorsilence.Reporting.RdlViewer.Shell.SidePages tabControl1;
 private Majorsilence.Forms.TabPage tpGeneral;
-private Majorsilence.Forms.TabPage tpToolbar;
 private Majorsilence.Forms.Label label1;
 private Majorsilence.Forms.TextBox tbRecentFilesMax;
 private Majorsilence.Forms.Label label2;
 private Majorsilence.Forms.Label label3;
 private Majorsilence.Forms.TextBox tbHelpUrl;
-private Majorsilence.Forms.ListBox lbOperation;
-private Majorsilence.Forms.ListBox lbToolbar;
-private Majorsilence.Forms.Label label4;
-private Majorsilence.Forms.Label label5;
-private Majorsilence.Forms.Button bCopyItem;
-private Majorsilence.Forms.Button bUp;
-private Majorsilence.Forms.Button bDown;
-private Majorsilence.Forms.Button bReset;
-private Majorsilence.Forms.Button bRemove;
 private Majorsilence.Forms.Button bApply;
 private Majorsilence.Forms.TabPage tpDesktop;
 private Majorsilence.Forms.Label label6;
@@ -40,7 +30,6 @@ private Majorsilence.Forms.CheckBox ckLocal;
 private Majorsilence.Forms.Button bBrowse;
 private CheckBox cbEditLines;
 private CheckBox cbOutline;
-private CheckBox cbTabInterface;
 private GroupBox gbPropLoc;
 private RadioButton rbPBBottom;
 private RadioButton rbPBTop;
@@ -60,7 +49,7 @@ private System.ComponentModel.Container components = null;
             Majorsilence.Forms.ComponentResourceManager resources = new Majorsilence.Forms.ComponentResourceManager(typeof(DialogToolOptions));
             this.bOK = new Majorsilence.Forms.Button();
             this.bCancel = new Majorsilence.Forms.Button();
-            this.tabControl1 = new Majorsilence.Forms.TabControl();
+            this.tabControl1 = new Majorsilence.Reporting.RdlViewer.Shell.SidePages();
             this.tpGeneral = new Majorsilence.Forms.TabPage();
             this.groupBox1 = new Majorsilence.Forms.GroupBox();
             this.radioButtonCm = new Majorsilence.Forms.RadioButton();
@@ -77,7 +66,6 @@ private System.ComponentModel.Container components = null;
             this.rbPBTop = new Majorsilence.Forms.RadioButton();
             this.rbPBLeft = new Majorsilence.Forms.RadioButton();
             this.rbPBRight = new Majorsilence.Forms.RadioButton();
-            this.cbTabInterface = new Majorsilence.Forms.CheckBox();
             this.cbOutline = new Majorsilence.Forms.CheckBox();
             this.cbEditLines = new Majorsilence.Forms.CheckBox();
             this.tbHelpUrl = new Majorsilence.Forms.TextBox();
@@ -85,16 +73,6 @@ private System.ComponentModel.Container components = null;
             this.label2 = new Majorsilence.Forms.Label();
             this.tbRecentFilesMax = new Majorsilence.Forms.TextBox();
             this.label1 = new Majorsilence.Forms.Label();
-            this.tpToolbar = new Majorsilence.Forms.TabPage();
-            this.bRemove = new Majorsilence.Forms.Button();
-            this.bReset = new Majorsilence.Forms.Button();
-            this.bDown = new Majorsilence.Forms.Button();
-            this.bUp = new Majorsilence.Forms.Button();
-            this.bCopyItem = new Majorsilence.Forms.Button();
-            this.label5 = new Majorsilence.Forms.Label();
-            this.label4 = new Majorsilence.Forms.Label();
-            this.lbToolbar = new Majorsilence.Forms.ListBox();
-            this.lbOperation = new Majorsilence.Forms.ListBox();
             this.tpDesktop = new Majorsilence.Forms.TabPage();
             this.bBrowse = new Majorsilence.Forms.Button();
             this.tbDirectory = new Majorsilence.Forms.TextBox();
@@ -110,11 +88,9 @@ private System.ComponentModel.Container components = null;
             this.bAddMap = new Majorsilence.Forms.Button();
             this.lbMaps = new Majorsilence.Forms.ListBox();
             this.bApply = new Majorsilence.Forms.Button();
-            this.tabControl1.SuspendLayout();
             this.tpGeneral.SuspendLayout();
             this.groupBox1.SuspendLayout();
             this.gbPropLoc.SuspendLayout();
-            this.tpToolbar.SuspendLayout();
             this.tpDesktop.SuspendLayout();
             this.tabPage1.SuspendLayout();
             this.SuspendLayout();
@@ -134,13 +110,7 @@ private System.ComponentModel.Container components = null;
             // 
             // tabControl1
             // 
-            this.tabControl1.Controls.Add(this.tpGeneral);
-            this.tabControl1.Controls.Add(this.tpToolbar);
-            this.tabControl1.Controls.Add(this.tpDesktop);
-            this.tabControl1.Controls.Add(this.tabPage1);
-            resources.ApplyResources(this.tabControl1, "tabControl1");
             this.tabControl1.Name = "tabControl1";
-            this.tabControl1.SelectedIndex = 0;
             // 
             // tpGeneral
             // 
@@ -151,7 +121,6 @@ private System.ComponentModel.Container components = null;
             this.tpGeneral.Controls.Add(this.tbLanguage);
             this.tpGeneral.Controls.Add(this.cbShowReportWaitDialog);
             this.tpGeneral.Controls.Add(this.gbPropLoc);
-            this.tpGeneral.Controls.Add(this.cbTabInterface);
             this.tpGeneral.Controls.Add(this.cbOutline);
             this.tpGeneral.Controls.Add(this.cbEditLines);
             this.tpGeneral.Controls.Add(this.tbHelpUrl);
@@ -271,13 +240,6 @@ private System.ComponentModel.Container components = null;
             this.rbPBRight.TabStop = true;
             this.rbPBRight.UseVisualStyleBackColor = true;
             // 
-            // cbTabInterface
-            // 
-            resources.ApplyResources(this.cbTabInterface, "cbTabInterface");
-            this.cbTabInterface.Name = "cbTabInterface";
-            this.cbTabInterface.UseVisualStyleBackColor = true;
-            this.cbTabInterface.CheckedChanged += this.cbTabInterface_CheckedChanged;
-            // 
             // cbOutline
             // 
             resources.ApplyResources(this.cbOutline, "cbOutline");
@@ -314,71 +276,6 @@ private System.ComponentModel.Container components = null;
             // 
             resources.ApplyResources(this.label1, "label1");
             this.label1.Name = "label1";
-            // 
-            // tpToolbar
-            // 
-            this.tpToolbar.Controls.Add(this.bRemove);
-            this.tpToolbar.Controls.Add(this.bReset);
-            this.tpToolbar.Controls.Add(this.bDown);
-            this.tpToolbar.Controls.Add(this.bUp);
-            this.tpToolbar.Controls.Add(this.bCopyItem);
-            this.tpToolbar.Controls.Add(this.label5);
-            this.tpToolbar.Controls.Add(this.label4);
-            this.tpToolbar.Controls.Add(this.lbToolbar);
-            this.tpToolbar.Controls.Add(this.lbOperation);
-            resources.ApplyResources(this.tpToolbar, "tpToolbar");
-            this.tpToolbar.Name = "tpToolbar";
-            this.tpToolbar.Tag = "toolbar";
-            // 
-            // bRemove
-            // 
-            resources.ApplyResources(this.bRemove, "bRemove");
-            this.bRemove.Name = "bRemove";
-            this.bRemove.Click += this.bRemove_Click;
-            // 
-            // bReset
-            // 
-            resources.ApplyResources(this.bReset, "bReset");
-            this.bReset.Name = "bReset";
-            this.bReset.Click += this.bReset_Click;
-            // 
-            // bDown
-            // 
-            resources.ApplyResources(this.bDown, "bDown");
-            this.bDown.Name = "bDown";
-            this.bDown.Click += this.bDown_Click;
-            // 
-            // bUp
-            // 
-            resources.ApplyResources(this.bUp, "bUp");
-            this.bUp.Name = "bUp";
-            this.bUp.Click += this.bUp_Click;
-            // 
-            // bCopyItem
-            // 
-            resources.ApplyResources(this.bCopyItem, "bCopyItem");
-            this.bCopyItem.Name = "bCopyItem";
-            this.bCopyItem.Click += this.bCopyItem_Click;
-            // 
-            // label5
-            // 
-            resources.ApplyResources(this.label5, "label5");
-            this.label5.Name = "label5";
-            // 
-            // label4
-            // 
-            resources.ApplyResources(this.label4, "label4");
-            this.label4.Name = "label4";
-            // 
-            // lbToolbar
-            // 
-            resources.ApplyResources(this.lbToolbar, "lbToolbar");
-            this.lbToolbar.Name = "lbToolbar";
-            // 
-            // lbOperation
-            // 
-            resources.ApplyResources(this.lbOperation, "lbOperation");
-            this.lbOperation.Name = "lbOperation";
             // 
             // tpDesktop
             // 
@@ -484,24 +381,18 @@ private System.ComponentModel.Container components = null;
             this.AcceptButton = this.bOK;
             resources.ApplyResources(this, "$this");
             this.CancelButton = this.bCancel;
-            this.Controls.Add(this.bApply);
-            this.Controls.Add(this.tabControl1);
-            this.Controls.Add(this.bCancel);
-            this.Controls.Add(this.bOK);
             this.FormBorderStyle = Majorsilence.Forms.FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
             this.Name = "DialogToolOptions";
             this.ShowInTaskbar = false;
             this.SizeGripStyle = Majorsilence.Forms.SizeGripStyle.Hide;
-            this.tabControl1.ResumeLayout(false);
             this.tpGeneral.ResumeLayout(false);
             this.tpGeneral.PerformLayout();
             this.groupBox1.ResumeLayout(false);
             this.groupBox1.PerformLayout();
             this.gbPropLoc.ResumeLayout(false);
             this.gbPropLoc.PerformLayout();
-            this.tpToolbar.ResumeLayout(false);
             this.tpDesktop.ResumeLayout(false);
             this.tpDesktop.PerformLayout();
             this.tabPage1.ResumeLayout(false);
