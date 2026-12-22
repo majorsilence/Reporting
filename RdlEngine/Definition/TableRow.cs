@@ -334,6 +334,28 @@ namespace Majorsilence.Reporting.Rdl
 			return !await band.IsHidden(pgs.Report, row).ConfigureAwait(false);
 		}
 
+		/// <summary>Whether the row holds a Subreport, in its cells or the Rectangles within them.</summary>
+		internal bool HoldsSubreport
+		{
+			get
+			{
+				foreach (TableCell tc in _TableCells.Items)
+					if (HoldsSubreportIn(tc.ReportItems))
+						return true;
+				return false;
+			}
+		}
+
+		private static bool HoldsSubreportIn(ReportItems items)
+		{
+			if (items == null)
+				return false;
+			foreach (ReportItem ri in items.Items)
+				if (ri is Subreport || ri is Rectangle r && HoldsSubreportIn(r.ReportItems))
+					return true;
+			return false;
+		}
+
 		/// <summary>Whether the row prints at the foot of the page (Rectangle.AtBottomOfPageOf).</summary>
 		internal bool AtBottomOfPage
 		{
