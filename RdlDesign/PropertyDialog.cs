@@ -520,7 +520,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
         private void AddTab(string name, UserControl uc)
         {
-            System.Drawing.Size natural = uc.Size;
+            System.Drawing.Size natural = DesignerDialogs.FitToFont(uc);
             _natural = new System.Drawing.Size(Math.Max(_natural.Width, natural.Width), Math.Max(_natural.Height, natural.Height));
             TabPage tp = new TabPage();
             tp.Location = new System.Drawing.Point(4, 22);

@@ -237,6 +237,9 @@ namespace Majorsilence.Reporting.RdlViewer.Shell
             Size size, bool resizable = false, IEnumerable<Button> between = null, IEnumerable<Control> left = null)
         {
             form.SuspendLayout();
+            // Drawn for a font of 5 by 13, these forms are stretched as they open where the font is larger
+            // (Linux), after their least size was worked out here from the text itself.
+            form.AutoScaleBaseSize = Size.Empty;
             form.Controls.Clear();
 
             var right = new List<Button>();

@@ -325,7 +325,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 .Line(_sqlServer);
             Step(DBConnection, "Dialog.Wizard.Connection.About", _connection);
 
-            System.Drawing.Size parameters = reportParameterCtl1.Size;
+            System.Drawing.Size parameters = DesignerDialogs.FitToFont(reportParameterCtl1);
             Step(ReportParameters, "Dialog.Wizard.Parameters.About", null);
             DesignerDialogs.Scrolls(ReportParameters, reportParameterCtl1, parameters);
 

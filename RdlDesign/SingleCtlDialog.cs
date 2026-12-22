@@ -107,7 +107,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
             if (uc == null)
                 return;
-            System.Drawing.Size natural = uc.Size;
+            System.Drawing.Size natural = DesignerDialogs.FitToFont(uc);
             pMain.Padding = new Padding(DialogHeader.Inset - 8, 0, DialogHeader.Inset - 8, 8);
             pMain.MinimumSize = natural + pMain.Padding.Size;
             uc.Dock = DockStyle.Fill;

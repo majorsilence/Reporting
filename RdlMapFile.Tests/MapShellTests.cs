@@ -562,7 +562,8 @@ namespace Majorsilence.Reporting.RdlMapFile.Tests
                     Assert.That(Contrast(row.Right - 24, row.Right - 6), Is.GreaterThanOrEqualTo(4.5f), what + ": key or count");
                 }
                 StatusStrip bar = session.Window.Chrome.StatusBar;
-                Assert.That(RibbonReadability.InkContrast(picture, new Rectangle(4, bar.Top + 4, 80, bar.Height - 8)), Is.GreaterThanOrEqualTo(4.5f), "the status bar");
+                int barTop = session.Window.PointToClient(bar.PointToScreen(Point.Empty)).Y;    // below the title bar, where that is drawn here
+                Assert.That(RibbonReadability.InkContrast(picture, new Rectangle(4, barTop + 4, 80, bar.Height - 8)), Is.GreaterThanOrEqualTo(4.5f), "the status bar");
             }
             finally
             {

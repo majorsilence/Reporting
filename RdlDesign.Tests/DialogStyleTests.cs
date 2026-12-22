@@ -278,6 +278,21 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
         }
 
         [Test]
+        public void ADialog_ShowsAllOfItself_WhereTheFontIsLargerThanItWasDrawnFor([ValueSource(nameof(All))] string name)
+        {
+            // as on Linux; the font of macOS is as wide as the one the forms were drawn with
+            Application.SetDefaultFont(new Majorsilence.Forms.Drawing.Font("Arial", 10f));
+            try
+            {
+                ADialog_ShowsAllOfItself_InBothThemesAndScales_AtItsSmallestToo(name, 1, "Modern Light");
+            }
+            finally
+            {
+                Application.SetDefaultFont(null);
+            }
+        }
+
+        [Test]
         public void ADialog_IsAsMuchLargerAsWhatIsDrawnInIt([ValueSource(nameof(All))] string name)
         {
             Size size, least;
