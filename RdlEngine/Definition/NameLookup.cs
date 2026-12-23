@@ -221,6 +221,9 @@ namespace Majorsilence.Reporting.Rdl
 		internal Table ContextTable { get; set; }
 		internal bool InTableDetails { get; set; }
 
+		// The dataset of the table or list an expression sits in; null outside one.
+		internal DataSetDefn ContextDataSet { get; set; }
+
 		internal Matrix LookupMatrix()
 		{
 			return m;

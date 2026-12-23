@@ -149,6 +149,7 @@ namespace Majorsilence.Reporting.Rdl
 			lu.Context = Parent;
 			lu.ImplicitDataSet = implicitDataSet;
 			lu.ContextTable = dr as Table;
+			lu.ContextDataSet = dr is Table || dr is List ? ((DataRegion) dr).DataSetDefn : null;
 			lu.InTableDetails = inDetails;
 
 			if (phpf != null)

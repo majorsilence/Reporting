@@ -208,7 +208,10 @@ namespace Majorsilence.Reporting.Rdl
 			// The rows were sorted one by one; a sort on the group (an aggregate, say) is over each
 			// instance, so the instances are sorted again, as a table sorts its groups.
 			if (_Grouping != null && wc.Groups.Count > 1 && wc.Groups[0].Sort != null)
+			{
 				await GroupEntrySort.SortAsync(rpt, wc.Data, wc.Groups).ConfigureAwait(false);
+				GroupEntrySort.ArrangeRows(wc.Data, wc.Groups);
+			}
 
 			return;
 		}
