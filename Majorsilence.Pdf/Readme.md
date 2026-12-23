@@ -170,6 +170,8 @@ PdfDocument.Create()
 
 `AddInstalledFonts(directory, includeSubfolders)` registers every font in a folder under the family name it declares; add `replaceExisting: true` to replace families already registered. To add fonts to Majorsilence.Reporting's PDF export, see `PdfFonts` in the Reporting readme.
 
+Italic text in a font with no italic face is drawn in its upright glyphs, slanted, at their own widths.
+
 Text in any script draws when a font for it is registered (the fallback chain picks it per character).
 
 ### Right-to-left and complex scripts

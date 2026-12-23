@@ -231,6 +231,7 @@ namespace Majorsilence.Pdf
             float cursorX = x;
             float totalWidth = 0f;
             bool inBt = false;
+            bool slanted = false;
 
             foreach (var item in items)
             {
@@ -250,15 +251,8 @@ namespace Majorsilence.Pdf
                     continue;
                 }
 
-                if (!inBt)
-                {
-                    sb.Append("BT\n");
-                    if (rotated)
-                        sb.Append("0 0 Td\n");
-                    else
-                        sb.AppendNum(cursorX).Append(' ').AppendNum(pdfY).Append(" Td\n");
-                    inBt = true;
-                }
+                PlaceText(sb, rotated ? cursorX - x : cursorX, rotated ? 0 : pdfY,
+                    NeedsSlant(style, ttf), ref inBt, ref slanted);
 
                 var font = _ser.GetOrAddTtfFont(item.Src.CacheKey, ttf);
                 sb.Append('/').Append(font.PdfName).Append(' ').AppendNum(size).Append(" Tf\n");

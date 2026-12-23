@@ -45,7 +45,8 @@ namespace Majorsilence.Reporting.Rdl
 
         /// <summary>
         /// Register a family from font files. Any style may be omitted; a missing one is drawn
-        /// with the nearest style given. Registering a name again replaces the earlier registration.
+        /// with the nearest style given, slanted when it is the italic that is missing. Registering a name
+        /// again replaces the earlier registration.
         /// </summary>
         public static void RegisterFont(string family,
             string? regular = null, string? bold = null, string? italic = null, string? boldItalic = null)

@@ -134,6 +134,7 @@ namespace Majorsilence.Pdf
                 totalWidth = 0f;
                 float cursorX = x;
                 bool inBt = false;
+                bool slanted = false;
 
                 foreach (var (segText, segTtf, segSrc) in segments)
                 {
@@ -194,20 +195,12 @@ namespace Majorsilence.Pdf
                     else
                     {
                         // Normal outline-font path.
-                        if (!inBt)
-                        {
-                            sb.Append("BT\n");
-                            if (rotated)
-                                // The vertical CTM below already places (x, pdfY) at the local origin,
-                                // so Td 0 0 anchors the run there -- the same baseline-start convention
-                                // the horizontal branch uses. Td 0 FontSize used to shift the whole run
-                                // FontSize points off-axis, landing it FontSize points short of the box
-                                // it was measured and sized for.
-                                sb.AppendNum(0).Append(" ").AppendNum(0).Append(" Td\n");
-                            else
-                                sb.AppendNum(cursorX).Append(" ").AppendNum(pdfY).Append(" Td\n");
-                            inBt = true;
-                        }
+                        // Rotated, the CTM above already places (x, pdfY) at the local origin, so 0 0
+                        // anchors the run there -- the same baseline-start convention the horizontal
+                        // branch uses. 0 FontSize used to shift the whole run FontSize points off-axis,
+                        // landing it FontSize points short of the box it was measured and sized for.
+                        PlaceText(sb, rotated ? cursorX - x : cursorX, rotated ? 0 : pdfY,
+                            NeedsSlant(style, segTtf), ref inBt, ref slanted);
 
                         var font = _ser.GetOrAddTtfFont(segSrc.CacheKey, segTtf);
                         sb.Append("/").Append(font.PdfName).Append(" ").AppendNum(style.FontSize).Append(" Tf\n");
@@ -276,6 +269,27 @@ namespace Majorsilence.Pdf
 
             sb.Append("Q\n");
             return this;
+        }
+
+        // Italic text in a font that is not italic: its family has no italic face, or the file named
+        // is an upright one. Each font of a run counts on its own, so a fallback font with an italic
+        // face is not slanted twice. A colour bitmap glyph has no outline to slant.
+        private static bool NeedsSlant(TextStyle style, TrueTypeFont ttf) =>
+            style.IsItalic && !ttf.IsItalic && !ttf.IsColorBitmapOnly;
+
+        // Opens the text object at (x, y), or moves the open one there when the slant changes.
+        // Slanted text is sheared about its baseline, a third of its height to the right (18.4
+        // degrees) as Windows slants a face with no italic; the advances stay the font's own.
+        private static void PlaceText(StringBuilder sb, float x, float y, bool slant, ref bool inBt, ref bool slanted)
+        {
+            if (inBt && slant == slanted) return;
+            if (!inBt) sb.Append("BT\n");
+            if (slant || inBt)
+                sb.Append(slant ? "1 0 0.3333 1 " : "1 0 0 1 ").AppendNum(x).Append(" ").AppendNum(y).Append(" Tm\n");
+            else
+                sb.AppendNum(x).Append(" ").AppendNum(y).Append(" Td\n");
+            inBt = true;
+            slanted = slant;
         }
 
         // ── text box (multi-line wrapping) ────────────────────────────────────

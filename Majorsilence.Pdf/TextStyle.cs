@@ -151,6 +151,11 @@ namespace Majorsilence.Pdf
             var s = Clone(); s.IsBold = bold; return s;
         }
 
+        /// <summary>
+        /// Draw the text in the family's italic face. In an embedded font that has none (the family
+        /// was registered without one, or <see cref="WithFontFile"/> names an upright font) the
+        /// upright glyphs are slanted, at their own widths.
+        /// </summary>
         public TextStyle WithItalic(bool italic = true)
         {
             var s = Clone(); s.IsItalic = italic; return s;
