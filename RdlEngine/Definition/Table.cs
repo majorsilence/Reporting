@@ -881,6 +881,8 @@ namespace Majorsilence.Reporting.Rdl
 			wc.Data.CurrentGroups = currentGroups;
 
 			await SortGroups(rpt, wc.Groups, wc).ConfigureAwait(false);
+			if (wc.RecursiveGroup == null)		// a recursive group's rows are already in its hierarchy's order
+				GroupEntrySort.ArrangeRows(wc.Data, wc.Groups);
 		}
 
 		private async Task SortGroups(Report rpt, List<GroupEntry> groupEntries, TableWorkClass wc)
@@ -2015,6 +2017,46 @@ namespace Majorsilence.Reporting.Rdl
 
 			for (int i = 0; i < items.Length; i++)
 				groupEntries[i] = items[i].Entry;
+		}
+
+		// Puts the rows in the order their sorted groups print in. RowNumber, RunningValue and the
+		// other functions that read a region's rows in turn follow the rows, not the groups (#768).
+		internal static void ArrangeRows(Rows data, List<GroupEntry> groupEntries)
+		{
+			int next = 0;
+			if (InRowOrder(groupEntries, ref next))
+				return;
+
+			var rows = new List<Row>(data.Data.Count);
+			ArrangeRows(data.Data, groupEntries, rows);
+			data.Data = rows;
+		}
+
+		private static bool InRowOrder(List<GroupEntry> groupEntries, ref int next)
+		{
+			foreach (GroupEntry ge in groupEntries)
+			{
+				if (ge.StartRow != next)
+					return false;
+				if (ge.NestedGroup.Count > 0 && !InRowOrder(ge.NestedGroup, ref next))
+					return false;
+				next = ge.EndRow + 1;
+			}
+			return true;
+		}
+
+		private static void ArrangeRows(List<Row> from, List<GroupEntry> groupEntries, List<Row> to)
+		{
+			foreach (GroupEntry ge in groupEntries)
+			{
+				int start = to.Count;
+				if (ge.NestedGroup.Count > 0)
+					ArrangeRows(from, ge.NestedGroup, to);
+				else
+					to.AddRange(from.GetRange(ge.StartRow, ge.EndRow - ge.StartRow + 1));
+				ge.StartRow = start;
+				ge.EndRow = to.Count - 1;
+			}
 		}
 
 		private struct KeyedGroup

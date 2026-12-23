@@ -106,6 +106,7 @@ namespace Majorsilence.Reporting.Rdl
                 grp, m, rpt.ReportDefinition.CodeModules, rpt.ReportDefinition.Classes, rpt.ReportDefinition.DataSetsDefn,
                 rpt.ReportDefinition.CodeType);
 			lu.Context = _rl.Parent;
+			lu.ContextDataSet = dr is Table || dr is List ? ((DataRegion) dr).DataSetDefn : null;
 
 			try 
 			{

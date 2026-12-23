@@ -121,7 +121,9 @@ namespace ReportTests
             $@"<TablixCell><CellContents><Textbox Name=""{name}""><Paragraphs><Paragraph><TextRuns><TextRun><Value>{value}</Value><Style><FontWeight>{weight}</FontWeight></Style></TextRun></TextRuns></Paragraph></Paragraphs></Textbox></CellContents></TablixCell>";
 
         // A tablix T1 of three cells over the dataset Data, its rows grouped in two.
-        private static string Tablix (string filters, params string[] cells) => $@"<?xml version=""1.0"" encoding=""UTF-8""?>
+        private static string Tablix (string filters, params string[] cells) => SortedTablix (filters, "", cells);
+
+        private static string SortedTablix (string filters, string groupSort, params string[] cells) => $@"<?xml version=""1.0"" encoding=""UTF-8""?>
 <Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition"">
   <DataSources><DataSource Name=""DS1""><ConnectionProperties><DataProvider>SQLite</DataProvider><ConnectString>Data Source=none.db</ConnectString></ConnectionProperties></DataSource></DataSources>
   <DataSets><DataSet Name=""Data"">
@@ -136,7 +138,7 @@ namespace ReportTests
       </TablixBody>
       <TablixColumnHierarchy><TablixMembers><TablixMember /><TablixMember /><TablixMember /></TablixMembers></TablixColumnHierarchy>
       <TablixRowHierarchy><TablixMembers><TablixMember>
-        <Group Name=""G""><GroupExpressions><GroupExpression>=Fields!Name.Value &lt; ""d""</GroupExpression></GroupExpressions></Group>
+        <Group Name=""G""><GroupExpressions><GroupExpression>=Fields!Name.Value &lt; ""d""</GroupExpression></GroupExpressions></Group>{groupSort}
         <TablixMembers><TablixMember><Group Name=""T1Details"" /></TablixMember></TablixMembers>
       </TablixMember></TablixMembers></TablixRowHierarchy>
       {filters}
@@ -188,6 +190,38 @@ namespace ReportTests
                 Is.EqualTo (Enumerable.Range (1, filtered ? 5 : 6).Select (n => n.ToString ())));
             Assert.That (numbers.Where (t => t.SI.FontWeight == FontWeightEnum.Bold).Select (t => t.Text),
                 Is.EqualTo (bold == null ? new string[0] : new[] { bold }));
+        }
+
+        // Groups sorted by an aggregate are put in order as groups, after their rows are sorted;
+        // the numbering has to follow the order they print in, whichever way the scope is named.
+        [TestCase ("Ascending", "Data", "cabfed")]
+        [TestCase ("Descending", "Data", "fedcab")]
+        [TestCase ("Ascending", "T1", "cabfed")]
+        [TestCase ("Descending", "T1", "fedcab")]
+        public async Task GroupsSortedByAnAggregate_AreNumberedInPrintedOrder (string direction, string scope, string names)
+        {
+            var sort = $@"<SortExpressions><SortExpression><Value>=Max(Fields!Name.Value)</Value><Direction>{direction}</Direction></SortExpression></SortExpressions>";
+            var rows = await Render (SortedTablix ("", sort, Cell ("N", "=Fields!Name.Value"),
+                Cell ("R", $@"=RowNumber(""{scope}"")"), Cell ("V", $@"=RunningValue(1, Sum, ""{scope}"")")));
+
+            Assert.That (string.Concat (rows.Select (r => r[0])), Is.EqualTo (names));
+            Assert.That (rows.Select (r => r[1]), Is.EqualTo (new[] { "1", "2", "3", "4", "5", "6" }));
+            Assert.That (rows.Select (r => r[2]), Is.EqualTo (new[] { "1", "2", "3", "4", "5", "6" }));
+        }
+
+        // An expression inside an HTML textbox's text is parsed as the row prints.
+        [Test]
+        public async Task RowNumber_ScopedToTheDataSet_InAnHtmlExpression_IsTheRowsPosition ()
+        {
+            var rdl = Report ("Descending", @"""&lt;expr&gt;=RowNumber(""""Data"""")&lt;/expr&gt;""")
+                .Replace (@"</Value></Textbox></ReportItems></TableCell>
+          <TableCell><ReportItems><Textbox Name=""P"">", @"</Value><Style><Format>html</Format></Style></Textbox></ReportItems></TableCell>
+          <TableCell><ReportItems><Textbox Name=""P"">");
+            Assert.That (rdl, Does.Contain ("<Format>html</Format>"));
+
+            var rows = await Render (rdl);
+
+            Assert.That (rows.Select (r => r[1]), Is.EqualTo (new[] { "1", "2", "3", "4", "5", "6" }));
         }
     }
 }
