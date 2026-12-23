@@ -255,12 +255,14 @@ namespace Majorsilence.Reporting.Rdl
             if (pts.Length < 2) return;
             var points = new List<(float x, float y)>(pts.Length);
             foreach (var p in pts) points.Add((p.X, p.Y));
-            _currentPage.DrawCurve(points,
-                StrokeStyle.Default
-                    .WithColor(si.BStyleTop != BorderStyleEnum.None
-                        ? PdfColor.FromRgb(si.BColorTop.R, si.BColorTop.G, si.BColorTop.B)
-                        : PdfColor.Black)
-                    .WithLineStyle(ConvertLineStyle(si.BStyleTop)));
+            StrokeStyle stroke = StrokeStyle.Default
+                .WithColor(si.BStyleTop != BorderStyleEnum.None
+                    ? PdfColor.FromRgb(si.BColorTop.R, si.BColorTop.G, si.BColorTop.B)
+                    : PdfColor.Black)
+                .WithLineStyle(ConvertLineStyle(si.BStyleTop));
+            if (DashPatternOf(stroke.Width) is { } dashes)
+                stroke = stroke.WithDashPattern(dashes.Dash, dashes.Gap);
+            _currentPage.DrawCurve(points, stroke);
         }
 
         protected internal override void AddEllipse(float x, float y, float height, float width,

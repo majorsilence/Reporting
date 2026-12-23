@@ -670,7 +670,8 @@ namespace Majorsilence.Reporting.Rdl
 		/// </summary>
 		internal (float Dash, float Gap)? HairlineDashPattern => _HairlineDashPattern;
 
-		// A dash and a gap in points, "12 4"; null when absent or not two lengths above zero.
+		// A dash and a gap in points, "12 4"; null when absent or not two finite lengths of at least the
+		// 0.001 a PDF writes (StrokeStyle.WithDashPattern).
 		private (float Dash, float Gap)? DashPatternOf(string name)
 		{
 			string text = CustomValue(_Customer, name);
@@ -679,7 +680,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (parts.Length == 2
 				&& float.TryParse(parts[0], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out float dash)
 				&& float.TryParse(parts[1], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out float gap)
-				&& dash > 0 && gap > 0)
+				&& dash >= 0.001f && gap >= 0.001f && !float.IsInfinity(dash) && !float.IsInfinity(gap))
 				return (dash, gap);
 			rl.LogError(4, name + " '" + text + "' is not a dash and a gap in points, as in '12 4'. Ignored.");
 			return null;
