@@ -455,7 +455,7 @@ namespace Majorsilence.Reporting.RdlViewer
             }
         }
 
-        override protected void OnMouseDown(MouseEventArgs mea)
+        override protected async void OnMouseDown(MouseEventArgs mea)
         {
             base.OnMouseDown(mea);			// allow base to process first
             _MousePosition = new Point(mea.X, mea.Y);
@@ -498,12 +498,16 @@ namespace Majorsilence.Reporting.RdlViewer
                 }
                 try
                 {
-                    if (bInvoke)
+                    if (!bInvoke)
+                        return;
+                    if (OperatingSystem.IsBrowser())
+                        await BrowserPage.OpenLinkAsync(hle.pi.HyperLink);
+                    else
                         System.Diagnostics.Process.Start(hle.pi.HyperLink);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(string.Format("{3} {0}{1}{2}",
+                    await MessageBox.ShowAsync(string.Format("{3} {0}{1}{2}",
                         hle.pi.HyperLink, Environment.NewLine, ex.Message, Strings.PageDrawing_OnMouseDown_UnableLink), Strings.PageDrawing_OnMouseDown_HyperLinkError);
                 }
             }

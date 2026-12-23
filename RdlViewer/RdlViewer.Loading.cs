@@ -301,7 +301,7 @@ namespace Majorsilence.Reporting.RdlViewer
             else
             {
                 _phase = Strings.Viewer_Running_Reading;
-                report = await Parse(_SourceRdl ?? GetRdlSource(), attempt);
+                report = await Parse(_SourceRdl ?? await GetRdlSource(), attempt);
             }
             if (attempt.IsAbandoned)
                 return ViewerState.Stopped;

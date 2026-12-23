@@ -80,7 +80,7 @@ namespace Majorsilence.Reporting.RdlReader
                 () => HasPages() && ActiveViewer.HasDocumentMap, () => ActiveViewer is { ShowDocumentMap: true, HasDocumentMap: true });
             Add(Ids.ViewThumbnails, () => ActiveViewer.ShowThumbnails = !ActiveViewer.ShowThumbnails, HasPages, () => ActiveViewer?.ShowThumbnails == true);
             Add(Ids.ViewParameters, () => ActiveViewer.ShowParameterPanel = !ActiveViewer.ShowParameterPanel, HasDocument, () => ActiveViewer?.ShowParameterPanel == true);
-            Add(Ids.ViewWarnings, () => ActiveViewer.ShowWarnings(), () => ActiveViewer?.Messages.Count > 0);
+            AddAsync(Ids.ViewWarnings, () => ActiveViewer.ShowWarnings(), () => ActiveViewer?.Messages.Count > 0);
             Add(Ids.ViewToggleTheme, ToggleTheme);
             Add(Ids.HelpAbout, () =>
             {

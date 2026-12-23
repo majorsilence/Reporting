@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Majorsilence.Forms;
@@ -164,7 +165,7 @@ namespace Majorsilence.Reporting.RdlViewer
             selectButton = Button(ViewerIcons.SelectTool, Strings.Viewer_SelectTool, () => Viewer.SelectTool = !Viewer.SelectTool, atEnd: true);
             documentMapButton = Button(ViewerIcons.DocumentMap, Strings.Viewer_DocumentMap, () => Viewer.ShowDocumentMap = !Viewer.ShowDocumentMap, atEnd: true);
             thumbnailsButton = Button(ViewerIcons.Thumbnails, Strings.Viewer_Thumbnails, () => Viewer.ShowThumbnails = !Viewer.ShowThumbnails, atEnd: true);
-            warningsButton = Button(ViewerIcons.Warnings, "", () => Viewer.ShowWarnings(), showText: true, atEnd: true);
+            warningsButton = Button(ViewerIcons.Warnings, "", async () => await Viewer.ShowWarnings(), showText: true, atEnd: true);
 
             ApplyIcons();
             ShowViewerState();
@@ -205,13 +206,29 @@ namespace Majorsilence.Reporting.RdlViewer
 
             try
             {
-                await viewer.SetSourceFile(new Uri(dialog.FileName));
+                await viewer.SetSourceFile(new Uri(await LocalFile(dialog)));
                 await viewer.EnsureRendered();
             }
             catch (Exception) when (viewer.State == ViewerState.Error)
             {
                 // the viewer says what is wrong with the file, where the report would be
             }
+        }
+
+        // The path of the chosen file. The browser and phones give only its name and its content, which is put
+        // in a file of the application's own (in the browser's memory, there) under that name.
+        private static async Task<string> LocalFile(OpenFileDialog dialog)
+        {
+            if (Path.IsPathRooted(dialog.FileName))
+                return dialog.FileName;
+
+            string folder = Path.Combine(Path.GetTempPath(), "rdlviewer-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, Path.GetFileName(dialog.FileName));
+            await using Stream chosen = await dialog.OpenFileAsync();
+            await using FileStream copy = File.Create(path);
+            await chosen.CopyToAsync(copy);
+            return path;
         }
 
         // To a page; the nearest there is when there is no such page.

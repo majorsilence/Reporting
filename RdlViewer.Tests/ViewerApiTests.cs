@@ -198,6 +198,7 @@ namespace Majorsilence.Reporting.RdlViewer.Tests
         // redraw what follows the theme and the display's scale.
         private static readonly string[] RdlViewerAdded =
         {
+            "method public System.Threading.Tasks.Task SaveAs(System.IO.Stream, Majorsilence.Reporting.Rdl.OutputPresentationType, Majorsilence.Pdf.Security.PdfSecurity = null, Majorsilence.Pdf.Security.PdfSignatureOptions = null)",
             "method public Majorsilence.Reporting.RdlViewer.ViewerThemeResult UseTheme(System.String, System.String = null)",
             "method public Majorsilence.Reporting.RdlViewer.ViewerThemeResult UseThemeCss(System.String)",
             "property System.Boolean ShowProgress get:public set:public",

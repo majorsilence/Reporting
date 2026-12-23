@@ -592,6 +592,15 @@ namespace Majorsilence.Reporting.RdlViewer.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to This report takes several files in that format, and only one can be saved here. Choose another format, such as PDF..
+        /// </summary>
+        internal static string Viewer_SeveralFiles {
+            get {
+                return ResourceManager.GetString("Viewer_SeveralFiles", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Invalid file type.
         /// </summary>
         internal static string Viewer_InvalidFileType_Title {
