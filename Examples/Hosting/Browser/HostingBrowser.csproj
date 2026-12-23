@@ -3,14 +3,19 @@
     The Majorsilence.Forms (WinForms-style) report viewer running in the browser. Majorsilence.Forms draws
     through its Avalonia backend, which here runs on Avalonia.Browser. Needs the wasm-tools workload.
 
+    The target framework has to be net10.0-browser: only that build of Majorsilence.Forms.Avalonia has the
+    browser's window handling, clipboard and accessibility code. Under net10.0 NuGet picks its desktop build
+    instead: that publishes and draws a report too, but its dialogs expect a desktop to open windows on.
+
       dotnet publish -c Release
-      serve bin/Release/net10.0/publish/wwwroot with any static web server (npx http-server <dir>)
+      serve bin/Release/net10.0-browser/publish/wwwroot with any static web server (npx http-server <dir>)
+      node check.mjs      opens it in headless Chrome and checks that the report is drawn
 
     No database sockets, synchronous HTTP or local files in the browser: the report reads a JSON file
     from the in-memory file system. See Program.cs.
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net10.0-browser</TargetFramework>
     <OutputType>Exe</OutputType>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -18,10 +23,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Browser" />
-    <PackageReference Include="Avalonia.Themes.Fluent" />
-    <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="Majorsilence.Forms" />
     <PackageReference Include="Majorsilence.Forms.Avalonia" />
     <ProjectReference Include="..\..\..\RdlViewer\RdlViewer.csproj" />

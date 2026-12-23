@@ -12,6 +12,7 @@ package turns it into a native element for that framework. See the wiki page
 | `Uno` | Uno Platform (Skia desktop) | `Majorsilence.Forms.Uno` | `ToUnoControl()` |
 | `Gtk4` | GTK 4 (gir.core) | `Majorsilence.Forms.Gtk4` | `ToGtkWidget()` |
 | `Terminal` | Terminal | `Majorsilence.Forms.Terminal` | `TerminalApplication.Use()` |
+| `Browser` | WebAssembly | `Majorsilence.Forms.Avalonia` | `Application.RunBrowserAsync()` |
 
 `Shared/ReportContent.cs` builds the viewer and toolstrip once; each host only embeds it. Keep a reference to
 the viewer and call its normal API (`SetSourceFile`, `Rebuild`, `SaveAs`); the native element is only a container.
@@ -21,6 +22,15 @@ dotnet run --project Examples/Hosting/Avalonia [report.rdl]
 ```
 
 WinForms and WPF run on Windows only. The default report is `Products.rdl` with its SQLite database.
+
+`Browser` is published instead of run, and needs the workload `wasm-tools` (`wasm-tools-net10` too with the .NET 11
+SDK). It targets `net10.0-browser`, and your own browser app has to as well: with `net10.0` you get the desktop build of
+`Majorsilence.Forms.Avalonia`. Its sample reads JSON, since a browser cannot open database connections.
+
+```
+dotnet publish -c Release Examples/Hosting/Browser
+node Examples/Hosting/Browser/check.mjs      # draws the sample report in headless Chrome
+```
 
 The packages need Majorsilence.Forms 26.12.1 or later. Version 26.12.0 moved its SkiaSharp-typed members
 (`Graphics.FromCanvas`, `SkiaGraphics`, `SkiaConversions`) to the package `Majorsilence.Forms.Skia`, which comes with
