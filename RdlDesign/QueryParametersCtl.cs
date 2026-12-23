@@ -35,17 +35,12 @@ namespace Majorsilence.Reporting.RdlDesign
             this.dgParms.DataSource = _dsv.QueryParameters; //QueryParameters are loaded in DataSetsCtl.InitValues()
 		}		
 
-		public bool IsValid()
-		{
-			return true;
-		}
-
 		public void Apply()
 		{
 			return;			// the apply is done as part of the DataSetsCtl.Apply()
 		}
 
-        private void bValueExpr_Click(object sender, EventArgs e)
+        private async void bValueExpr_Click(object sender, EventArgs e)
         {
             if (dgParms.CurrentCell != null)
             {
@@ -57,7 +52,7 @@ namespace Majorsilence.Reporting.RdlDesign
                     DialogExprEditor ee = new DialogExprEditor(_Draw, cv, _dsv.Node, false);
                     try
                     {
-                        DialogResult dlgr = ee.ShowDialog();
+                        DialogResult dlgr = await ee.ShowDialogAsync(this);
                         if (dlgr == DialogResult.OK)
                             dgc.Value = ee.Expression;
                     }

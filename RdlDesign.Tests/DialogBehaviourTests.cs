@@ -291,7 +291,12 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             DesignXmlDraw draw = Get<DesignXmlDraw>(surface, "_DrawPanel");
             XmlNode Title() => DialogOutputTests.Named(draw, "Title");
             string Value(string name) => Title().SelectSingleNode($"*[local-name()='{name}']").InnerText;
-            void Properties() => surface.menuProperties_Click();
+            void Properties()
+            {
+                Task shown = surface.ShowPropertiesAsync();
+                HeadlessRenderer.PumpUntil(() => shown.IsCompleted);
+                shown.GetAwaiter().GetResult();
+            }
             void Set(Form form, string box, string value) =>
                 Get<TextBox>(Get<List<UserControl>>(form, "_TabPanels").OfType<PositionCtl>().Single(), box).Text = value;
             draw.SetSelection(Title(), false);
@@ -393,11 +398,11 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             During(form =>
             {
                 // it asks first
-                var asked = new List<Exception>();
-                Platform.Backend.Post(() => DialogStyleTests.Under(Application.OpenForms.Cast<Form>().Last(f => f.Visible))
-                    .OfType<Button>().First(b => b.Text is "Yes" or "&Yes" or "OK").PerformClick());
                 Get<Button>(form, "bDelete").PerformClick();
-                Assert.That(form.Visible, Is.False);
+                Assert.That(form.Visible, Is.True);
+                DialogStyleTests.Under(Application.OpenForms.Cast<Form>().Last(f => f.Visible))
+                    .OfType<Button>().First(b => b.Text is "Yes" or "&Yes" or "OK").PerformClick();
+                HeadlessRenderer.PumpUntil(() => !form.Visible);
             }, () => _control.ShowDataSetDialog("Shelf"));
             Assert.That(_control.GetDataSetNames(), Is.EqualTo(new[] { "Sales" }));
         }

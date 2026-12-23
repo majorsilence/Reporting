@@ -155,11 +155,6 @@ namespace Majorsilence.Reporting.RdlDesign
 		#endregion
 
 
-		public bool IsValid()
-		{
-			return true;
-		}
-
 		public void Apply()
 		{
 			XmlNode rNode = _Draw.GetReportNode();

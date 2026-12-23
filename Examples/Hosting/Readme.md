@@ -220,13 +220,16 @@ The ribbon's **Data** tab opens both dialogs. A host can also open them from its
 
 ```csharp
 // Host-provided "Data Sources..." button:
-designer.ShowDataSourcesDialog();
+await designer.ShowDataSourcesDialogAsync();
 
 // Host-provided "Datasets" menu, built from the report's current datasets:
 foreach (string name in designer.GetDataSetNames())
-    AddMenuItem(name, () => designer.ShowDataSetDialog(name));
-AddMenuItem("New...", () => designer.ShowDataSetDialog());   // no name -- creates a new dataset
+    AddMenuItem(name, async () => await designer.ShowDataSetDialogAsync(name));
+AddMenuItem("New...", async () => await designer.ShowDataSetDialogAsync());   // no name -- creates a new dataset
 ```
+
+`ShowDataSourcesDialog()` and `ShowDataSetDialog()` still work on the desktop but block while the dialog is up, and are
+marked obsolete.
 
 Both raise a cancellable event first — `DataSourcesPropertiesRequested` / `DataSetPropertiesRequested` — so a
 host can show its own UI instead of the native dialog, the same pattern as "Overriding ribbon/menu actions"

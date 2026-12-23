@@ -1935,9 +1935,9 @@ namespace Majorsilence.Reporting.RdlDesign
 			return true;
 		}
 
-		private void DrawPanelDoubleClick(object sender, EventArgs e)
+		private async void DrawPanelDoubleClick(object sender, EventArgs e)
 		{
-			menuProperties_Click();		// treat double click like a property menu click
+			await ShowPropertiesAsync();		// treat double click like a property menu click
 		}
 
 		// The rubber band is state painted over the rendered surface, not drawn on the screen with an
@@ -2140,7 +2140,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			else if (e.KeyCode == Keys.Enter)
 			{
 				e.Handled = true;
-				menuProperties_Click();
+				menuProperties_Click(this, EventArgs.Empty);
 				return;
 			}
 			else if (e.KeyCode == Keys.Tab)
@@ -2264,7 +2264,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			return sb.ToString();
 		}
 				
-		private void menuPaste_Click(object sender, EventArgs e)
+		private async void menuPaste_Click(object sender, EventArgs e)
 		{
 			HitLocation hl = _DrawPanel.HitNode(_MousePosition, PointsX(_hScroll.Value), PointsY(_vScroll.Value));
 			XmlNode lNode = hl == null? null: hl.HitNode;
@@ -2280,7 +2280,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				if (hl.HitContainer != null && (hl.HitContainer.Name == "Table" || hl.HitContainer.Name == "fyi:Grid"))
 				{
 				//	When table we need to replace the tablecell contents; ask first
-					if (MessageBox.Show(this, Strings.DesignCtl_ShowB_WantReplaceCell, Strings.DesignCtl_Show_Paste, MessageBoxButtons.YesNo) != DialogResult.Yes)
+					if (await MessageBox.ShowAsync(this, Strings.DesignCtl_ShowB_WantReplaceCell, Strings.DesignCtl_Show_Paste, MessageBoxButtons.YesNo) != DialogResult.Yes)
 						return;
 
 					XmlNode repItems = lNode.ParentNode;
@@ -2817,7 +2817,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			ReportItemInserted(this, new EventArgs());
 
             if (reportItem.Contains("<Image") || reportItem.Contains("<Subreport"))
-	    		menuProperties_Click();     // bring up report dialog for images and subreports
+	    		menuProperties_Click(this, EventArgs.Empty);     // bring up report dialog for images and subreports
 		}
 			
 		private void menuInsertSubreport_Click(object sender, EventArgs e)
@@ -2947,20 +2947,21 @@ namespace Majorsilence.Reporting.RdlDesign
 			return;
 		}
 
-		internal void menuProperties_Click(object sender, EventArgs e)
+		private async void menuProperties_Click(object sender, EventArgs e)
 		{
-			menuProperties_Click();
+			await ShowPropertiesAsync();
 		}
 		
-		internal void menuProperties_Click()
+		/// <summary>Opens the properties of what is selected, or of the report when nothing is.</summary>
+		internal async Task ShowPropertiesAsync()
 		{
 			if (_DrawPanel.SelectedCount > 0)
 			{
-				DoPropertyDialog(PropertyTypeEnum.ReportItems);
+				await DoPropertyDialogAsync(PropertyTypeEnum.ReportItems);
 			}
 			else
 			{	// Put up the Report Property sheets
-				DoPropertyDialog(PropertyTypeEnum.Report);
+				await DoPropertyDialogAsync(PropertyTypeEnum.Report);
 			}
 			SelectionChanged(this, new EventArgs());
 		}
@@ -2988,7 +2989,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			_Undo.EndUndoGroup(bSuccess);
 		}
 
-		private void menuChartEditGrouping_Click(object sender, EventArgs e)
+		private async void menuChartEditGrouping_Click(object sender, EventArgs e)
 		{
 			if (_DrawPanel.SelectedCount != 1)
 				return;
@@ -3007,7 +3008,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			PropertyDialog pd = new PropertyDialog(_DrawPanel, ar, PropertyTypeEnum.Grouping);
             try
             {
-                DialogResult dr = pd.ShowDialog(this);
+                DialogResult dr = await pd.ShowDialogAsync(this);
                 _Undo.EndUndoGroup(pd.Changed || dr == DialogResult.OK);
                 if (pd.Changed || dr == DialogResult.OK)
                 {
@@ -3021,7 +3022,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
 		}
 
-		private void menuChartInsertCategoryGrouping_Click(object sender, EventArgs e)
+		private async void menuChartInsertCategoryGrouping_Click(object sender, EventArgs e)
 		{
 			if (_DrawPanel.SelectedCount != 1)
 				return;
@@ -3040,7 +3041,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			PropertyDialog pd = new PropertyDialog(_DrawPanel, ar, PropertyTypeEnum.Grouping);
             try
             {
-                DialogResult dr = pd.ShowDialog(this);
+                DialogResult dr = await pd.ShowDialogAsync(this);
                 if (pd.Changed || dr == DialogResult.OK)
                 {
                     _Undo.EndUndoGroup(true);
@@ -3059,7 +3060,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
 		}
 
-		private void menuChartInsertSeriesGrouping_Click(object sender, EventArgs e)
+		private async void menuChartInsertSeriesGrouping_Click(object sender, EventArgs e)
 		{
 			if (_DrawPanel.SelectedCount != 1)
 				return;
@@ -3076,7 +3077,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			PropertyDialog pd = new PropertyDialog(_DrawPanel, ar, PropertyTypeEnum.Grouping);
             try
             {
-                DialogResult dr = pd.ShowDialog(this);
+                DialogResult dr = await pd.ShowDialogAsync(this);
                 if (pd.Changed || dr == DialogResult.OK)
                 {
                     _Undo.EndUndoGroup(true);
@@ -3095,42 +3096,42 @@ namespace Majorsilence.Reporting.RdlDesign
             }
 		}
 				
-		private void menuPropertiesLegend_Click(object sender, EventArgs e)
+		private async void menuPropertiesLegend_Click(object sender, EventArgs e)
 		{
-			DoPropertyDialog(PropertyTypeEnum.ChartLegend);
+			await DoPropertyDialogAsync(PropertyTypeEnum.ChartLegend);
 		}
 				
-		private void menuPropertiesCategoryAxis_Click(object sender, EventArgs e)
+		private async void menuPropertiesCategoryAxis_Click(object sender, EventArgs e)
 		{
-			DoPropertyDialog(PropertyTypeEnum.CategoryAxis);
+			await DoPropertyDialogAsync(PropertyTypeEnum.CategoryAxis);
 		}
 				
-		private void menuPropertiesValueAxis_Click(object sender, EventArgs e)
+		private async void menuPropertiesValueAxis_Click(object sender, EventArgs e)
 		{
-			DoPropertyDialog(PropertyTypeEnum.ValueAxis);
+			await DoPropertyDialogAsync(PropertyTypeEnum.ValueAxis);
 		}
 				
-		private void menuPropertiesCategoryAxisTitle_Click(object sender, EventArgs e)
+		private async void menuPropertiesCategoryAxisTitle_Click(object sender, EventArgs e)
 		{
-			DoPropertyDialog(PropertyTypeEnum.CategoryAxisTitle);
+			await DoPropertyDialogAsync(PropertyTypeEnum.CategoryAxisTitle);
 		}
 				
-		private void menuPropertiesValueAxisTitle_Click(object sender, EventArgs e)
+		private async void menuPropertiesValueAxisTitle_Click(object sender, EventArgs e)
 		{
-			DoPropertyDialog(PropertyTypeEnum.ValueAxisTitle);
+			await DoPropertyDialogAsync(PropertyTypeEnum.ValueAxisTitle);
 		}
 		// 20022008 AJM GJL - Second Y axis support
-        private void menuPropertiesValueAxis2Title_Click(object sender, EventArgs e)
+        private async void menuPropertiesValueAxis2Title_Click(object sender, EventArgs e)
         {
-            DoPropertyDialog(PropertyTypeEnum.ValueAxis2Title);
+            await DoPropertyDialogAsync(PropertyTypeEnum.ValueAxis2Title);
         }
 				
-		private void menuPropertiesChartTitle_Click(object sender, EventArgs e)
+		private async void menuPropertiesChartTitle_Click(object sender, EventArgs e)
 		{
-			DoPropertyDialog(PropertyTypeEnum.ChartTitle);
+			await DoPropertyDialogAsync(PropertyTypeEnum.ChartTitle);
 		}
 
-		private void menuMatrixProperties_Click(object sender, EventArgs e)
+		private async void menuMatrixProperties_Click(object sender, EventArgs e)
 		{
 			if (_DrawPanel.SelectedCount != 1)
 				return;
@@ -3145,7 +3146,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			PropertyDialog pd = new PropertyDialog(_DrawPanel, ar, PropertyTypeEnum.ReportItems);
             try
             {
-                DialogResult dr = pd.ShowDialog(this);
+                DialogResult dr = await pd.ShowDialogAsync(this);
                 _Undo.EndUndoGroup(pd.Changed || dr == DialogResult.OK);
                 if (pd.Changed || dr == DialogResult.OK)
                 {
@@ -3201,7 +3202,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				_Undo.EndUndoGroup(false);
 		}
 
-		private void menuMatrixEditGroup_Click(object sender, EventArgs e)
+		private async void menuMatrixEditGroup_Click(object sender, EventArgs e)
 		{
 			if (_DrawPanel.SelectedCount != 1)
 				return;
@@ -3220,7 +3221,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			PropertyDialog pd = new PropertyDialog(_DrawPanel, ar, PropertyTypeEnum.Grouping);
             try
             {
-                DialogResult dr = pd.ShowDialog(this);
+                DialogResult dr = await pd.ShowDialogAsync(this);
                 _Undo.EndUndoGroup(pd.Changed || dr == DialogResult.OK);
                 if (pd.Changed || dr == DialogResult.OK)
                 {
@@ -3234,7 +3235,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
 		}
 
-		private void menuMatrixInsertColumnGroup_Click(object sender, EventArgs e)
+		private async void menuMatrixInsertColumnGroup_Click(object sender, EventArgs e)
 		{
 			if (_DrawPanel.SelectedCount != 1)
 				return;
@@ -3249,7 +3250,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			PropertyDialog pd = new PropertyDialog(_DrawPanel, ar, PropertyTypeEnum.Grouping);
             try
             {
-                DialogResult dr = pd.ShowDialog(this);
+                DialogResult dr = await pd.ShowDialogAsync(this);
                 if (pd.Changed || dr == DialogResult.OK)
                 {
                     _Undo.EndUndoGroup(true);
@@ -3268,7 +3269,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
 		}
 
-		private void menuMatrixInsertRowGroup_Click(object sender, EventArgs e)
+		private async void menuMatrixInsertRowGroup_Click(object sender, EventArgs e)
 		{
 			if (_DrawPanel.SelectedCount != 1)
 				return;
@@ -3283,7 +3284,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			PropertyDialog pd = new PropertyDialog(_DrawPanel, ar, PropertyTypeEnum.Grouping);
             try
             {
-                DialogResult dr = pd.ShowDialog(this);
+                DialogResult dr = await pd.ShowDialogAsync(this);
                 if (pd.Changed || dr == DialogResult.OK)
                 {
                     _Undo.EndUndoGroup(true);
@@ -3380,7 +3381,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				_Undo.EndUndoGroup(false);
 		}
 
-		private void menuTableEditGroup_Click(object sender, EventArgs e)
+		private async void menuTableEditGroup_Click(object sender, EventArgs e)
 		{
 			if (_DrawPanel.SelectedCount != 1)
 				return;
@@ -3399,7 +3400,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			PropertyDialog pd = new PropertyDialog(_DrawPanel, ar, PropertyTypeEnum.Grouping);
             try
             {
-                DialogResult dr = pd.ShowDialog(this);
+                DialogResult dr = await pd.ShowDialogAsync(this);
                 _Undo.EndUndoGroup(pd.Changed || dr == DialogResult.OK);
                 if (pd.Changed || dr == DialogResult.OK)
                 {
@@ -3445,7 +3446,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				_Undo.EndUndoGroup(false);
 		}
 				
-		private void menuTableInsertGroup_Click(object sender, EventArgs e)
+		private async void menuTableInsertGroup_Click(object sender, EventArgs e)
 		{
 			if (_DrawPanel.SelectedCount != 1)
 				return;
@@ -3463,7 +3464,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			PropertyDialog pd = new PropertyDialog(_DrawPanel, ar, PropertyTypeEnum.Grouping);
             try
             {
-                DialogResult dr = pd.ShowDialog(this);
+                DialogResult dr = await pd.ShowDialogAsync(this);
                 if (pd.Changed || dr == DialogResult.OK)
                 {
                     _Undo.EndUndoGroup(true);
@@ -3515,7 +3516,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				_Undo.EndUndoGroup(false);
 		}
 				
-		private void menuTableProperties_Click(object sender, EventArgs e)
+		private async void menuTableProperties_Click(object sender, EventArgs e)
 		{
 			if (_DrawPanel.SelectedCount != 1)
 				return;
@@ -3532,7 +3533,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			PropertyDialog pd = new PropertyDialog(_DrawPanel, ar, PropertyTypeEnum.ReportItems, tc, tr);
             try
             {
-                DialogResult dr = pd.ShowDialog(this);
+                DialogResult dr = await pd.ShowDialogAsync(this);
                 _Undo.EndUndoGroup(pd.Changed || dr == DialogResult.OK);
                 if (pd.Changed || dr == DialogResult.OK)
                 {
@@ -3546,13 +3547,13 @@ namespace Majorsilence.Reporting.RdlDesign
             }
 		}
 
-		private void DoPropertyDialog(PropertyTypeEnum type)
+		private async Task DoPropertyDialogAsync(PropertyTypeEnum type)
 		{
 			StartUndoGroup(Strings.DesignCtl_Undo_Dialog);
 			PropertyDialog pd = new PropertyDialog(_DrawPanel, _DrawPanel.SelectedList, type);
             try
             {
-                DialogResult dr = pd.ShowDialog(this);
+                DialogResult dr = await pd.ShowDialogAsync(this);
                 this.EndUndoGroup(pd.Changed || dr == DialogResult.OK);
                 if (pd.Changed || dr == DialogResult.OK)
                 {

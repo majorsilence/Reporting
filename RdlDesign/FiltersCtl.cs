@@ -189,11 +189,6 @@ namespace Majorsilence.Reporting.RdlDesign
 
 		}
 		#endregion
- 		public bool IsValid()
-		{
-			return true;
-		}
-
 		public void Apply()
 		{
 			// Remove the old filters
@@ -294,7 +289,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			return;
 		}
 
-		private void bValueExpr_Click(object sender, System.EventArgs e)
+		private async void bValueExpr_Click(object sender, System.EventArgs e)
 		{
             if (dgFilters.CurrentCell == null)
                 dgFilters.Rows.Add("", "Equal", "");
@@ -307,7 +302,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				DialogFilterOperator fo = new DialogFilterOperator(cv);
                 try
                 {
-                    DialogResult dlgr = fo.ShowDialog();
+                    DialogResult dlgr = await fo.ShowDialogAsync(this);
                     if (dlgr == DialogResult.OK)
                         dgc.Value = fo.Operator;
                 }
@@ -321,7 +316,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				DialogExprEditor ee = new DialogExprEditor(_Draw, cv, _FilterParent, false);
                 try
                 {
-                    DialogResult dlgr = ee.ShowDialog();
+                    DialogResult dlgr = await ee.ShowDialogAsync(this);
                     if (dlgr == DialogResult.OK)
                         dgc.Value = ee.Expression;
                 }

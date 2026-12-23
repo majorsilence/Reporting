@@ -57,11 +57,11 @@ namespace Majorsilence.Reporting.RdlDesign
 
         void IDesignerChromeHost.ShowProperties(bool show) => ShowProperties(show);
 
-        void IDesignerChromeHost.ShowDataSourcesDialog() => ShowDataSourcesDialog();
+        Task IDesignerChromeHost.ShowDataSourcesDialogAsync() => ShowDataSourcesDialogAsync();
 
         // the Data Sets drop-down's "New" entry is called what a data set the report has not got is
-        void IDesignerChromeHost.ShowDataSetDialog(string name) =>
-            ShowDataSetDialog(name ?? Resources.Strings.RdlDesigner_menuData_Popup_New);
+        Task IDesignerChromeHost.ShowDataSetDialogAsync(string name) =>
+            ShowDataSetDialogAsync(name ?? Resources.Strings.RdlDesigner_menuData_Popup_New);
 
         void IDesignerChromeHost.MarkModified()
         {

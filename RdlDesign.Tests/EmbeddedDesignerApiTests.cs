@@ -137,6 +137,8 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             "method public System.Threading.Tasks.Task OpenFileAsync(System.Uri)",
             "method public System.Threading.Tasks.Task<System.Boolean> FileSaveAsync()",
             "method public System.Threading.Tasks.Task<System.Boolean> FileSaveAsAsync()",
+            "method public System.Threading.Tasks.Task ShowDataSetDialogAsync(System.String = null)",
+            "method public System.Threading.Tasks.Task ShowDataSourcesDialogAsync()",
         };
 
         [Test]

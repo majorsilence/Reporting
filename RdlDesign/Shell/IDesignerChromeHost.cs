@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Peter Gill <peter@majorsilence.com>
 // Licensed under the Apache License, Version 2.0.
 
+using System.Threading.Tasks;
 using System;
 using System.Collections.Generic;
 using Majorsilence.Forms;
@@ -41,10 +42,10 @@ namespace Majorsilence.Reporting.RdlDesign
         void ShowProperties(bool show);
 
         /// <summary>Opens the data sources of the active report, giving the host application its say first.</summary>
-        void ShowDataSourcesDialog();
+        Task ShowDataSourcesDialogAsync();
 
         /// <summary>Opens the data set with this name, or a new one for null, giving the host application its say first.</summary>
-        void ShowDataSetDialog(string name);
+        Task ShowDataSetDialogAsync(string name);
 
         /// <summary>Notes that the active report was changed by a dialog, so that it shows as unsaved.</summary>
         void MarkModified();

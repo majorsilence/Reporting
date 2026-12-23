@@ -1,5 +1,6 @@
 
 using System;
+using System.Threading.Tasks;
 using Majorsilence.Forms.Drawing;
 using System.Collections;
 using System.Collections.Generic;
@@ -541,11 +542,14 @@ namespace Majorsilence.Reporting.RdlDesign
             tcProps.Add(tp, null, DesignerDialogs.Picture(PictureOf(uc)));
         }
 
-        private void bApply_Click(object sender, System.EventArgs e)
+        private async void bApply_Click(object sender, System.EventArgs e)
         {
-            if (!IsValid())
-                return;
+            if (await IsValidAsync())
+                Apply();
+        }
 
+        private void Apply()
+        {
             this._Changed = true;
             foreach (IProperty ip in _TabPanels)
             {
@@ -554,21 +558,21 @@ namespace Majorsilence.Reporting.RdlDesign
             this._Draw.Invalidate();		// Force screen to redraw
         }
 
-        private void bOK_Click(object sender, System.EventArgs e)
+        private async void bOK_Click(object sender, System.EventArgs e)
         {
-            if (!IsValid())
+            if (!await IsValidAsync())
                 return;
 
-            bApply_Click(sender, e);	// Apply does all the work
+            Apply();	// Apply does all the work
             this.DialogResult = DialogResult.OK;
         }
 
-        private bool IsValid()
+        private async Task<bool> IsValidAsync()
         {
             int index = 0;
             foreach (IProperty ip in _TabPanels)
             {
-                if (!ip.IsValid())
+                if (!await ip.IsValidAsync())
                 {
                     tcProps.SelectedIndex = index;
                     return false;
@@ -595,9 +599,9 @@ namespace Majorsilence.Reporting.RdlDesign
 
         }
 
-        private void bDelete_Click(object sender, System.EventArgs e)
+        private async void bDelete_Click(object sender, System.EventArgs e)
         {
-            if (MessageBox.Show(this,
+            if (await MessageBox.ShowAsync(this,
                     Strings.PropertyDialog_ShowF_WantDeleteDataset,
                     Strings.PropertyDialog_ShowF_DataSet,
                     MessageBoxButtons.YesNo) == DialogResult.Yes)
@@ -611,7 +615,12 @@ namespace Majorsilence.Reporting.RdlDesign
     internal interface IProperty
     {
         void Apply();
-        bool IsValid();
+
+        /// <summary>
+        /// Whether what was entered can be applied. When it cannot, the user has been told why. Any value will do unless
+        /// the control says otherwise.
+        /// </summary>
+        Task<bool> IsValidAsync() => Task.FromResult(true);
     }
 
 }

@@ -1,5 +1,6 @@
 
 using System;
+using System.Threading.Tasks;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -545,11 +546,6 @@ namespace Majorsilence.Reporting.RdlDesign
 
 		}
 		#endregion
-       	public bool IsValid()
-		{
-			return true;
-		}
-
 		public void Apply()
 		{
 			// take information in control and apply to all the style nodes
@@ -774,17 +770,17 @@ namespace Majorsilence.Reporting.RdlDesign
 			fMinorGLShow = true;
 		}
 
-		private void bMajorGLColor_Click(object sender, System.EventArgs e)
+		private async void bMajorGLColor_Click(object sender, System.EventArgs e)
 		{
-			SetColor(this.cbMajorGLColor);		
+			await SetColorAsync(this.cbMajorGLColor);		
 		}
 
-		private void bMinorGLColor_Click(object sender, System.EventArgs e)
+		private async void bMinorGLColor_Click(object sender, System.EventArgs e)
 		{
-			SetColor(this.cbMinorGLColor);		
+			await SetColorAsync(this.cbMinorGLColor);		
 		}
 
-		private void SetColor(ComboBox cbColor)
+		private async Task SetColorAsync(ComboBox cbColor)
 		{
 			ColorDialog cd = new ColorDialog();
 			cd.AnyColor = true;
@@ -795,7 +791,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
             try
             {
-                if (cd.ShowDialog() != DialogResult.OK)
+                if (await cd.ShowDialogAsync(this) != DialogResult.OK)
                     return;
 
                 RdlDesigner.SetCustomColors(cd.CustomColors);
@@ -808,7 +804,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
 			return;
 		}
-		private void bExpr_Click(object sender, System.EventArgs e)
+		private async void bExpr_Click(object sender, System.EventArgs e)
 		{
 			Button b = sender as Button;
 			if (b == null)
@@ -839,7 +835,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			DialogExprEditor ee = new DialogExprEditor(_Draw, c.Text, sNode, bColor);
             try
             {
-                DialogResult dr = ee.ShowDialog();
+                DialogResult dr = await ee.ShowDialogAsync(this);
                 if (dr == DialogResult.OK)
                     c.Text = ee.Expression;
             }

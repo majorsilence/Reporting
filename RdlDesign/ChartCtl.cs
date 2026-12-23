@@ -595,11 +595,6 @@ namespace Majorsilence.Reporting.RdlDesign
 		}
 		#endregion
 
-		public bool IsValid()
-		{
-			return true;
-		}
-
 		public void Apply()
 		{
 			// take information in control and apply to all the style nodes
@@ -837,7 +832,7 @@ namespace Majorsilence.Reporting.RdlDesign
 		{
 			fChartData = true;		
 		}
-        private void bDataExpr_Click(object sender, System.EventArgs e)
+        private async void bDataExpr_Click(object sender, System.EventArgs e)
         {
             Button bs = sender as Button;
             if (bs == null)
@@ -877,7 +872,7 @@ namespace Majorsilence.Reporting.RdlDesign
             DialogExprEditor ee = new DialogExprEditor(_Draw, ctl.Text, _ReportItems[0], false);
             try
             {
-                DialogResult dlgr = ee.ShowDialog();
+                DialogResult dlgr = await ee.ShowDialogAsync(this);
                 if (dlgr == DialogResult.OK)
                 {
                     ctl.Text = ee.Expression;
@@ -895,12 +890,12 @@ namespace Majorsilence.Reporting.RdlDesign
             cbDataLabel.Enabled = bDataLabelExpr.Enabled = chkDataLabel.Checked; 
         }
 
-        private void bDataLabelExpr_Click(object sender, EventArgs e)
+        private async void bDataLabelExpr_Click(object sender, EventArgs e)
         {
             DialogExprEditor ee = new DialogExprEditor(_Draw, cbDataLabel.Text,_ReportItems[0] , false);
             try
             {
-                if (ee.ShowDialog() == DialogResult.OK)
+                if (await ee.ShowDialogAsync(this) == DialogResult.OK)
                 {                 
                     cbDataLabel.Text = ee.Expression;
                 }

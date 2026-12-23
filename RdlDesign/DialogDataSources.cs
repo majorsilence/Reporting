@@ -415,12 +415,12 @@ namespace Majorsilence.Reporting.RdlDesign
             dsv.IntegratedSecurity = ckbIntSecurity.Checked;
         }
 
-        private void bExprConnect_Click(object sender, System.EventArgs e)
+        private async void bExprConnect_Click(object sender, System.EventArgs e)
         {
             DialogExprEditor ee = new DialogExprEditor(_Draw, this.tbConnection.Text, null, false);
             try
             {
-                DialogResult dr = ee.ShowDialog();
+                DialogResult dr = await ee.ShowDialogAsync(this);
                 if (dr == DialogResult.OK)
                     tbConnection.Text = ee.Expression;
             }

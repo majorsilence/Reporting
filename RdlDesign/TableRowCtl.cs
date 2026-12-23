@@ -1,5 +1,6 @@
 
 using System;
+using System.Threading.Tasks;
 using System.Collections;
 using System.ComponentModel;
 using System.Data;
@@ -171,7 +172,7 @@ namespace Majorsilence.Reporting.RdlDesign
 		}
 		#endregion
        
-		public bool IsValid()
+		public async Task<bool> IsValidAsync()
 		{
 			try
 			{
@@ -180,7 +181,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(this, ex.Message, Strings.TableRowCtl_Show_HeightInvalid);
+				await MessageBox.ShowAsync(this, ex.Message, Strings.TableRowCtl_Show_HeightInvalid);
 				return false;
 			}
 
@@ -200,7 +201,7 @@ namespace Majorsilence.Reporting.RdlDesign
 							case "false":
 								break;
 							default:
-								MessageBox.Show(this, String.Format(Strings.TableRowCtl_Show_ExpressionTrueFalse, tbHidden.Text), Strings.TableRowCtl_Show_HiddenInvalid);
+								await MessageBox.ShowAsync(this, String.Format(Strings.TableRowCtl_Show_ExpressionTrueFalse, tbHidden.Text), Strings.TableRowCtl_Show_HiddenInvalid);
 								return false;
 						}
 					}
@@ -262,7 +263,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			fToggle = true;
 		}
 
-		private void bExpr_Click(object sender, System.EventArgs e)
+		private async void bExpr_Click(object sender, System.EventArgs e)
 		{
 			Button b = sender as Button;
 			if (b == null)
@@ -280,7 +281,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
             using (DialogExprEditor ee = new DialogExprEditor(_Draw, c.Text, _TableRow))
             {
-                DialogResult dr = ee.ShowDialog();
+                DialogResult dr = await ee.ShowDialogAsync(this);
                 if (dr == DialogResult.OK)
                     c.Text = ee.Expression;
                 return;

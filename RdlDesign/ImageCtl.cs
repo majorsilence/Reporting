@@ -264,11 +264,6 @@ namespace Majorsilence.Reporting.RdlDesign
 
 		}
 		#endregion
-       	public bool IsValid()
-		{
-			return true;
-		}
-
 		public void Apply()
 		{
 			// take information in control and apply to all the style nodes
@@ -357,14 +352,14 @@ namespace Majorsilence.Reporting.RdlDesign
             }
 		}
 
-		private void bEmbedded_Click(object sender, System.EventArgs e)
+		private async void bEmbedded_Click(object sender, System.EventArgs e)
 		{
 			DialogEmbeddedImages dlgEI = new DialogEmbeddedImages(this._Draw);
 			dlgEI.StartPosition = FormStartPosition.CenterParent;
 			string name;
             try
             {
-                DialogResult dr = dlgEI.ShowDialog();
+                DialogResult dr = await dlgEI.ShowDialogAsync(this);
                 if (dr != DialogResult.OK)
                     return;
 				name = dlgEI.ChooseImageName(cbValueEmbedded.Text);
@@ -381,7 +376,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			cbValueEmbedded.Text = name ?? "";
 			fSource = fValue = true;
 		}
-		private void bExpr_Click(object sender, System.EventArgs e)
+		private async void bExpr_Click(object sender, System.EventArgs e)
 		{
 			Button b = sender as Button;
 			if (b == null)
@@ -411,7 +406,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			DialogExprEditor ee = new DialogExprEditor(_Draw, c.Text, sNode);
             try
             {
-                DialogResult dr = ee.ShowDialog();
+                DialogResult dr = await ee.ShowDialogAsync(this);
                 if (dr == DialogResult.OK)
                     c.Text = ee.Expression;
             }

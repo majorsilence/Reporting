@@ -39,15 +39,15 @@ namespace Majorsilence.Reporting.RdlDesign
             get { return this.cbOperator.Text; }
         }
 
-        private void DialogFilterOperator_Validating(object sender, System.ComponentModel.CancelEventArgs e)
+        private async void DialogFilterOperator_Validating(object sender, System.ComponentModel.CancelEventArgs e)
         {
             foreach (string op in cbOperator.Items)
             {
                 if (op == cbOperator.Text)
                     return;
             }
-            MessageBox.Show(this, string.Format(Strings.DialogFilterOperator_Show_OperatorInList, cbOperator.Text), Strings.DialogFilterOperator_Show_PickFilterOperator);
-            e.Cancel = true;
+            e.Cancel = true;        // before the message: the event does not wait for its answer
+            await MessageBox.ShowAsync(this, string.Format(Strings.DialogFilterOperator_Show_OperatorInList, cbOperator.Text), Strings.DialogFilterOperator_Show_PickFilterOperator);
         }
 
     }

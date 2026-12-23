@@ -1,5 +1,7 @@
 
 using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Collections;
 using System.ComponentModel;
 using System.Data;
@@ -80,11 +82,28 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 		}
 
+		// Values PopulateRows could not read. It runs in the constructor, where nothing can be asked: they are shown
+		// with the tab, one by one for as long as the user wants to see them.
+		private readonly List<string> _rowErrors = new List<string>();
+
+		protected override async void OnLoad(EventArgs e)
+		{
+			base.OnLoad(e);
+
+			string[] errors = _rowErrors.ToArray();
+			_rowErrors.Clear();
+			foreach (string error in errors)
+			{
+				if (await MessageBox.ShowAsync(this, error + Environment.NewLine + Strings.DataSetRowsCtl_ShowB_WantSeeErrors,
+						Strings.DataSetRowsCtl_ShowB_ErrorReadingDataRows, MessageBoxButtons.YesNo) == DialogResult.No)
+					return;
+			}
+		}
+
 		private void PopulateRows(XmlNode rows)
 		{
 			object[] rowValues = new object[_DataTable.Columns.Count];
 
-            bool bSkipMsg = false;
             foreach (XmlNode rNode in rows.ChildNodes)
 			{
 				if (rNode.Name != "Row")
@@ -127,14 +146,8 @@ namespace Majorsilence.Reporting.RdlDesign
                         }
                         catch (Exception e)
                         {
-                            if (!bSkipMsg)
-                            {
-                                if (MessageBox.Show(this, string.Format(Strings.DataSetRowsCtl_ShowB_UnableConvert,
-                                        dc.DataType, dNode.InnerText, e.Message) + Environment.NewLine + Strings.DataSetRowsCtl_ShowB_WantSeeErrors,
-                                        Strings.DataSetRowsCtl_ShowB_ErrorReadingDataRows, MessageBoxButtons.YesNo) == DialogResult.No)
-                                    bSkipMsg = true;
-                            }
-                            rowValues[col] = dNode.InnerText;
+                            _rowErrors.Add(string.Format(Strings.DataSetRowsCtl_ShowB_UnableConvert, dc.DataType, dNode.InnerText, e.Message));
+                            rowValues[col] = null;  // the column takes only its own type
                         }
                     }
 					col++;
@@ -144,11 +157,11 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 		}		
 
-		public bool IsValid()
+		public async Task<bool> IsValidAsync()
 		{
 			if (chkRowsFile.Checked && tbRowsFile.Text.Length == 0)
 			{
-				MessageBox.Show(this, Strings.DataSetRowsCtl_ShowC_FileNameRequired);
+				await MessageBox.ShowAsync(this, Strings.DataSetRowsCtl_ShowC_FileNameRequired);
 				return false;
 			}
 			return true;
