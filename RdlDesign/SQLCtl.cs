@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -45,19 +46,23 @@ namespace Majorsilence.Reporting.RdlDesign
         {
 			this.tbSQL.Text = sql.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
 
-            // Fill out the tables, columns and parameters
+        }
+
+        /// <summary>
+        /// Fills out the tables, columns and parameters. Before the dialog is shown: reading the tables may ask for the
+        /// pass phrase of a shared data source.
+        /// </summary>
+        internal async Task LoadTablesAsync()
+        {
+            // Get the schema information
+            List<SqlSchemaInfo> si = await DesignerUtility.GetSchemaInfoAsync(_Draw, _DataSource);
 
             // suppress redraw until tree view is complete
             tvTablesColumns.BeginUpdate();
-
-            // Get the schema information
-            List<SqlSchemaInfo> si = DesignerUtility.GetSchemaInfo(_Draw, _DataSource);
             if (si != null && si.Count > 0)
             {
                 TreeNode ndRoot = new TreeNode("Tables");
                 tvTablesColumns.Nodes.Add(ndRoot);
-                if (si == null)		// Nothing to initialize
-                    return;
                 bool bView = false;
                 foreach (SqlSchemaInfo ssi in si)
                 {
@@ -111,12 +116,12 @@ namespace Majorsilence.Reporting.RdlDesign
         {
             this.DialogResult = DialogResult.OK;
         }
-        private void tvTablesColumns_BeforeExpand(object sender, Majorsilence.Forms.TreeViewCancelEventArgs e)
+        private async void tvTablesColumns_BeforeExpand(object sender, Majorsilence.Forms.TreeViewCancelEventArgs e)
         {
-            tvTablesColumns_ExpandTable(e.Node);
+            await ExpandTableAsync(e.Node);
         }
 
-        private void tvTablesColumns_ExpandTable(TreeNode tNode)
+        private async Task ExpandTableAsync(TreeNode tNode)
         {
             if (tNode.Parent == null)	// Check for Tables or Views
                 return;
@@ -125,11 +130,13 @@ namespace Majorsilence.Reporting.RdlDesign
                 return;
 
             // Need to obtain the column information for the requested table/view
+            string sql = "SELECT * FROM " + DesignerUtility.NormalizeSqlName(tNode.Text);
+            List<SqlColumn> tColumns = await DesignerUtility.GetSqlColumnsAsync(_Draw, _DataSource, sql);
+            if (tColumns == null)       // no connection; the user has been told
+                return;
+
             // suppress redraw until tree view is complete
             tvTablesColumns.BeginUpdate();
-
-            string sql = "SELECT * FROM " + DesignerUtility.NormalizeSqlName(tNode.Text);
-            List<SqlColumn> tColumns = DesignerUtility.GetSqlColumns(_Draw, _DataSource, sql);
             bool bFirstTime = true;
             foreach (SqlColumn sc in tColumns)
             {
@@ -145,7 +152,7 @@ namespace Majorsilence.Reporting.RdlDesign
             tvTablesColumns.EndUpdate();
         }
 
-        private void bMove_Click(object sender, System.EventArgs e)
+        private async void bMove_Click(object sender, System.EventArgs e)
         {
             if (tvTablesColumns.SelectedNode == null ||
                 tvTablesColumns.SelectedNode.Parent == null)
@@ -157,7 +164,7 @@ namespace Majorsilence.Reporting.RdlDesign
             {
                 if (node.Parent.Parent == null)
                 {	// select table; generate full select for table
-                    tvTablesColumns_ExpandTable(node);	// make sure we've obtained the columns
+                    await ExpandTableAsync(node);	// make sure we've obtained the columns
 
                     StringBuilder sb = new StringBuilder("SELECT ");
                     TreeNode next = (TreeNode)node.FirstNode;

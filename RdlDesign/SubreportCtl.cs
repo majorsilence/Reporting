@@ -222,7 +222,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				_Subreport.RemoveChild(parms);
 		}
 
-		private void bFile_Click(object sender, System.EventArgs e)
+		private async void bFile_Click(object sender, System.EventArgs e)
 		{
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
@@ -234,7 +234,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 ofd.DefaultExt = "rdl";
                 ofd.AddExtension = true;
 
-                if (ofd.ShowDialog() == DialogResult.OK)
+                if (await ofd.ShowDialogAsync(FindForm()) == DialogResult.OK)
                 {
                     string file = Path.GetFileNameWithoutExtension(ofd.FileName);
 

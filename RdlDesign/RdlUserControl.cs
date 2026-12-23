@@ -176,8 +176,16 @@ namespace Majorsilence.Reporting.RdlDesign
         }
         public void OpenFile(Uri filePath)
         {
-            OpenReport(filePath, null);
+            string error = LoadReport(filePath, null);
+            if (error != null)
+                MessageBox.Show(this, error);
         }
+
+        /// <summary>
+        /// Opens a file as <see cref="OpenFile(Uri)"/> does, without blocking when it has to say that it could not:
+        /// the one to use in a browser (WebAssembly).
+        /// </summary>
+        public Task OpenFileAsync(Uri filePath) => LoadReportAsync(filePath, null);
 
         public Majorsilence.Reporting.RdlViewer.RdlViewer Viewer
         {
@@ -270,7 +278,28 @@ namespace Majorsilence.Reporting.RdlDesign
             }
         }
 
-        internal string GetPassword()
+        /// <summary>The pass phrase for shared data source files, asking for it the first time; null when the user gave none.</summary>
+        internal async Task<string> GetPasswordAsync()
+        {
+            if (bGotPassword)
+                return _DataSourceReferencePassword;
+
+            using (DataSourcePassword dlg = new DataSourcePassword())
+            {
+                DialogResult rc = await dlg.ShowDialogAsync(this);
+                bGotPassword = true;
+                if (rc == DialogResult.OK)
+                    _DataSourceReferencePassword = dlg.PassPhrase;
+
+                return _DataSourceReferencePassword;
+            }
+        }
+
+        /// <summary>
+        /// The pass phrase for shared data source files, for the report engine: it asks for one in the middle of reading a
+        /// report and cannot wait for it, so this blocks. The designer itself uses <see cref="GetPasswordAsync"/>.
+        /// </summary>
+        private string GetPassword()
         {
             if (bGotPassword)
             {
@@ -308,7 +337,7 @@ namespace Majorsilence.Reporting.RdlDesign
         public DialogDatabase.ConnectionType NewReportConnectionType { get; set; } = DialogDatabase.ConnectionType.MSSQL;
 
         // File, New: the New Report wizard, with the connection and parameters the host preset.
-        private void NewReport()
+        private async Task NewReportAsync()
         {
             using (DialogDatabase dlgDB = new DialogDatabase(this))
             {
@@ -319,57 +348,63 @@ namespace Majorsilence.Reporting.RdlDesign
                 dlgDB.FormBorderStyle = FormBorderStyle.SizableToolWindow;
 
                 // show modally
-                dlgDB.ShowDialog();
+                await dlgDB.ShowDialogAsync(this);
                 if (dlgDB.DialogResult == DialogResult.Cancel)
                     return;
                 string rdl = dlgDB.ResultReport;
 
                 // Load the report the wizard generated
-                LoadReport(null, rdl, false);
-         
-
+                ShowReportItemOutline = false;
+                await LoadReportAsync(null, rdl);
             }
         }
 
+        /// <summary>
+        /// Saves the report where it came from, asking for a file name first when it came from no file. Blocks while
+        /// it asks, which a browser (WebAssembly) does not allow: use <see cref="FileSaveAsync"/> there.
+        /// </summary>
+        /// <returns>True when it was saved.</returns>
+        [Obsolete("Blocks the calling thread. Use FileSaveAsync().")]
         public bool FileSave()
         {
-            Uri file = SourceFile;
-            if (file == null || file.LocalPath == "")		// if no file name then do SaveAs
-            {
+            if (!HasFileToSaveTo)
                 return FileSaveAs();
-            }
-            string rdl = GetRdlText();
 
-            return FileSave(file, rdl);
+            Exception error = WriteReport(SourceFile);
+            if (error != null)
+                MessageBox.Show(this, error.Message + "\r\n" + error.StackTrace);
+            return error == null;
         }
 
-
-        private bool FileSave(Uri file, string rdl)
+        /// <summary>Saves the report where it came from, asking for a file name first when it came from no file.</summary>
+        /// <returns>True when it was saved.</returns>
+        public async Task<bool> FileSaveAsync()
         {
-            StreamWriter writer = null;
-            bool bOK = true;
+            if (!HasFileToSaveTo)
+                return await FileSaveAsAsync();
+
+            Exception error = WriteReport(SourceFile);
+            if (error != null)
+                await MessageBox.ShowAsync(this, error.Message + "\r\n" + error.StackTrace);
+            return error == null;
+        }
+
+        private bool HasFileToSaveTo => SourceFile != null && SourceFile.LocalPath != "" && !PickedFiles.IsCopy(SourceFile);
+
+        // Writes the report to a file, after which it has no unsaved changes. Returns why it could not, or null.
+        private Exception WriteReport(Uri file)
+        {
             try
             {
-                writer = new StreamWriter(file.LocalPath);
-                writer.Write(rdl);
-                //				editRDL.ClearUndo();
-                //				editRDL.Modified = false;
-                //				SetTitle();
-                //				statusBar.Text = "Saved " + curFileName;
+                using (var writer = new StreamWriter(file.LocalPath))
+                    writer.Write(GetRdlText());
             }
-            catch (Exception ae)
+            catch (Exception ex)
             {
-                bOK = false;
-                MessageBox.Show(this, ae.Message + "\r\n" + ae.StackTrace);
-                //				statusBar.Text = "Save of file '" + curFileName + "' failed";
+                return ex;
             }
-            finally
-            {
-                writer.Close();
-            }
-            if (bOK)
-                this.Modified = false;
-            return bOK;
+            this.Modified = false;
+            return null;
         }
 
         public string GetRdlText()
@@ -408,24 +443,19 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
 
-        // Loads a report into the control, from its file or from RDL text.
-        private void LoadReport(Uri file, string rdl, bool bMenuUpdate)
+        // Loads a report into the control, from its file or from RDL text. Returns why it could not be, or null.
+        private string LoadReport(Uri file, string rdl)
         {
-
-     
             try
             {
-
-
-
                 Viewer.GetDataSourceReferencePassword = _GetPassword;
                 if (file != null)
                 {
-                    Viewer.Folder = System.IO.Path.GetDirectoryName(file.LocalPath);
+                    Viewer.Folder = Path.GetDirectoryName(file.LocalPath);
                     SourceFile = file;
-                    Text = System.IO.Path.GetFileName(file.LocalPath);
-                    Viewer.Folder = System.IO.Path.GetDirectoryName(file.LocalPath);
-                    Viewer.ReportName = System.IO.Path.GetFileNameWithoutExtension(file.LocalPath);
+                    Text = Path.GetFileName(file.LocalPath);
+                    Viewer.Folder = Path.GetDirectoryName(file.LocalPath);
+                    Viewer.ReportName = Path.GetFileNameWithoutExtension(file.LocalPath);
                 }
                 else
                 {
@@ -434,19 +464,20 @@ namespace Majorsilence.Reporting.RdlDesign
                 }
 
                 ShowEditLines(true);
-                ShowReportItemOutline = false;
                 ShowPreviewWaitDialog(true);
-
-
-
+                return null;
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message);
+                return ex.Message;
             }
+        }
 
-       
- 
+        private async Task LoadReportAsync(Uri file, string rdl)
+        {
+            string error = LoadReport(file, rdl);
+            if (error != null)
+                await MessageBox.ShowAsync(this, error);
         }
 
         public void ShowEditLines(bool bShow)
@@ -487,7 +518,7 @@ namespace Majorsilence.Reporting.RdlDesign
             set { rdlEditPreview1.ZoomMode = value; }
         }
 
-        private void OpenSubReportEvent(object sender, SubReportEventArgs e)
+        private async void OpenSubReportEvent(object sender, SubReportEventArgs e)
         {
   
             Uri file = new Uri(this.Viewer.Folder);
@@ -500,7 +531,8 @@ namespace Majorsilence.Reporting.RdlDesign
                 file = new Uri(file.LocalPath + Path.DirectorySeparatorChar + e.SubReportName + ".rdl");
             }
 
-            LoadReport(file, null, true);
+            ShowReportItemOutline = false;
+            await LoadReportAsync(file, null);
         }
 
         // The report shows another view: the properties panel shows the selection in Design only,
@@ -610,12 +642,12 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             else
             {
-                sfd.FileName = "*." + ExportExtension(type);
+                sfd.FileName = PickedFiles.NameForNew(ExportExtension(type));
             }
 
             try
             {
-                if (sfd.ShowDialog(this) != DialogResult.OK)
+                if (await sfd.ShowDialogAsync(this) != DialogResult.OK)
                     return false;
 
                 // save the report in the requested rendered format 
@@ -623,16 +655,16 @@ namespace Majorsilence.Reporting.RdlDesign
                 // tif can be either in color or black and white; ask user what they want
                 if (type == OutputPresentationType.TIF)
                 {
-                    DialogResult dr = MessageBox.Show(this, Strings.MDIChild_ShowF_WantDisplayColorsInTIF, Strings.MDIChild_ShowF_Export, MessageBoxButtons.YesNoCancel);
+                    DialogResult dr = await MessageBox.ShowAsync(this, Strings.MDIChild_ShowF_WantDisplayColorsInTIF, Strings.MDIChild_ShowF_Export, MessageBoxButtons.YesNoCancel);
                     if (dr == DialogResult.No)
                         type = OutputPresentationType.TIFBW;
                     else if (dr == DialogResult.Cancel)
                         return false;
                 }
-                try { await SaveAsAsync(sfd.FileName, type); }
+                try { await PickedFiles.SaveAsync(sfd, path => SaveAsAsync(path, type), stream => rdlEditPreview1.SaveAs(stream, type)); }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this,
+                    await MessageBox.ShowAsync(this,
                         ex.Message, Strings.MDIChild_ShowG_ExportError,
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
                     rc = false;
@@ -689,7 +721,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
 
         // File, Open: the report the user chooses takes the place of the one in the control.
-        private void OpenReportWithDialog()
+        private async Task OpenReportWithDialogAsync()
         {
             OpenFileDialog ofd = new OpenFileDialog();
 
@@ -708,12 +740,8 @@ namespace Majorsilence.Reporting.RdlDesign
             ofd.Multiselect = true;
             try
             {
-                if (ofd.ShowDialog(this) == DialogResult.OK)
-                {
-   
-                    OpenReport(new Uri(ofd.FileName), null);
-
-                }
+                if (await ofd.ShowDialogAsync(this) == DialogResult.OK)
+                    await LoadReportAsync(new Uri((await PickedFiles.LocalPathsAsync(ofd))[0]), null);
             }
             finally
             {
@@ -721,69 +749,78 @@ namespace Majorsilence.Reporting.RdlDesign
             }
         }
 
-        private void OpenReport(Uri file, string rdl)
-        {
-
-            try
-            {
-              
-  
-                Viewer.GetDataSourceReferencePassword = _GetPassword;
-                if (file != null)
-                {
-                    Viewer.Folder = Path.GetDirectoryName(file.LocalPath);
-                    SourceFile = file;
-                    Text = Path.GetFileName(file.LocalPath);
-                    Viewer.Folder = Path.GetDirectoryName(file.LocalPath);
-                    Viewer.ReportName = Path.GetFileNameWithoutExtension(file.LocalPath);
-                }
-                else
-                {
-                    SourceRdl = rdl;
-                    Viewer.ReportName = Text = "Untitled";
-                }
-                ShowEditLines(true);
-                ShowReportItemOutline = this.ShowReportItemOutline;
-                ShowPreviewWaitDialog(true);
-
-
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(this, ex.Message);
-            }
-
-
-        }
-
+        /// <summary>
+        /// Saves the report under a name the user chooses. Blocks while it asks, which a browser (WebAssembly) does not
+        /// allow: use <see cref="FileSaveAsAsync"/> there.
+        /// </summary>
+        /// <returns>True when it was saved.</returns>
+        [Obsolete("Blocks the calling thread. Use FileSaveAsAsync().")]
         public bool FileSaveAs()
         {
-            SaveFileDialog sfd = new SaveFileDialog();
-			sfd.Filter = Strings.MDIChild_FileSaveAs_RDLFilter;
-            sfd.FilterIndex = 1;
+            using SaveFileDialog sfd = SaveDialog();
+            if (sfd.ShowDialog(this) != DialogResult.OK)
+                return false;
 
-            Uri file = SourceFile;
-
-            sfd.FileName = file == null ? "*.rdl" : file.LocalPath;
-            try
+            var file = new Uri(sfd.FileName);
+            Exception error = WriteReport(file);
+            if (error != null)
             {
-                if (sfd.ShowDialog(this) != DialogResult.OK)
-                    return false;
+                MessageBox.Show(this, error.Message + "\r\n" + error.StackTrace);
+                return false;
+            }
+            SavedAs(file, sfd.FileName);
+            return true;
+        }
 
-                // User wants to save!
-                string rdl = GetRdlText();
-                if (FileSave(new Uri(sfd.FileName), rdl))
-                {	// Save was successful
-                    Text = sfd.FileName;
-                    _SourceFile = new Uri(sfd.FileName);
-                    return true;
+        /// <summary>Saves the report under a name the user chooses.</summary>
+        /// <returns>True when it was saved.</returns>
+        public async Task<bool> FileSaveAsAsync()
+        {
+            using SaveFileDialog sfd = SaveDialog();
+            if (await sfd.ShowDialogAsync(this) != DialogResult.OK)
+                return false;
+
+            bool hasPath = Path.IsPathRooted(sfd.FileName);
+            var file = new Uri(hasPath ? sfd.FileName : PickedFiles.NewCopyPath(sfd.FileName));
+            Exception error = WriteReport(file);
+            if (error == null && !hasPath)
+            {
+                try
+                {
+                    await using FileStream copy = File.OpenRead(file.LocalPath);
+                    await using Stream target = await sfd.OpenFileAsync();
+                    await copy.CopyToAsync(target);
+                }
+                catch (Exception ex)
+                {
+                    error = ex;
+                    Modified = true;        // only the copy was written
                 }
             }
-            finally
+            if (error != null)
             {
-                sfd.Dispose();
+                await MessageBox.ShowAsync(this, error.Message + "\r\n" + error.StackTrace);
+                return false;
             }
-            return false;
+            SavedAs(file, sfd.FileName);
+            return true;
+        }
+
+        private SaveFileDialog SaveDialog()
+        {
+            Uri file = SourceFile;
+            return new SaveFileDialog
+            {
+                Filter = Strings.MDIChild_FileSaveAs_RDLFilter,
+                FilterIndex = 1,
+                FileName = file == null ? PickedFiles.NameForNew("rdl") : PickedFiles.IsCopy(file) ? Path.GetFileName(file.LocalPath) : file.LocalPath,
+            };
+        }
+
+        private void SavedAs(Uri file, string title)
+        {
+            Text = title;
+            _SourceFile = file;
         }
 
         /// <summary>
@@ -955,9 +992,9 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
         // File, Save: saved where it came from (Save As, when it came from no file), and the host told.
-        private void SaveReport()
+        private async Task SaveReportAsync()
         {
-            if (!FileSave())
+            if (!await FileSaveAsync())
                 return;
 
             this.SavedFileEvent?.Invoke(this, new RdlDesignerSavedFileEvent(SourceFile));
@@ -967,9 +1004,9 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
         // File, Save As: as Save, under the name the user chooses.
-        private void SaveReportAs()
+        private async Task SaveReportAsAsync()
         {
-            if (!FileSaveAs())
+            if (!await FileSaveAsAsync())
                 return;
 
             this.SavedFileEvent?.Invoke(this, new RdlDesignerSavedFileEvent(SourceFile));
@@ -985,7 +1022,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
             if (isPrinting == true)			// already printing
             {
-                MessageBox.Show(this, Strings.RdlUserControl_Show_PrintOneFile, Strings.RdlUserControl_Show_RDLDesign);
+                await MessageBox.ShowAsync(this, Strings.RdlUserControl_Show_PrintOneFile, Strings.RdlUserControl_Show_RDLDesign);
                 return;
             }
 
@@ -996,7 +1033,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, Strings.RdlUserControl_Show_PrintError + ex.Message, Strings.RdlUserControl_Show_RDLDesign);
+                await MessageBox.ShowAsync(this, Strings.RdlUserControl_Show_PrintError + ex.Message, Strings.RdlUserControl_Show_RDLDesign);
             }
             finally
             {

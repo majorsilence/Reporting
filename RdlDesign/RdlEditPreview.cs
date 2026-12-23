@@ -4,6 +4,7 @@ using Majorsilence.Reporting.RdlDesign.Resources;
 using Majorsilence.Reporting.RdlDesign.Syntax;
 using Majorsilence.Reporting.RdlViewer;
 using System;
+using System.IO;
 using System.ComponentModel;
 using System.Drawing;
 using Majorsilence.Forms.Printing;
@@ -950,6 +951,12 @@ namespace Majorsilence.Reporting.RdlDesign
 		{
 			await SyncPreview();
 			await this.rdlPreview.SaveAs(filename, type);
+		}
+
+		public async Task SaveAs(Stream stream, OutputPresentationType type)
+		{
+			await SyncPreview();
+			await this.rdlPreview.SaveAs(stream, type);
 		}
 
 		/// <summary>

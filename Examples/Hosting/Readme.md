@@ -202,6 +202,18 @@ designer.IconProvider = new DarkIcons();
 Returning `null` for a name keeps the built-in icon (drawn from the Lucide set in the theme's text colour), so a
 host can override as few or as many icons as it wants. No provider (the default) means the built-in icons throughout.
 
+## Opening and saving from your own code
+
+`RdlUserControl` has `OpenFileAsync(Uri)`, `FileSaveAsync()` and `FileSaveAsAsync()`, which wait for the user without
+blocking the window's thread:
+
+```csharp
+if (await designer.FileSaveAsync())
+    Close();
+```
+
+`FileSave()` and `FileSaveAs()` still work on the desktop but block while a dialog is up, and are marked obsolete.
+
 ## Data Sources and Dataset dialogs on the embeddable designer (issue #469/#470)
 
 The ribbon's **Data** tab opens both dialogs. A host can also open them from its own UI:

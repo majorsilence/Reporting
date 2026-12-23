@@ -133,6 +133,10 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             "method protected System.Boolean ProcessCmdKey(ref Majorsilence.Forms.Message, Majorsilence.Forms.Keys)",
             "method protected System.Void OnDpiChangedAfterParent(System.EventArgs)",
             "method protected System.Void OnLoad(System.EventArgs)",
+            // the ones to use in a browser, where nothing may block
+            "method public System.Threading.Tasks.Task OpenFileAsync(System.Uri)",
+            "method public System.Threading.Tasks.Task<System.Boolean> FileSaveAsync()",
+            "method public System.Threading.Tasks.Task<System.Boolean> FileSaveAsAsync()",
         };
 
         [Test]

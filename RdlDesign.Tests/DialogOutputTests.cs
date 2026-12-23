@@ -149,7 +149,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
         public void TheWizard_WritesTheSameGroups(bool totals, string expected)
         {
             using DialogDatabase wizard = Wizard();
-            typeof(DialogDatabase).GetMethod("DoGrouping", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(wizard, null);
+            ((System.Threading.Tasks.Task)typeof(DialogDatabase).GetMethod("DoGroupingAsync", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(wizard, null)!).GetAwaiter().GetResult();
             Get<ComboBox>(wizard, "cbColumnList").SelectedIndex = 0;
             if (totals)
             {

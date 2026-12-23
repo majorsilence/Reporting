@@ -139,7 +139,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
         }
 
-        private void bGetFilename_Click(object sender, System.EventArgs e)
+        private async void bGetFilename_Click(object sender, System.EventArgs e)
         {
             OpenFileDialog ofd = new OpenFileDialog();
             ofd.Filter = Strings.DialogDataSources_bGetFilename_Click_DSRFilter;
@@ -165,7 +165,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             try
             {
-                if (ofd.ShowDialog() == DialogResult.OK)
+                if (await ofd.ShowDialogAsync(FindForm()) == DialogResult.OK)
                 {
                     try
                     {
@@ -202,7 +202,7 @@ namespace Majorsilence.Reporting.RdlDesign
             return;
         }
 
-        private void bOK_Click(object sender, System.EventArgs e)
+        private async void bOK_Click(object sender, System.EventArgs e)
         {
             // Verify there are no duplicate names in the data sources
             Hashtable ht = new Hashtable(this.lbDataSources.Items.Count + 1);
@@ -210,13 +210,13 @@ namespace Majorsilence.Reporting.RdlDesign
             {
                 if (dsv.Name == null || dsv.Name.Length == 0)
                 {
-                    MessageBox.Show(this, Strings.DialogDataSources_ShowE_NameMustSpecified, Strings.DialogDataSources_ShowE_DataSources);
+                    await MessageBox.ShowAsync(this, Strings.DialogDataSources_ShowE_NameMustSpecified, Strings.DialogDataSources_ShowE_DataSources);
                     return;
                 }
 
                 if (!ReportNames.IsNameValid(dsv.Name))
                 {
-                    MessageBox.Show(this,
+                    await MessageBox.ShowAsync(this,
 						string.Format(Strings.DialogDataSources_ShowE_NameInvalid, dsv.Name), Strings.DialogDataSources_ShowE_DataSources);
                     return;
                 }
@@ -224,7 +224,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 string name = (string)ht[dsv.Name];
                 if (name != null)
                 {
-                    MessageBox.Show(this,
+                    await MessageBox.ShowAsync(this,
 						string.Format(Strings.DialogDataSources_ShowE_DataSourceMustUniqueN, dsv.Name), Strings.DialogDataSources_ShowE_DataSources);
                     return;
                 }
@@ -236,11 +236,11 @@ namespace Majorsilence.Reporting.RdlDesign
             DialogResult = DialogResult.OK;
         }
 
-        private void bTestConnection_Click(object sender, System.EventArgs e)
+        private async void bTestConnection_Click(object sender, System.EventArgs e)
         {
             if (string.IsNullOrEmpty(this.cbDataProvider.Text))
             {
-                MessageBox.Show(this, Strings.DialogDatabase_ShowD_SelectDataProvider, Strings.DesignerUtility_Show_TestConnection, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                await MessageBox.ShowAsync(this, Strings.DialogDatabase_ShowD_SelectDataProvider, Strings.DesignerUtility_Show_TestConnection, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
@@ -250,8 +250,8 @@ namespace Majorsilence.Reporting.RdlDesign
                 connectionString = _Draw.GetReportParameterDefaultValue(tbConnection.Text);
             }
 
-            if (DesignerUtility.TestConnection(this.cbDataProvider.Text, connectionString, this))
-                MessageBox.Show(this, Strings.DialogDatabase_Show_ConnectionSuccessful, Strings.DesignerUtility_Show_TestConnection);
+            if (await DesignerUtility.TestConnectionAsync(this.cbDataProvider.Text, connectionString, this))
+                await MessageBox.ShowAsync(this, Strings.DialogDatabase_Show_ConnectionSuccessful, Strings.DesignerUtility_Show_TestConnection);
         }
 
         private void tbDSName_TextChanged(object sender, System.EventArgs e)
@@ -348,7 +348,7 @@ namespace Majorsilence.Reporting.RdlDesign
             lbDataSources.SelectedIndex = cur;
         }
 
-        private void tbDSName_Validating(object sender, System.ComponentModel.CancelEventArgs e)
+        private async void tbDSName_Validating(object sender, System.ComponentModel.CancelEventArgs e)
         {
             int cur = lbDataSources.SelectedIndex;
             if (cur < 0)
@@ -357,7 +357,7 @@ namespace Majorsilence.Reporting.RdlDesign
             if (!ReportNames.IsNameValid(tbDSName.Text))
             {
                 e.Cancel = true;
-                MessageBox.Show(this,
+                await MessageBox.ShowAsync(this,
 					string.Format(Strings.DialogDataSources_ShowE_NameInvalid, tbDSName.Text), Strings.DialogDataSources_ShowE_DataSources);
             }
 

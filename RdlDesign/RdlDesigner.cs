@@ -132,7 +132,7 @@ namespace Majorsilence.Reporting.RdlDesign
 		DesignerDocument IDesignerHost.ActiveDocument => ActiveDocument;
 		IReadOnlyList<DesignerDocument> IDesignerHost.Documents => Documents;
 		IWin32Window IDesignerHost.DialogOwner => this;
-		string IDesignerHost.GetPassword() => GetPassword();
+		Task<string> IDesignerHost.GetPasswordAsync() => GetPasswordAsync();
 		void IDesignerHost.ResetPassword() => ResetPassword();
 		void IDesignerHost.ShowProperties(bool show) => ShowProperties(show);
 
@@ -709,7 +709,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			if (!await OkToSaveAsync())
 				return;
 			SaveStartupState();
-			menuToolsCloseProcess(false);
+			StopDesktopServer();
 			CleanupTempFiles();
 			CloseConfirmed(Application.Exit);
 		}
@@ -737,7 +737,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			{
 				if (await ofd.ShowDialogAsync(this) == DialogResult.OK)
 				{
-					foreach (string file in ofd.FileNames)
+					foreach (string file in await PickedFiles.LocalPathsAsync(ofd))
 					{
 						await OpenDocumentAsync(new Uri(file), null, false);
 					}
@@ -807,7 +807,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(this, ex.Message);
+				await MessageBox.ShowAsync(this, ex.Message);
 				if (mc != null)
 					RemoveDocument(mc);
 				return null;
@@ -1014,7 +1014,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				//dlgDB.FormBorderStyle = FormBorderStyle.SizableToolWindow;
 
 				// show modally
-				dlgDB.ShowDialog();
+				await dlgDB.ShowDialogAsync(this);
 				if (dlgDB.DialogResult == DialogResult.Cancel)
 					return;
 				string rdl = dlgDB.ResultReport;
@@ -1036,7 +1036,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			if (printChild != null)         // already printing
 			{
-				MessageBox.Show(this, Strings.RdlDesigner_Show_PrintOneFile, Strings.RdlDesigner_Show_RDLDesign);
+				await MessageBox.ShowAsync(this, Strings.RdlDesigner_Show_PrintOneFile, Strings.RdlDesigner_Show_RDLDesign);
 				return;
 			}
 
@@ -1047,7 +1047,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(this, Strings.RdlDesigner_Show_PrintError + ex.Message, Strings.RdlDesigner_Show_RDLDesign);
+				await MessageBox.ShowAsync(this, Strings.RdlDesigner_Show_PrintError + ex.Message, Strings.RdlDesigner_Show_RDLDesign);
 			}
 			finally
 			{
@@ -1135,17 +1135,17 @@ namespace Majorsilence.Reporting.RdlDesign
 			SyncCommandChecks();
 		}
 
-		private void ShowAbout()
+		private async Task ShowAboutAsync()
 		{
 			if (!ReportingBranding.Current.ShowAboutBox)
 				return;
 			using (DialogAbout dlg = new DialogAbout())
 			{
-				dlg.ShowDialog();
+				await dlg.ShowDialogAsync(this);
 			}
 		}
 
-		private void OpenHelpPage()
+		private async Task OpenHelpPageAsync()
 		{
 			try
 			{
@@ -1153,12 +1153,12 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(this, ex.Message + "\n\n" + Strings.RdlDesigner_Show_ResettingHelpURL, Strings.RdlDesigner_Show_HelpURLInvalid);
+				await MessageBox.ShowAsync(this, ex.Message + "\n\n" + Strings.RdlDesigner_Show_ResettingHelpURL, Strings.RdlDesigner_Show_HelpURLInvalid);
 				_HelpUrl = DefaultHelpUrl;
 			}
 		}
 
-		private void OpenSupportPage()
+		private async Task OpenSupportPageAsync()
 		{
 			try
 			{
@@ -1175,7 +1175,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
 			catch (Exception ex)
 			{
-				MessageBox.Show(this, ex.Message + "\n\n" + Strings.RdlDesigner_Show_ResettingSupportURL, Strings.RdlDesigner_Show_SupportURLInvalid);
+				await MessageBox.ShowAsync(this, ex.Message + "\n\n" + Strings.RdlDesigner_Show_ResettingSupportURL, Strings.RdlDesigner_Show_SupportURLInvalid);
 				_SupportUrl = DefaultSupportUrl;
 			}
 		}
@@ -1188,20 +1188,20 @@ namespace Majorsilence.Reporting.RdlDesign
 			return mc.Editor;
 		}
 
-		private void ToggleDesktopServer()
+		private async Task ToggleDesktopServerAsync()
 		{
 			if (_ServerProcess == null)
-				menuToolsStartProcess(true);
+				await StartDesktopServerAsync();
 			else
-				menuToolsCloseProcess(true);
+				await StopDesktopServerAsync();
 		}
 
-		internal void menuToolsStartProcess(bool bMsg)
+		private async Task StartDesktopServerAsync()
 		{
 			if (_ServerProcess != null && !_ServerProcess.HasExited)
 				return;
 
-			string pswd = GetPassword();
+			string pswd = await GetPasswordAsync();
 
 			try
 			{
@@ -1219,18 +1219,26 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (Exception ex)
 			{
-				if (bMsg)
-					MessageBox.Show(this, ex.Message, Strings.RdlDesigner_Show_UnableStartDesktop);
+				await MessageBox.ShowAsync(this, ex.Message, Strings.RdlDesigner_Show_UnableStartDesktop);
 			}
 
 			_chrome.SyncRibbonState();
 			return;
 		}
 
-		internal void menuToolsCloseProcess(bool bMsg)
+		private async Task StopDesktopServerAsync()
+		{
+			string error = StopDesktopServer();
+			if (error != null)
+				await MessageBox.ShowAsync(this, error, Strings.RdlDesigner_Show_ErrorStopProcess);
+		}
+
+		// Returns why the server could not be told to stop, or null.
+		internal string StopDesktopServer()
 		{
 			if (_ServerProcess == null)
-				return;
+				return null;
+			string error = null;
 			if (!_ServerProcess.HasExited)
 			{
 				try
@@ -1239,20 +1247,20 @@ namespace Majorsilence.Reporting.RdlDesign
 				}
 				catch (Exception ex)
 				{
-					if (bMsg)
-						MessageBox.Show(this, ex.Message, Strings.RdlDesigner_Show_ErrorStopProcess);
+					error = ex.Message;
 				}
 			}
 			_ServerProcess = null;
 			_chrome.SyncRibbonState();
+			return error;
 		}
 
-		private void ShowOptions()
+		private async Task ShowOptionsAsync()
 		{
 			string SaveUnits = MeasureUnits;
 			using (DialogToolOptions dlg = new DialogToolOptions(this))
 			{
-				DialogResult rc = dlg.ShowDialog();
+				await dlg.ShowDialogAsync(this);
 				_chrome.SyncRibbonState();
 				if (SaveUnits != MeasureUnits)
 				{
@@ -1331,13 +1339,13 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 
 			SaveStartupState();
-			menuToolsCloseProcess(false);
+			StopDesktopServer();
 			CleanupTempFiles();
 		}
 
 		private void NoteRecentFiles(Uri name, bool bResetMenu)
 		{
-			if (name == null)
+			if (name == null || PickedFiles.IsCopy(name))
 			{
 				return;
 			}
@@ -1365,7 +1373,28 @@ namespace Majorsilence.Reporting.RdlDesign
 			_DataSourceReferencePassword = null;
 		}
 
-		internal string GetPassword()
+		/// <summary>The pass phrase for shared data source files, asking for it the first time; null when the user gave none.</summary>
+		internal async Task<string> GetPasswordAsync()
+		{
+			if (bGotPassword)
+				return _DataSourceReferencePassword;
+
+			using (DataSourcePassword dlg = new DataSourcePassword())
+			{
+				DialogResult rc = await dlg.ShowDialogAsync(this);
+				bGotPassword = true;
+				if (rc == DialogResult.OK)
+					_DataSourceReferencePassword = dlg.PassPhrase;
+
+				return _DataSourceReferencePassword;
+			}
+		}
+
+		/// <summary>
+		/// The pass phrase for shared data source files, for the report engine: it asks for one in the middle of reading a
+		/// report and cannot wait for it, so this blocks. The designer itself uses <see cref="GetPasswordAsync"/>.
+		/// </summary>
+		private string GetPassword()
 		{
 			if (bGotPassword)
 				return _DataSourceReferencePassword;
@@ -1753,7 +1782,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			return;
 		}
 
-		private void ShowReportInBrowser()
+		private async Task ShowReportInBrowserAsync()
 		{
 			DesignerDocument mc = ActiveDocument;
 			if (mc == null)
@@ -1761,7 +1790,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
 			try
 			{
-				menuToolsStartProcess(true);        // start desktop if not already up
+				await StartDesktopServerAsync();        // start desktop if not already up
 
 				DesktopConfig dc = DialogToolOptions.DesktopConfiguration;
 
@@ -1838,7 +1867,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(this, ex.Message, Strings.RdlDesigner_ShowD_Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+				await MessageBox.ShowAsync(this, ex.Message, Strings.RdlDesigner_ShowD_Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
 			}
 		}
 

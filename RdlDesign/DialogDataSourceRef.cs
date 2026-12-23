@@ -58,7 +58,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			_rows.Show(cbOdbcNames, show);
 		}
 
-		private void bGetFilename_Click(object sender, System.EventArgs e)
+		private async void bGetFilename_Click(object sender, System.EventArgs e)
 		{
 			SaveFileDialog sfd = new SaveFileDialog();
 			sfd.Filter = Strings.DialogDataSourceRef_bGetFilename_Click_DSRFilter;
@@ -74,7 +74,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			sfd.AddExtension = true;
             try
             {
-                if (sfd.ShowDialog() == DialogResult.OK)
+                if (await sfd.ShowDialogAsync(this) == DialogResult.OK)
                     tbFilename.Text = sfd.FileName;
             }
             finally
@@ -95,7 +95,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			return;
 		}
 
-		private void bOK_Click(object sender, System.EventArgs e)
+		private async void bOK_Click(object sender, System.EventArgs e)
 		{
 			// Build the ConnectionProperties XML
 			StringBuilder sb = new StringBuilder();
@@ -116,7 +116,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(this, ex.Message, Strings.DialogDataSourceRef_bOK_Click_UnableCreateDSR);
+				await MessageBox.ShowAsync(this, ex.Message, Strings.DialogDataSourceRef_bOK_Click_UnableCreateDSR);
 				return;
 			}
 
@@ -126,10 +126,10 @@ namespace Majorsilence.Reporting.RdlDesign
 		// text as XML content; the "&" first, or those of the other escapes would be escaped again
 		private static string Escaped(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;");
 
-		private void bTestConnection_Click(object sender, System.EventArgs e)
+		private async void bTestConnection_Click(object sender, System.EventArgs e)
 		{
-			if (DesignerUtility.TestConnection(this.cbDataProvider.Text, tbConnection.Text, this))
-				MessageBox.Show(this, Strings.DialogDatabase_Show_ConnectionSuccessful, Strings.DesignerUtility_Show_TestConnection);
+			if (await DesignerUtility.TestConnectionAsync(this.cbDataProvider.Text, tbConnection.Text, this))
+				await MessageBox.ShowAsync(this, Strings.DialogDatabase_Show_ConnectionSuccessful, Strings.DesignerUtility_Show_TestConnection);
 
 		}
 

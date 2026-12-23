@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Majorsilence.Forms;
 
 namespace Majorsilence.Reporting.RdlDesign
@@ -23,9 +24,9 @@ namespace Majorsilence.Reporting.RdlDesign
         IWin32Window DialogOwner { get; }
 
         /// <summary>The pass phrase for shared data source (.dsr) files, asking for it the first time; null when the user gave none.</summary>
-        string GetPassword();
+        Task<string> GetPasswordAsync();
 
-        /// <summary>Forgets the pass phrase so the next <see cref="GetPassword"/> asks again.</summary>
+        /// <summary>Forgets the pass phrase so the next <see cref="GetPasswordAsync"/> asks again.</summary>
         void ResetPassword();
 
         /// <summary>Shows or hides the properties window.</summary>

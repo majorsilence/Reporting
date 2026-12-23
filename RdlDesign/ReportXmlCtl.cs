@@ -182,7 +182,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			_Draw.SetElement(rNode, "DataElementStyle", cbElementStyle.Text);
 		}
 
-		private void bOpenXsl_Click(object sender, System.EventArgs e)
+		private async void bOpenXsl_Click(object sender, System.EventArgs e)
 		{
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
@@ -194,7 +194,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 //			ofd.DefaultExt = "xsl";
                 //			ofd.AddExtension = true;
 
-                if (ofd.ShowDialog() == DialogResult.OK)
+                if (await ofd.ShowDialogAsync(FindForm()) == DialogResult.OK)
                 {
                     string file = Path.GetFileName(ofd.FileName);
 

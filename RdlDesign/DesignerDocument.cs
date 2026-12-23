@@ -212,25 +212,27 @@ namespace Majorsilence.Reporting.RdlDesign
         public async Task<bool> FileSaveAsync()
         {
             Uri file = SourceFile;
-            if (file == null || file.LocalPath == "")		// if no file name then do SaveAs
+            if (file == null || file.LocalPath == "" || PickedFiles.IsCopy(file))		// if no file name then do SaveAs
                 return await FileSaveAs();
 
-            return FileSave(file, GetRdlText());
+            return await FileSave(file, GetRdlText());
         }
 
-        private String doPossibleEncryption(Uri file, String rdl)
+        // The text to write to the file; null when it had to be encrypted and could not be.
+        private async Task<string> doPossibleEncryption(Uri file, String rdl)
         {
             String extension = Path.GetExtension(file.LocalPath);
             if (extension.Equals(".encrypted"))
             {
-                StringEncryption enc = new StringEncryption(Prompt.ShowDialog("Please enter passkey", "Passkey?"));
+                StringEncryption enc = new StringEncryption(await Prompt.ShowDialogAsync("Please enter passkey", "Passkey?"));
                 try
                 {
                     rdl = enc.Encrypt(rdl);
                 }
                 catch (Exception)
                 {
-                    MessageBox.Show(this, Properties.Resources.MDIChild_doPossibleEncryption_Unable_to_encrypt_file_);
+                    await MessageBox.ShowAsync(this, Properties.Resources.MDIChild_doPossibleEncryption_Unable_to_encrypt_file_);
+                    return null;        // never the plain text in a file that says it is encrypted
                 }
                 
             }
@@ -238,12 +240,15 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
 
-        private bool FileSave(Uri file, string rdl)
+        // chosen: the dialog the file was chosen in, when it gave no path and the report has to go through it as well.
+        private async Task<bool> FileSave(Uri file, string rdl, SaveFileDialog chosen = null)
         {
             bool bOK = true;
             try
             {
-                rdl = doPossibleEncryption(file, rdl);
+                rdl = await doPossibleEncryption(file, rdl);
+                if (rdl == null)
+                    return false;
                 using (StreamWriter writer = new StreamWriter(file.LocalPath))
                 {
                     writer.Write(rdl);
@@ -252,11 +257,17 @@ namespace Majorsilence.Reporting.RdlDesign
                     //				SetTitle();
                     //				statusBar.Text = "Saved " + curFileName;
                 }
+                if (chosen != null)
+                {
+                    await using FileStream copy = File.OpenRead(file.LocalPath);
+                    await using Stream target = await chosen.OpenFileAsync();
+                    await copy.CopyToAsync(target);
+                }
             }
             catch (Exception ae)
             {
                 bOK = false;
-                MessageBox.Show(this, ae.Message + "\r\n" + ae.StackTrace);
+                await MessageBox.ShowAsync(this, ae.Message + "\r\n" + ae.StackTrace);
                 //				statusBar.Text = "Save of file '" + curFileName + "' failed";
             }
             if (bOK)
@@ -324,7 +335,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             else
             {
-                sfd.FileName = "*." + ExportExtension(type);
+                sfd.FileName = PickedFiles.NameForNew(ExportExtension(type));
             }
 
             try
@@ -337,16 +348,16 @@ namespace Majorsilence.Reporting.RdlDesign
                 // tif can be either in color or black and white; ask user what they want
                 if (type == OutputPresentationType.TIF)
                 {
-                    DialogResult dr = MessageBox.Show(this, Strings.MDIChild_ShowF_WantDisplayColorsInTIF, Strings.MDIChild_ShowF_Export, MessageBoxButtons.YesNoCancel);
+                    DialogResult dr = await MessageBox.ShowAsync(this, Strings.MDIChild_ShowF_WantDisplayColorsInTIF, Strings.MDIChild_ShowF_Export, MessageBoxButtons.YesNoCancel);
                     if (dr == DialogResult.No)
                         type = OutputPresentationType.TIFBW;
                     else if (dr == DialogResult.Cancel)
                         return false;
                 }
-                try { await SaveAs(sfd.FileName, type); }
+                try { await PickedFiles.SaveAsync(sfd, path => SaveAs(path, type), stream => rdlDesigner.SaveAs(stream, type)); }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this,
+                    await MessageBox.ShowAsync(this,
                         ex.Message, Strings.MDIChild_ShowG_ExportError,
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
                     rc = false;
@@ -367,7 +378,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
             Uri file = SourceFile;
 
-            sfd.FileName = file == null ? "*.rdl" : file.LocalPath;
+            sfd.FileName = file == null ? PickedFiles.NameForNew("rdl") : PickedFiles.IsCopy(file) ? Path.GetFileName(file.LocalPath) : file.LocalPath;
             try
             {
                 if (await sfd.ShowDialogAsync(this) != DialogResult.OK)
@@ -375,11 +386,13 @@ namespace Majorsilence.Reporting.RdlDesign
 
                 // User wants to save!
                 string rdl = GetRdlText();
-                if (FileSave(new Uri(sfd.FileName), rdl))
+                bool hasPath = Path.IsPathRooted(sfd.FileName);
+                string path = hasPath ? sfd.FileName : PickedFiles.NewCopyPath(sfd.FileName);
+                if (await FileSave(new Uri(path), rdl, hasPath ? null : sfd))
                 {	// Save was successful
-                    _SourceFile = new Uri(sfd.FileName);
-					DrawCtl.Folder = Path.GetDirectoryName(sfd.FileName);
-                    Title = Path.GetFileName(sfd.FileName);     // the report is now called after its new file
+                    _SourceFile = new Uri(path);
+					DrawCtl.Folder = Path.GetDirectoryName(path);
+                    Title = Path.GetFileName(path);     // the report is now called after its new file
                     return true;
                 }
             }
@@ -407,19 +420,12 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
         /// <summary>
-        /// The RDL file that should be displayed.
+        /// The RDL file that is displayed; <see cref="SetSourceFileAsync"/> opens another.
         /// </summary>
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public Uri SourceFile
         {
             get { return _SourceFile; }
-            set
-            {
-                _SourceFile = value;
-                
-                string rdl = GetRdlSource();
-                this.rdlDesigner.SetRdlText(rdl == null ? "" : rdl);
-            }
         }
         
         public async Task SetSourceFileAsync(Uri file)
@@ -430,7 +436,7 @@ namespace Majorsilence.Reporting.RdlDesign
              this.rdlDesigner.SetRdlText(rdl == null ? "" : rdl);
         }
 
-        private String doPossibleDecryption(String rdl)
+        private async Task<string> doPossibleDecryption(String rdl)
         {
 
             if (Path.GetExtension(_SourceFile.LocalPath).Equals(".encrypted"))
@@ -438,12 +444,12 @@ namespace Majorsilence.Reporting.RdlDesign
                 
                 try
                 {
-                    StringEncryption enc = new StringEncryption(Prompt.ShowDialog("Please enter the passkey", "Passkey?"));
+                    StringEncryption enc = new StringEncryption(await Prompt.ShowDialogAsync("Please enter the passkey", "Passkey?"));
                     rdl = enc.Decrypt(rdl);
                 }
                 catch (Exception)
                 {
-                    MessageBox.Show(this, Properties.Resources.MDIChild_doPossibleDecryption_Incorrect_passkey_entered_);
+                    await MessageBox.ShowAsync(this, Properties.Resources.MDIChild_doPossibleDecryption_Incorrect_passkey_entered_);
                 }
             }
 
@@ -457,26 +463,6 @@ namespace Majorsilence.Reporting.RdlDesign
             set { this.rdlDesigner.SetRdlText(value); }
         }
 
-        private string GetRdlSource()
-        {
-            StreamReader fs = null;
-            string prog = null;
-            try
-            {
-                fs = new StreamReader(_SourceFile.LocalPath);
-                prog = fs.ReadToEnd();
-            }
-            finally
-            {
-                if (fs != null)
-                    fs.Close();
-            }
-
-            prog = doPossibleDecryption(prog);
-
-            return prog;
-        }
-        
         private async Task<string> GetRdlSourceAsync()
         {
             StreamReader fs = null;
@@ -492,7 +478,7 @@ namespace Majorsilence.Reporting.RdlDesign
                     fs.Close();
             }
 
-            prog = doPossibleDecryption(prog);
+            prog = await doPossibleDecryption(prog);
 
             return prog;
         }
@@ -623,7 +609,7 @@ namespace Majorsilence.Reporting.RdlDesign
             if (!Modified)
                 return true;
 
-            DialogResult r = AskToSaveChanges();
+            DialogResult r = await AskToSaveChanges();
             if (r == DialogResult.Cancel)
                 return false;
             if (r == DialogResult.Yes)
@@ -631,9 +617,9 @@ namespace Majorsilence.Reporting.RdlDesign
             return true;
         }
 
-        private DialogResult AskToSaveChanges()
+        private Task<DialogResult> AskToSaveChanges()
         {
-            return MessageBox.Show(this, String.Format(Strings.MDIChild_ShowH_WantSaveChanges,
+            return MessageBox.ShowAsync(this, String.Format(Strings.MDIChild_ShowH_WantSaveChanges,
                     _SourceFile == null ? Strings.MDIChild_ShowH_Untitled : Path.GetFileName(_SourceFile.LocalPath)),
                     ReportingBranding.Current.DesignerName ?? Strings.MDIChild_ShowH_fyiReportingDesigner,
                     MessageBoxButtons.YesNoCancel,

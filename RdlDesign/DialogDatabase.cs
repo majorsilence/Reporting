@@ -479,9 +479,9 @@ namespace Majorsilence.Reporting.RdlDesign
             get { return _ResultReport; }
         }
 
-        private void btnOK_Click(object sender, System.EventArgs e)
+        private async void btnOK_Click(object sender, System.EventArgs e)
         {
-            if (!DoReportSyntax(false))
+            if (!await DoReportSyntaxAsync(false))
                 return;
             DialogResult = DialogResult.OK;
             _ResultReport = tbReportSyntax.Text;
@@ -499,13 +499,13 @@ namespace Majorsilence.Reporting.RdlDesign
                 case "connect":	// nothing to do here
                     break;
                 case "sql":		// obtain table and column information
-                    DoSqlSchema();
+                    await DoSqlSchemaAsync();
                     break;
                 case "group":	// obtain group by information using connection & sql
-                    DoGrouping();
+                    await DoGroupingAsync();
                     break;
                 case "syntax":	// obtain report using connection, sql, 
-                    DoReportSyntax(false);
+                    await DoReportSyntaxAsync(false);
                     break;
                 case "preview":	// run report using generated report syntax
                     await DoReportPreview();
@@ -516,18 +516,18 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
         // Fill out tvTablesColumns
-        private void DoSqlSchema()
+        private async Task DoSqlSchemaAsync()
         {
             // TODO be more efficient and remember schema info;
             //   need to mark changes to connections
             if (tvTablesColumns.Nodes.Count > 0)
                 return;
 
+            // Get the schema information
+            List<SqlSchemaInfo> si = await DesignerUtility.GetSchemaInfoAsync(await GetDataProviderAsync(), GetDataConnection(), this);
+
             // suppress redraw until tree view is complete
             tvTablesColumns.BeginUpdate();
-
-            // Get the schema information
-            List<SqlSchemaInfo> si = DesignerUtility.GetSchemaInfo(GetDataProvider(), GetDataConnection(), this);
             TreeNode ndRoot = new TreeNode("Tables");
             tvTablesColumns.Nodes.Add(ndRoot);
             bool bView = false;
@@ -570,14 +570,14 @@ namespace Majorsilence.Reporting.RdlDesign
             tvTablesColumns.EndUpdate();
         }
 
-        private void DoGrouping()
+        private async Task DoGroupingAsync()
         {
             if (cbColumnList.Items.Count > 0)		// We already have the columns?
                 return;
             if (!rbEmpty.Checked)
             {
                 if (_ColumnList == null)
-                    _ColumnList = DesignerUtility.GetSqlColumns(GetDataProvider(), GetDataConnection(), tbSQL.Text, reportParameterCtl1.lbParameters.Items, this);
+                    _ColumnList = await DesignerUtility.GetSqlColumnsAsync(await GetDataProviderAsync(), GetDataConnection(), tbSQL.Text, reportParameterCtl1.lbParameters.Items, this);
 
                 foreach (SqlColumn sq in _ColumnList)
                 {
@@ -592,7 +592,7 @@ namespace Majorsilence.Reporting.RdlDesign
             return;
         }
 
-        private bool DoReportSyntax(bool UseFullSharedDSName)
+        private async Task<bool> DoReportSyntaxAsync(bool UseFullSharedDSName)
         {
             string template;
 
@@ -612,7 +612,7 @@ namespace Majorsilence.Reporting.RdlDesign
             if (!rbEmpty.Checked)
             {
                 if (_ColumnList == null)
-                    _ColumnList = DesignerUtility.GetSqlColumns(GetDataProvider(), GetDataConnection(), tbSQL.Text, reportParameterCtl1.lbParameters.Items, this);
+                    _ColumnList = await DesignerUtility.GetSqlColumnsAsync(await GetDataProviderAsync(), GetDataConnection(), tbSQL.Text, reportParameterCtl1.lbParameters.Items, this);
 
                 if (_ColumnList.Count == 0)     // can only happen by an error
                     return false;
@@ -716,10 +716,10 @@ namespace Majorsilence.Reporting.RdlDesign
                         }
                         else
                             sb.AppendFormat("<ConnectionProperties><DataProvider>{0}</DataProvider><ConnectString>{1}</ConnectString></ConnectionProperties>",
-                                GetDataProvider(), GetDataConnection());
+                                await GetDataProviderAsync(), GetDataConnection());
                         break;
                     case "dataprovider":
-                        sb.Append(GetDataProvider());
+                        sb.Append(await GetDataProviderAsync());
                         break;
                     case "connectstring":
                         sb.Append(tbConnection.Text);
@@ -1048,7 +1048,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
         private async Task<bool> DoReportPreview()
         {
-            if (!DoReportSyntax(true))
+            if (!await DoReportSyntaxAsync(true))
                 return false;
 
             if (_rDesigner != null)
@@ -1063,41 +1063,37 @@ namespace Majorsilence.Reporting.RdlDesign
             return true;
         }
 
-        private string GetDataProvider()
+        private async Task<string> GetDataProviderAsync()
         {
-            string cType = cbConnectionTypes.Text;
             _StashConnection = null;
-            if (cType == SHARED_CONNECTION)
-            {
-                if (_rDesigner != null)
-                {
-                    if (!DesignerUtility.GetSharedConnectionInfo(_rDesigner, tbConnection.Text, out cType, out _StashConnection))
-                        return null;
-                }
-                else if(_rUserControl != null)
-                {
-                    if (!DesignerUtility.GetSharedConnectionInfo(_rUserControl, tbConnection.Text, out cType, out _StashConnection))
-                        return null;
-                }
-            }
-            else
+            if (cbConnectionTypes.Text != SHARED_CONNECTION)
             {
                 _StashConnection = tbConnection.Text;
+                return cbConnectionTypes.Text;
             }
-            return cType;
+
+            (string DataProvider, string Connection)? shared;
+            if (_rDesigner != null)
+                shared = await DesignerUtility.GetSharedConnectionInfoAsync(_rDesigner, tbConnection.Text);
+            else if (_rUserControl != null)
+                shared = await DesignerUtility.GetSharedConnectionInfoAsync(_rUserControl, tbConnection.Text);
+            else
+                return SHARED_CONNECTION;
+            _StashConnection = shared?.Connection;
+            return shared?.DataProvider;
         }
 
         private string GetDataConnection()
-        {	// GetDataProvider must be called first to ensure the DataConnection is correct.
+        {	// GetDataProviderAsync must be called first to ensure the DataConnection is correct.
             return _StashConnection;
         }
 
-        private void tvTablesColumns_BeforeExpand(object sender, Majorsilence.Forms.TreeViewCancelEventArgs e)
+        private async void tvTablesColumns_BeforeExpand(object sender, Majorsilence.Forms.TreeViewCancelEventArgs e)
         {
-            tvTablesColumns_ExpandTable(e.Node);
+            await ExpandTableAsync(e.Node);
         }
 
-        private void tvTablesColumns_ExpandTable(TreeNode tNode)
+        private async Task ExpandTableAsync(TreeNode tNode)
         {
             if (tNode.Parent == null)	// Check for Tables or Views
                 return;
@@ -1109,11 +1105,11 @@ namespace Majorsilence.Reporting.RdlDesign
                 return;
 
             // Need to obtain the column information for the requested table/view
+            string sql = "SELECT * FROM " + DesignerUtility.NormalizeSqlName(tNode.Text);
+            List<SqlColumn> tColumns = await DesignerUtility.GetSqlColumnsAsync(await GetDataProviderAsync(), GetDataConnection(), sql, null, this);
+
             // suppress redraw until tree view is complete
             tvTablesColumns.BeginUpdate();
-
-            string sql = "SELECT * FROM " + DesignerUtility.NormalizeSqlName(tNode.Text);
-            List<SqlColumn> tColumns = DesignerUtility.GetSqlColumns(GetDataProvider(), GetDataConnection(), sql, null, this);
             bool bFirstTime = true;
             foreach (SqlColumn sc in tColumns)
             {
@@ -1141,7 +1137,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 tbSQL.SelectedText = (string)e.Data.GetData(DataFormats.Text);
         }
 
-        private void tvTablesColumns_MouseDown(object sender, Majorsilence.Forms.MouseEventArgs e)
+        private async void tvTablesColumns_MouseDown(object sender, Majorsilence.Forms.MouseEventArgs e)
         {
             TreeNode node = (TreeNode)tvTablesColumns.GetNodeAt(e.X, e.Y);
             if (node == null || node.Parent == null)
@@ -1152,7 +1148,7 @@ namespace Majorsilence.Reporting.RdlDesign
             {
                 if (node.Parent.Parent == null)
                 {	// select table; generate full select for table
-                    tvTablesColumns_ExpandTable(node);	// make sure we've obtained the columns
+                    await ExpandTableAsync(node);	// make sure we've obtained the columns
 
                     dragText = "SELECT ";
                     TreeNode next = (TreeNode)node.FirstNode;
@@ -1412,7 +1408,7 @@ namespace Majorsilence.Reporting.RdlDesign
             tbReportSyntax.Text = "";		// need to generate another report
         }
 
-        private void bMove_Click(object sender, System.EventArgs e)
+        private async void bMove_Click(object sender, System.EventArgs e)
         {
             if (tvTablesColumns.SelectedNode == null ||
                 tvTablesColumns.SelectedNode.Parent == null)
@@ -1424,7 +1420,7 @@ namespace Majorsilence.Reporting.RdlDesign
             {
                 if (node.Parent.Parent == null)
                 {	// select table; generate full select for table
-                    tvTablesColumns_ExpandTable(node);	// make sure we've obtained the columns
+                    await ExpandTableAsync(node);	// make sure we've obtained the columns
 
                     StringBuilder sb = new StringBuilder("SELECT ");
                     TreeNode next = (TreeNode)node.FirstNode;
@@ -1549,30 +1545,33 @@ namespace Majorsilence.Reporting.RdlDesign
             this.tbConnection.Text = name;
         }
 
-        private void bTestConnection_Click(object sender, System.EventArgs e)
+        private async void bTestConnection_Click(object sender, System.EventArgs e)
         {
             if (string.IsNullOrEmpty(tbConnection.Text))
             {
-                MessageBox.Show(this, Strings.DialogDatabase_ShowD_SelectDataProvider, Strings.DesignerUtility_Show_TestConnection, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                await MessageBox.ShowAsync(this, Strings.DialogDatabase_ShowD_SelectDataProvider, Strings.DesignerUtility_Show_TestConnection, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
 
-            string cType = GetDataProvider();
+            string cType = await GetDataProviderAsync();
             if (cType == null)
                 return;
 
-            if (DesignerUtility.TestConnection(cType, GetDataConnection(), this))
-                MessageBox.Show(this, Strings.DialogDatabase_Show_ConnectionSuccessful, Strings.DesignerUtility_Show_TestConnection);
+            if (await DesignerUtility.TestConnectionAsync(cType, GetDataConnection(), this))
+                await MessageBox.ShowAsync(this, Strings.DialogDatabase_Show_ConnectionSuccessful, Strings.DesignerUtility_Show_TestConnection);
         }
 
         private void DBConnection_Validating(object sender, System.ComponentModel.CancelEventArgs e)
         {
-            if (!DesignerUtility.TestConnection(this.GetDataConnection(), GetDataConnection(), this))
-                e.Cancel = true;
+            string error = DesignerUtility.ConnectionError(this.GetDataConnection(), GetDataConnection());
+            if (error == null)
+                return;
+            e.Cancel = true;        // an answer the event needs before it returns, so nothing can be awaited before this
+            _ = MessageBox.ShowAsync(this, error, Strings.DesignerUtility_Show_OpenConnectionError);
         }
 
-        private void bShared_Click(object sender, System.EventArgs e)
+        private async void bShared_Click(object sender, System.EventArgs e)
         {
             OpenFileDialog ofd = new OpenFileDialog();
             ofd.Filter = Strings.DialogDatabase_bShared_Click_DSRFilter;
@@ -1588,7 +1587,7 @@ namespace Majorsilence.Reporting.RdlDesign
             ofd.AddExtension = true;
             try
             {
-                if (ofd.ShowDialog() == DialogResult.OK)
+                if (await ofd.ShowDialogAsync(FindForm()) == DialogResult.OK)
                     tbConnection.Text = ofd.FileName;
             }
             finally

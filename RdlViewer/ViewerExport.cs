@@ -137,18 +137,7 @@ namespace Majorsilence.Reporting.RdlViewer
 
             return await Try(owner, Strings.Viewer_Export, async () =>
             {
-                if (Path.IsPathRooted(dialog.FileName))
-                {
-                    await viewer.SaveAs(dialog.FileName, type.Value);
-                    return true;
-                }
-                // The browser and phones give the file a name but no path: it is written through the dialog.
-                // Rendered first, so that a report that cannot be saved does not leave an empty file.
-                using var report = new MemoryStream();
-                await viewer.SaveAs(report, type.Value);
-                report.Position = 0;
-                await using Stream file = await dialog.OpenFileAsync();
-                await report.CopyToAsync(file);
+                await PickedFiles.SaveAsync(dialog, path => viewer.SaveAs(path, type.Value), stream => viewer.SaveAs(stream, type.Value));
                 return true;
             });
         }
