@@ -12,6 +12,7 @@ package turns it into a native element for that framework. See the wiki page
 | `Uno` | Uno Platform (Skia desktop) | `Majorsilence.Forms.Uno` | `ToUnoControl()` |
 | `Gtk4` | GTK 4 (gir.core) | `Majorsilence.Forms.Gtk4` | `ToGtkWidget()` |
 | `Terminal` | Terminal | `Majorsilence.Forms.Terminal` | `TerminalApplication.Use()` |
+| `Browser` | WebAssembly | `Majorsilence.Forms.Avalonia` | `Application.RunBrowserAsync()` |
 
 `Shared/ReportContent.cs` builds the viewer and toolstrip once; each host only embeds it. Keep a reference to
 the viewer and call its normal API (`SetSourceFile`, `Rebuild`, `SaveAs`); the native element is only a container.
@@ -21,6 +22,19 @@ dotnet run --project Examples/Hosting/Avalonia [report.rdl]
 ```
 
 WinForms and WPF run on Windows only. The default report is `Products.rdl` with its SQLite database.
+
+`Browser` is published instead of run, and needs the workload `wasm-tools` (`wasm-tools-net10` too with the .NET 11
+SDK). It targets `net10.0-browser`, and your own browser app has to as well: with `net10.0` you get the desktop build of
+`Majorsilence.Forms.Avalonia`. Its sample reads JSON, since a browser cannot open database connections.
+
+```
+dotnet publish -c Release Examples/Hosting/Browser
+node Examples/Hosting/Browser/check.mjs      # draws and uses the sample report in headless Chrome
+```
+
+In the browser, saving goes through the browser's file window or a download, printing makes a PDF and opens the browser's
+print window, and a report's links open in a new tab (`http`, `https` and `mailto` only). SVG with several pages and HTML
+with pictures take more than one file and cannot be saved there. Encrypted reports cannot be opened: the browser has no AES.
 
 The packages need Majorsilence.Forms 26.12.1 or later. Version 26.12.0 moved its SkiaSharp-typed members
 (`Graphics.FromCanvas`, `SkiaGraphics`, `SkiaConversions`) to the package `Majorsilence.Forms.Skia`, which comes with
@@ -187,6 +201,18 @@ designer.IconProvider = new DarkIcons();
 
 Returning `null` for a name keeps the built-in icon (drawn from the Lucide set in the theme's text colour), so a
 host can override as few or as many icons as it wants. No provider (the default) means the built-in icons throughout.
+
+## Opening and saving from your own code
+
+`RdlUserControl` has `OpenFileAsync(Uri)`, `FileSaveAsync()` and `FileSaveAsAsync()`, which wait for the user without
+blocking the window's thread:
+
+```csharp
+if (await designer.FileSaveAsync())
+    Close();
+```
+
+`FileSave()` and `FileSaveAs()` still work on the desktop but block while a dialog is up, and are marked obsolete.
 
 ## Data Sources and Dataset dialogs on the embeddable designer (issue #469/#470)
 

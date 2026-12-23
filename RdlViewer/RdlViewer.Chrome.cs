@@ -601,16 +601,16 @@ namespace Majorsilence.Reporting.RdlViewer
 
         private bool WarningVisible() => _ShowParameters && !_warningsShownElsewhere && _errorMsgs != null && _errorMsgs.Count > 0;
 
-        private void WarningClick(object sender, System.EventArgs e) => ShowWarnings();
+        private async void WarningClick(object sender, System.EventArgs e) => await ShowWarnings();
 
         /// <summary>Shows the report's warnings in a dialog; nothing when it has none.</summary>
-        internal void ShowWarnings()
+        internal async Task ShowWarnings()
         {
             if (_errorMsgs == null)
                 return;                     // shouldn't even be visible if no warnings
 
-            DialogMessages dm = new DialogMessages(_errorMsgs);
-            dm.ShowDialog();
+            using var dm = new DialogMessages(_errorMsgs);
+            await dm.ShowDialogAsync();
         }
 
         // ── Layout ───────────────────────────────────────────────────────────────

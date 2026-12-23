@@ -108,7 +108,7 @@ namespace Majorsilence.Reporting.RdlViewer
                 FilterIndex = 1,
                 FileName = FileName(viewer) + "." + (format?.Extension ?? "pdf"),
             };
-            if (viewer.SourceFile != null)
+            if (viewer.SourceFile != null && !OperatingSystem.IsBrowser())
                 dialog.InitialDirectory = Path.GetDirectoryName(viewer.SourceFile.LocalPath);
             if (await dialog.ShowDialogAsync(owner) != DialogResult.OK)
                 return false;
@@ -116,7 +116,7 @@ namespace Majorsilence.Reporting.RdlViewer
             OutputPresentationType? type = TypeOf(Path.GetExtension(dialog.FileName));
             if (type == null)
             {
-                MessageBox.Show(owner, string.Format(Strings.Viewer_InvalidFileType_Message, dialog.FileName,
+                await MessageBox.ShowAsync(owner, string.Format(Strings.Viewer_InvalidFileType_Message, dialog.FileName,
                         string.Join(", ", formats.Select(f => f.Extension.ToUpperInvariant()).Distinct())),
                     Strings.Viewer_InvalidFileType_Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return false;
@@ -137,7 +137,7 @@ namespace Majorsilence.Reporting.RdlViewer
 
             return await Try(owner, Strings.Viewer_Export, async () =>
             {
-                await viewer.SaveAs(dialog.FileName, type.Value);
+                await PickedFiles.SaveAsync(dialog, path => viewer.SaveAs(path, type.Value), stream => viewer.SaveAs(stream, type.Value));
                 return true;
             });
         }
@@ -159,16 +159,17 @@ namespace Majorsilence.Reporting.RdlViewer
             }
             catch (Exception ex)
             {
-                MessageBox.Show(owner, ex.Message, what, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                await MessageBox.ShowAsync(owner, ex.Message, what, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
             }
         }
 
-        // The file the report came from, or the report's name.
+        // The file the report came from, or the report's name; "report" when it has neither, since a browser
+        // saves without asking and would otherwise name the file by its extension alone.
         private static string FileName(RdlViewer viewer)
         {
             string name = viewer.SourceFile != null ? Path.GetFileNameWithoutExtension(viewer.SourceFile.LocalPath) : viewer.ReportName;
-            return string.IsNullOrWhiteSpace(name) ? "" : string.Join("_", name.Split(Path.GetInvalidFileNameChars()));
+            return string.IsNullOrWhiteSpace(name) ? "report" : string.Join("_", name.Split(Path.GetInvalidFileNameChars()));
         }
     }
 }

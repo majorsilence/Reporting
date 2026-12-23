@@ -84,10 +84,10 @@ namespace Majorsilence.Reporting.RdlDesign
         private void RegisterCommands()
         {
             // File
-            Add(Ids.FileNew, NewReport);
-            Add(Ids.FileOpen, OpenReportWithDialog);
-            Add(Ids.FileSave, SaveReport);
-            Add(Ids.FileSaveAs, SaveReportAs);
+            AddAsync(Ids.FileNew, NewReportAsync);
+            AddAsync(Ids.FileOpen, OpenReportWithDialogAsync);
+            AddAsync(Ids.FileSave, SaveReportAsync);
+            AddAsync(Ids.FileSaveAs, SaveReportAsAsync);
             AddAsync(Ids.FilePrint, PrintReportAsync, _chrome.InPreview);
             AddExport(Ids.FileExportPdf, OutputPresentationType.PDF);
             AddExport(Ids.FileExportPdfOldStyle, OutputPresentationType.PDFOldStyle);

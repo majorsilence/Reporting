@@ -294,6 +294,9 @@
   <data name="Viewer_OpenFilter" xml:space="preserve">
     <value>Reports (*.rdl;*.rdlc)|*.rdl;*.rdlc|All files (*.*)|*.*</value>
   </data>
+  <data name="Viewer_SeveralFiles" xml:space="preserve">
+    <value>This report takes several files in that format, and only one can be saved here. Choose another format, such as PDF.</value>
+  </data>
   <data name="Viewer_InvalidFileType_Title" xml:space="preserve">
     <value>Invalid file type</value>
   </data>

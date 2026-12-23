@@ -987,14 +987,24 @@ namespace Majorsilence.Reporting.RdlViewer
         }
 
         /// <summary>
-        /// Shows the print dialog for this report and prints it when the user chooses Print.
+        /// Shows the print dialog for this report and prints it when the user chooses Print. In the browser
+        /// the report is made into a PDF and the dialog is the browser's own.
         /// </summary>
         /// <param name="owner">The window the dialog belongs to.</param>
-        /// <returns>True when the report was printed; false when the dialog was cancelled.</returns>
+        /// <returns>True when the report was printed; false when the dialog was cancelled. The browser does
+        /// not say which it was: true there means its dialog was opened.</returns>
         /// <exception cref="InvalidPrinterException">The printer refused the job.</exception>
         /// <exception cref="OperationCanceledException">The user cancelled the run of the report this waited for.</exception>
         public async Task<bool> PrintWithDialog(Form owner)
         {
+            if (OperatingSystem.IsBrowser())
+            {
+                using var pdf = new MemoryStream();
+                await SaveAs(pdf, OutputPresentationType.PDF);
+                await BrowserPage.PrintPdfAsync(pdf.ToArray());
+                return true;
+            }
+
             using PrintDocument pd = await CreatePrintDocument();
             using var dlg = new PrintDialog
             {
@@ -1189,6 +1199,38 @@ namespace Majorsilence.Reporting.RdlViewer
 
             }
             return;
+        }
+
+        /// <summary>
+        /// Saves the report to a stream, which stays open: for a file the platform gives no path, as in the browser.
+        /// </summary>
+        /// <param name="stream">Where the report is written.</param>
+        /// <param name="type">Type of file to save.</param>
+        /// <param name="security">Optional PDF encryption settings (password, permissions). Ignored for non-PDF output.</param>
+        /// <param name="signature">Optional PKCS#7 digital signature to embed. Ignored for non-PDF output.</param>
+        /// <exception cref="NotSupportedException">The report takes more than one file in this format (SVG with
+        /// several pages, HTML with pictures).</exception>
+        /// <exception cref="OperationCanceledException">The user cancelled the run of the report this waited for.</exception>
+        public async Task SaveAs(Stream stream, Majorsilence.Reporting.Rdl.OutputPresentationType type,
+            PdfSecurity? security = null, PdfSignatureOptions? signature = null)
+        {
+            ArgumentNullException.ThrowIfNull(stream);
+            // By way of a folder of its own, which shows whether the renderer needed more than the one file.
+            string folder = Path.Combine(Path.GetTempPath(), "rdlviewer-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                string file = Path.Combine(folder, "report." + type.ToString().ToLowerInvariant());
+                await SaveAs(file, type, security, signature);
+                if (Directory.GetFileSystemEntries(folder).Length > 1)
+                    throw new NotSupportedException(Strings.Viewer_SeveralFiles);
+                using FileStream saved = File.OpenRead(file);
+                await saved.CopyToAsync(stream);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
         }
 
         /// <summary>
@@ -1798,7 +1840,7 @@ namespace Majorsilence.Reporting.RdlViewer
             _Parameters[key] = value;
         }
 
-        private string GetRdlSource()
+        private async Task<string> GetRdlSource()
         {
             StreamReader fs = null;
             string prog = null;
@@ -1813,12 +1855,12 @@ namespace Majorsilence.Reporting.RdlViewer
                     fs.Close();
             }
 
-            prog = doPossibleDecryption(prog);
+            prog = await doPossibleDecryption(prog);
 
             return prog;
         }
 
-        private String doPossibleDecryption(String rdl)
+        private async Task<string> doPossibleDecryption(String rdl)
         {
 
             if (Path.GetExtension(_SourceFileName.LocalPath).Equals(".encrypted"))
@@ -1826,12 +1868,12 @@ namespace Majorsilence.Reporting.RdlViewer
 
                 try
                 {
-                    StringEncryption enc = new StringEncryption(Prompt.ShowDialog("Please enter the passkey", "Passkey?"));
+                    StringEncryption enc = new StringEncryption(await Prompt.ShowDialogAsync("Please enter the passkey", "Passkey?"));
                     rdl = enc.Decrypt(rdl);
                 }
-                catch (Exception)
+                catch (Exception ex) when (ex is not PlatformNotSupportedException)     // the browser has no AES: not the key's fault
                 {
-                    MessageBox.Show(Strings.RdlViewer_doPossibleDecryption_Incorrect_Pass_key_entered_);
+                    await MessageBox.ShowAsync(Strings.RdlViewer_doPossibleDecryption_Incorrect_Pass_key_entered_);
                 }
             }
 
@@ -1839,7 +1881,7 @@ namespace Majorsilence.Reporting.RdlViewer
         }
 
         // 15052008 AJM - Updating Render notification window - This could be improved to show current action in the future
-        private void showWait()
+        private async void showWait()
         {
             try
             {
@@ -1851,7 +1893,7 @@ namespace Majorsilence.Reporting.RdlViewer
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, Strings.RdlViewer_ShowD_Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                await MessageBox.ShowAsync(ex.Message, Strings.RdlViewer_ShowD_Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
         

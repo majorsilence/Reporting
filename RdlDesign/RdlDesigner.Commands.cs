@@ -132,22 +132,22 @@ namespace Majorsilence.Reporting.RdlDesign
             _chrome.RegisterEditingCommands();
 
             // View
-            Add(Ids.ViewShowReportInBrowser, ShowReportInBrowser);
+            AddAsync(Ids.ViewShowReportInBrowser, ShowReportInBrowserAsync);
             Add(Ids.ViewToggleTheme, ToggleTheme);
 
             // Tools
             Add(Ids.ToolsValidateRdl, ShowValidateRdl, () => ActiveDocument?.DesignTab == DesignTabs.Edit);
-            Add(Ids.ToolsDesktopServer, ToggleDesktopServer);
-            Add(Ids.ToolsOptions, ShowOptions);
+            AddAsync(Ids.ToolsDesktopServer, ToggleDesktopServerAsync);
+            AddAsync(Ids.ToolsOptions, ShowOptionsAsync);
 
             // Window
             AddAsync(Ids.WindowCloseAll, CloseAllDocumentsAsync, HasDocuments);
             AddAsync(Ids.WindowCloseAllButCurrent, CloseAllDocumentsButActiveAsync, HasDocuments);
 
             // Help
-            Add(Ids.HelpHelp, OpenHelpPage);
-            Add(Ids.HelpSupport, OpenSupportPage);
-            Add(Ids.HelpAbout, ShowAbout, () => ReportingBranding.Current.ShowAboutBox);
+            AddAsync(Ids.HelpHelp, OpenHelpPageAsync);
+            AddAsync(Ids.HelpSupport, OpenSupportPageAsync);
+            AddAsync(Ids.HelpAbout, ShowAboutAsync, () => ReportingBranding.Current.ShowAboutBox);
 
             _chrome.AssignShortcuts();
         }

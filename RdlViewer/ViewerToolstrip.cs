@@ -164,7 +164,7 @@ namespace Majorsilence.Reporting.RdlViewer
             selectButton = Button(ViewerIcons.SelectTool, Strings.Viewer_SelectTool, () => Viewer.SelectTool = !Viewer.SelectTool, atEnd: true);
             documentMapButton = Button(ViewerIcons.DocumentMap, Strings.Viewer_DocumentMap, () => Viewer.ShowDocumentMap = !Viewer.ShowDocumentMap, atEnd: true);
             thumbnailsButton = Button(ViewerIcons.Thumbnails, Strings.Viewer_Thumbnails, () => Viewer.ShowThumbnails = !Viewer.ShowThumbnails, atEnd: true);
-            warningsButton = Button(ViewerIcons.Warnings, "", () => Viewer.ShowWarnings(), showText: true, atEnd: true);
+            warningsButton = Button(ViewerIcons.Warnings, "", async () => await Viewer.ShowWarnings(), showText: true, atEnd: true);
 
             ApplyIcons();
             ShowViewerState();
@@ -205,7 +205,7 @@ namespace Majorsilence.Reporting.RdlViewer
 
             try
             {
-                await viewer.SetSourceFile(new Uri(dialog.FileName));
+                await viewer.SetSourceFile(new Uri((await PickedFiles.LocalPathsAsync(dialog))[0]));
                 await viewer.EnsureRendered();
             }
             catch (Exception) when (viewer.State == ViewerState.Error)

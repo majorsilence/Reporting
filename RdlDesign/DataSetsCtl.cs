@@ -236,12 +236,12 @@ namespace Majorsilence.Reporting.RdlDesign
             _dsv.Fields.Rows.RemoveAt(this.dgFields.CurrentRow.Index);
         }
 
-        private void bRefresh_Click(object sender, System.EventArgs e)
+        private async void bRefresh_Click(object sender, System.EventArgs e)
         {
             // Need to clear all the fields and then replace with the columns 
             //   of the SQL statement
 
-            List<SqlColumn> cols = DesignerUtility.GetSqlColumns(_Draw, cbDataSource.Text, scintillaSQL.Text, _dsv.QueryParameters);
+            List<SqlColumn> cols = await DesignerUtility.GetSqlColumnsAsync(_Draw, cbDataSource.Text, scintillaSQL.Text, _dsv.QueryParameters);
             if (cols == null || cols.Count <= 0)
                 return;				// something didn't work right
 			
@@ -262,12 +262,13 @@ namespace Majorsilence.Reporting.RdlDesign
             }
         }
 
-        private void bEditSQL_Click(object sender, System.EventArgs e)
+        private async void bEditSQL_Click(object sender, System.EventArgs e)
         {
             SQLCtl sc = new SQLCtl(_Draw, cbDataSource.Text, this.scintillaSQL.Text, _dsv.QueryParameters);
             try
             {
-                DialogResult dr = sc.ShowDialog(this);
+                await sc.LoadTablesAsync();
+                DialogResult dr = await sc.ShowDialogAsync(this);
                 if (dr == DialogResult.OK)
                 {
                     scintillaSQL.Text = sc.SQL;

@@ -232,7 +232,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			this.dgRows.Enabled = !chkRowsFile.Checked;
 		}
 
-		private void bRowsFile_Click(object sender, System.EventArgs e)
+		private async void bRowsFile_Click(object sender, System.EventArgs e)
 		{
 			OpenFileDialog ofd = new OpenFileDialog();
 			ofd.Filter = Strings.DataSetRowsCtl_bRowsFile_Click_XMLFilesFilter;
@@ -245,7 +245,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
             try
             {
-                if (ofd.ShowDialog() == DialogResult.OK)
+                if (await ofd.ShowDialogAsync(FindForm()) == DialogResult.OK)
                 {
                     string file = Path.GetFileName(ofd.FileName);
 
@@ -338,7 +338,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			this._DataTable.Rows.Clear();
 		}
 
-		private void bLoad_Click(object sender, System.EventArgs e)
+		private async void bLoad_Click(object sender, System.EventArgs e)
 		{
 			// Load the data from the SQL; we append the data to what already exists
 			try
@@ -363,7 +363,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				}
 				if (datasource == null)
 				{
-					MessageBox.Show(this, string.Format(Strings.DataSetRowsCtl_Show_DatasourceNotFound, _dsv.DataSourceName), Strings.DataSetRowsCtl_Show_LoadFailed);
+					await MessageBox.ShowAsync(this, string.Format(Strings.DataSetRowsCtl_Show_DatasourceNotFound, _dsv.DataSourceName), Strings.DataSetRowsCtl_Show_LoadFailed);
 					return;
 				}
                 // get the connection information
@@ -379,14 +379,13 @@ namespace Majorsilence.Reporting.RdlDesign
                     DesignerDocument mc = DesignerHostFinder.DocumentOf(_Draw);
                     if (rd == null || mc == null || mc.SourceFile == null)
                     {
-                        MessageBox.Show(this, Strings.DataSetRowsCtl_ShowC_UnableLocateDSR);
+                        await MessageBox.ShowAsync(this, Strings.DataSetRowsCtl_ShowC_UnableLocateDSR);
                         return;
                     }
                     Uri filename = new Uri(Path.GetDirectoryName(mc.SourceFile.LocalPath) + Path.DirectorySeparatorChar + dataSourceReference);
-                    if (!DesignerUtility.GetSharedConnectionInfo(rd, filename.LocalPath, out dataProvider, out connection))
-                    {
+                    if (await DesignerUtility.GetSharedConnectionInfoAsync(rd, filename.LocalPath) is not { } shared)
                         return;
-                    }
+                    (dataProvider, connection) = shared;
                 }
                 else
                 {
@@ -401,7 +400,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(this, ex.Message, Strings.DataSetRowsCtl_Show_LoadFailed);
+				await MessageBox.ShowAsync(this, ex.Message, Strings.DataSetRowsCtl_Show_LoadFailed);
 			}
 		}
 	}

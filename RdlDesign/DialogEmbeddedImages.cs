@@ -1,4 +1,5 @@
 using System;
+using Majorsilence.Reporting.RdlViewer;
 using Majorsilence.Forms.Drawing;
 using System.Collections;
 using System.ComponentModel;
@@ -181,7 +182,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
                 // need to create a new embedded image(s)
                 int cur = 0;
-                foreach (string filename in ofd.FileNames)
+                foreach (string filename in await PickedFiles.LocalPathsAsync(ofd))
                 {
                     Stream strm = null;
                     Majorsilence.Forms.Drawing.Image im = null;
@@ -194,7 +195,7 @@ namespace Majorsilence.Reporting.RdlDesign
                     }
                     catch (Exception ex)
                     {
-						MessageBox.Show(this, ex.Message, Strings.DialogEmbeddedImages_ShowE_Image);
+						await MessageBox.ShowAsync(this, ex.Message, Strings.DialogEmbeddedImages_ShowE_Image);
                     }
                     finally
                     {

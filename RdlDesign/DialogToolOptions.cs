@@ -364,7 +364,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
             Directory.CreateDirectory(Path.GetDirectoryName(optFileName)); //Create directory if not exist
             _DesktopDocument.Save(optFileName);
-            this._RdlDesigner.menuToolsCloseProcess(false);		// close the server
+            this._RdlDesigner.StopDesktopServer();		// close the server
         }
 
         // config.xml in memory: the loaded one, or a new empty <config> when there is none yet

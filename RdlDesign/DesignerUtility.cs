@@ -12,6 +12,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 using Majorsilence.Forms;
 using System.Xml;
@@ -116,18 +117,26 @@ namespace Majorsilence.Reporting.RdlDesign
 			return sw.ToString();
 		}
 
-        static internal bool GetSharedConnectionInfo(RdlUserControl dsr, string filename, out string dataProvider, out string connectInfo)
-        {
-            dataProvider = null;
-            connectInfo = null;
+        /// <summary>
+        /// The data provider and connection string of a shared data source (.dsr) file, read with the pass phrase the
+        /// designer keeps, which is asked for the first time. Null when there is none; the user has been told why.
+        /// </summary>
+        static internal Task<(string DataProvider, string Connection)?> GetSharedConnectionInfoAsync(RdlUserControl dsr, string filename) =>
+            GetSharedConnectionInfoAsync(filename, dsr.GetPasswordAsync, dsr.ResetPassword, dsr);
 
-            string pswd = null;
-            string xml = "";
+        /// <inheritdoc cref="GetSharedConnectionInfoAsync(RdlUserControl, string)"/>
+        static internal Task<(string DataProvider, string Connection)?> GetSharedConnectionInfoAsync(IDesignerHost dsr, string filename) =>
+            GetSharedConnectionInfoAsync(filename, dsr.GetPasswordAsync, dsr.ResetPassword, dsr.DialogOwner);
+
+        private static async Task<(string DataProvider, string Connection)?> GetSharedConnectionInfoAsync(string filename,
+            Func<Task<string>> getPassword, Action resetPassword, IWin32Window owner)
+        {
+            string xml;
             try
             {
-                pswd = dsr.GetPassword();
+                string pswd = await getPassword();
                 if (pswd == null)
-                    return false;
+                    return null;
                 if (!filename.EndsWith(".dsr", StringComparison.InvariantCultureIgnoreCase))
                     filename += ".dsr";
 
@@ -135,14 +144,16 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch
             {
-                MessageBox.Show(dsr, Strings.DesignerUtility_Show_SharedConnectionError, Strings.DesignerUtility_Show_TestConnection);
-                dsr.ResetPassword();			// make sure to prompt again for the password
-                return false;
+                await MessageBox.ShowAsync(owner, Strings.DesignerUtility_Show_SharedConnectionError, Strings.DesignerUtility_Show_TestConnection);
+                resetPassword();			// make sure to prompt again for the password
+                return null;
             }
+
+            string dataProvider = null;
+            string connectInfo = null;
             XmlDocument xDoc = new XmlDocument();
             xDoc.LoadXml(xml);
-            XmlNode xNodeLoop = xDoc.FirstChild;
-            foreach (XmlNode node in xNodeLoop.ChildNodes)
+            foreach (XmlNode node in xDoc.FirstChild.ChildNodes)
             {
                 switch (node.Name)
                 {
@@ -156,52 +167,9 @@ namespace Majorsilence.Reporting.RdlDesign
                         break;
                 }
             }
-            return true;
+            return (dataProvider, connectInfo);
         }
 
-
-        static internal bool GetSharedConnectionInfo(IDesignerHost dsr, string filename, out string dataProvider, out string connectInfo)
-        {
-            dataProvider = null;
-            connectInfo = null;
-
-            string pswd = null;
-            string xml = "";
-            try
-            {
-                pswd = dsr.GetPassword();
-                if (pswd == null)
-                    return false;
-                if (!filename.EndsWith(".dsr", StringComparison.InvariantCultureIgnoreCase))
-                    filename += ".dsr";
-
-                xml = Rdl.DataSourceReference.Retrieve(filename, pswd);
-            }
-            catch
-            {
-                MessageBox.Show(dsr.DialogOwner, Strings.DesignerUtility_Show_SharedConnectionError, Strings.DesignerUtility_Show_TestConnection);
-                dsr.ResetPassword();			// make sure to prompt again for the password
-                return false;
-            }
-            XmlDocument xDoc = new XmlDocument();
-            xDoc.LoadXml(xml);
-            XmlNode xNodeLoop = xDoc.FirstChild;
-            foreach (XmlNode node in xNodeLoop.ChildNodes)
-            {
-                switch (node.Name)
-                {
-                    case "DataProvider":
-                        dataProvider = node.InnerText;
-                        break;
-                    case "ConnectString":
-                        connectInfo = node.InnerText;
-                        break;
-                    default:
-                        break;
-                }
-            }
-            return true;
-        }
 		static internal void GetSqlData(string dataProvider, string connection, string sql, IList parameters, DataTable dt)
 		{
 			IDbConnection cnSQL=null;
@@ -255,13 +223,13 @@ namespace Majorsilence.Reporting.RdlDesign
 			return;
 		}
 
-        static internal bool GetConnnectionInfo(DesignXmlDraw d, string ds, out string dataProvider, out string connection)
+        private static async Task<(string DataProvider, string Connection)?> GetConnectionInfoAsync(DesignXmlDraw d, string ds)
         {
             XmlNode dsNode = d.DataSourceName(ds);
-            dataProvider = null;
-            connection = null;
+            string dataProvider;
+            string connection;
             if (dsNode == null)
-                return false;
+                return null;
 
             string dataSourceReference = d.GetElementValue(dsNode, "DataSourceReference", null);
             if (dataSourceReference != null)
@@ -273,24 +241,21 @@ namespace Majorsilence.Reporting.RdlDesign
                 DesignerDocument mc = DesignerHostFinder.DocumentOf(d);
                 if (rd == null || mc == null || mc.SourceFile == null)
                 {
-                    MessageBox.Show(mc, Strings.DataSetRowsCtl_ShowC_UnableLocateDSR);
-                    return false;
+                    await MessageBox.ShowAsync(mc, Strings.DataSetRowsCtl_ShowC_UnableLocateDSR);
+                    return null;
                 }
                 Uri filename = new Uri(Path.GetDirectoryName(mc.SourceFile.LocalPath) + Path.DirectorySeparatorChar + dataSourceReference);
-                if (!DesignerUtility.GetSharedConnectionInfo(rd, filename.LocalPath, out dataProvider, out connection))
-                {
-                    return false;
-                }
+                return await GetSharedConnectionInfoAsync(rd, filename.LocalPath);
             }
             else
             {
                 XmlNode dp = DesignXmlDraw.FindNextInHierarchy(dsNode, "ConnectionProperties", "DataProvider");
                 if (dp == null)
-                    return false;
+                    return null;
                 dataProvider = dp.InnerText;
                 dp = DesignXmlDraw.FindNextInHierarchy(dsNode, "ConnectionProperties", "ConnectString");
                 if (dp == null)
-                    return false;
+                    return null;
                 connection = dp.InnerText;
 
                 if (connection.StartsWith("="))
@@ -298,7 +263,7 @@ namespace Majorsilence.Reporting.RdlDesign
                     connection = d.GetReportParameterDefaultValue(connection);
                 }
             }
-            return true;
+            return (dataProvider, connection);
         }
 
         public static string ExtractParameterNameFromParameterExpression(string parameterExpression)
@@ -313,25 +278,19 @@ namespace Majorsilence.Reporting.RdlDesign
                 ;
         }
 
-        static internal List<SqlColumn> GetSqlColumns(DesignXmlDraw d, string ds, string sql)
+        static internal async Task<List<SqlColumn>> GetSqlColumnsAsync(DesignXmlDraw d, string ds, string sql)
 		{
-            string dataProvider;
-            string connection;
-
-            if (!GetConnnectionInfo(d, ds, out dataProvider, out connection))
+            if (await GetConnectionInfoAsync(d, ds) is not (var dataProvider, var connection))
                 return null;
 
             IList parameters=null;
 
-			return GetSqlColumns(dataProvider, connection, sql, parameters, d);
+			return await GetSqlColumnsAsync(dataProvider, connection, sql, parameters, d);
 		}
 
-		static internal List<SqlColumn> GetSqlColumns(DesignXmlDraw d, string ds, string sql, DataTable parameters)
+		static internal async Task<List<SqlColumn>> GetSqlColumnsAsync(DesignXmlDraw d, string ds, string sql, DataTable parameters)
 		{
-			string dataProvider;
-			string connection;
-
-			if (!GetConnnectionInfo(d, ds, out dataProvider, out connection))
+			if (await GetConnectionInfoAsync(d, ds) is not (var dataProvider, var connection))
 				return null;
 
             List<SqlColumn> cols = new List<SqlColumn>();
@@ -362,17 +321,17 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (SqlException sqle)
 			{
-				MessageBox.Show(d, sqle.Message, Strings.DesignerUtility_Show_SQLError);
+				await MessageBox.ShowAsync(d, sqle.Message, Strings.DesignerUtility_Show_SQLError);
 			}
 			catch (Exception e)
 			{
-				MessageBox.Show(d, e.InnerException == null? e.Message:e.InnerException.Message, Strings.DesignerUtility_Show_Error);
+				await MessageBox.ShowAsync(d, e.InnerException == null? e.Message:e.InnerException.Message, Strings.DesignerUtility_Show_Error);
 			}
 
 			return cols;
 		}
 
-        static internal List<SqlColumn> GetSqlColumns(string dataProvider, string connection, string sql, IList parameters, IWin32Window owner = null)
+        static internal async Task<List<SqlColumn>> GetSqlColumnsAsync(string dataProvider, string connection, string sql, IList parameters, IWin32Window owner = null)
 		{
             List<SqlColumn> cols = new List<SqlColumn>();
 			IDbConnection cnSQL=null;
@@ -402,11 +361,11 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (SqlException sqle)
 			{
-				MessageBox.Show(owner, sqle.Message, Strings.DesignerUtility_Show_SQLError);
+				await MessageBox.ShowAsync(owner, sqle.Message, Strings.DesignerUtility_Show_SQLError);
 			}
 			catch (Exception e)
 			{
-				MessageBox.Show(owner, e.InnerException == null? e.Message:e.InnerException.Message, Strings.DesignerUtility_Show_Error);
+				await MessageBox.ShowAsync(owner, e.InnerException == null? e.Message:e.InnerException.Message, Strings.DesignerUtility_Show_Error);
 			}
 			finally
 			{
@@ -426,18 +385,15 @@ namespace Majorsilence.Reporting.RdlDesign
 			return cols;
 		}
 
-        static internal List<SqlSchemaInfo> GetSchemaInfo(DesignXmlDraw d, string ds)
+        static internal async Task<List<SqlSchemaInfo>> GetSchemaInfoAsync(DesignXmlDraw d, string ds)
 		{
-            string dataProvider;
-            string connection;
-
-            if (!GetConnnectionInfo(d, ds, out dataProvider, out connection))
+            if (await GetConnectionInfoAsync(d, ds) is not (var dataProvider, var connection))
                 return null;
             
-            return GetSchemaInfo(dataProvider, connection, d);
+            return await GetSchemaInfoAsync(dataProvider, connection, d);
 		}
 
-        static internal List<SqlSchemaInfo> GetSchemaInfo(string dataProvider, string connection, IWin32Window owner = null)
+        static internal async Task<List<SqlSchemaInfo>> GetSchemaInfoAsync(string dataProvider, string connection, IWin32Window owner = null)
 		{
             List<SqlSchemaInfo> schemaList = new List<SqlSchemaInfo>();
 			IDbConnection cnSQL = null;
@@ -456,7 +412,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				cnSQL = RdlEngineConfig.GetConnection(dataProvider, connection);
 				if (cnSQL == null)
 				{
-					MessageBox.Show(owner, string.Format(Strings.DesignerUtility_Show_ConnectDataProviderError,dataProvider), Strings.DesignerUtility_Show_SQLError);
+					await MessageBox.ShowAsync(owner, string.Format(Strings.DesignerUtility_Show_ConnectDataProviderError,dataProvider), Strings.DesignerUtility_Show_SQLError);
 					return schemaList;
 				}
 				cnSQL.Open();
@@ -496,11 +452,11 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (SqlException sqle)
 			{
-				MessageBox.Show(owner, sqle.Message, Strings.DesignerUtility_Show_SQLError);
+				await MessageBox.ShowAsync(owner, sqle.Message, Strings.DesignerUtility_Show_SQLError);
 			}
 			catch (Exception e)
 			{
-				MessageBox.Show(owner, e.InnerException == null? e.Message: e.InnerException.Message, Strings.DesignerUtility_Show_Error);
+				await MessageBox.ShowAsync(owner, e.InnerException == null? e.Message: e.InnerException.Message, Strings.DesignerUtility_Show_Error);
 			}
 			finally
 			{
@@ -650,19 +606,28 @@ namespace Majorsilence.Reporting.RdlDesign
             return schema + "." + name;
         }
 
-		static internal bool TestConnection(string dataProvider, string connection, IWin32Window owner = null)
+		/// <summary>Whether a connection can be opened. When it cannot, the user has been told why.</summary>
+		static internal async Task<bool> TestConnectionAsync(string dataProvider, string connection, IWin32Window owner)
+		{
+			string error = ConnectionError(dataProvider, connection);
+			if (error != null)
+				await MessageBox.ShowAsync(owner, error, Strings.DesignerUtility_Show_OpenConnectionError);
+			return error == null;
+		}
+
+		/// <summary>Why a connection cannot be opened; null when it can.</summary>
+		static internal string ConnectionError(string dataProvider, string connection)
 		{
 			IDbConnection cnSQL=null;
-			bool bResult = false;
 			try
 			{
 				cnSQL = RdlEngineConfig.GetConnection(dataProvider, connection);
 				cnSQL.Open();
-				bResult = true;			// we opened the connection
+				return null;			// we opened the connection
 			}
 			catch (Exception e)
 			{
-				MessageBox.Show(owner, e.InnerException == null? e.Message: e.InnerException.Message, Strings.DesignerUtility_Show_OpenConnectionError);
+				return e.InnerException == null? e.Message: e.InnerException.Message;
 			}
 			finally
 			{
@@ -672,7 +637,6 @@ namespace Majorsilence.Reporting.RdlDesign
 					cnSQL.Dispose();
 				}
 			}
-			return bResult;
 		}
 
 		static internal bool IsNumeric(Type t)

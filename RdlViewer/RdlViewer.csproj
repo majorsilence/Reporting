@@ -18,9 +18,11 @@
     <Configurations>Debug;Release</Configurations>
     <!-- net48 dropped: Majorsilence.Forms itself only targets net8.0/net10.0. -->
     <TargetFrameworks>net8.0;net10.0;net11.0</TargetFrameworks>
-    <WarningsAsErrors>4014</WarningsAsErrors>
+    <WarningsAsErrors>4014;MFB001;MFB003</WarningsAsErrors>
     <GenerateResourceUsePreserializedResources>true</GenerateResourceUsePreserializedResources>
     <IsPackable>true</IsPackable>
+    <!-- The code [JSImport] generates (BrowserPage.cs) is unsafe. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <Compile Update="PageDrawing.cs">
@@ -47,6 +49,12 @@
     <!-- The default light and dark themes (Shell/ThemeApplier.cs applies them by name), in the assembly
          so that a host application has them without a file to deploy. -->
     <EmbeddedResource Include="Themes\*.css" LogicalName="Majorsilence.Reporting.RdlViewer.Themes.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The viewer also runs in the browser (WebAssembly): this turns on the analyzers for APIs that throw
+         there (CA1416) and for calls that block the page's only thread (MFB001-MFB003). -->
+    <SupportedPlatform Include="browser" />
+    <EmbeddedResource Include="BrowserPage.js" LogicalName="Majorsilence.Reporting.RdlViewer.BrowserPage.js" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\EncryptionProvider\EncryptionProvider.csproj" />

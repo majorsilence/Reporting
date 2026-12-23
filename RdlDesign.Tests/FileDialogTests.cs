@@ -1,0 +1,224 @@
+// Copyright (C) 2026 Peter Gill <peter@majorsilence.com>
+// Licensed under the Apache License, Version 2.0.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Xml.Linq;
+using Majorsilence.Forms;
+using Majorsilence.Forms.Automation;
+using Majorsilence.Forms.Backends;
+using Majorsilence.Forms.Headless;
+using Majorsilence.Reporting.Rdl;
+using Majorsilence.Reporting.RdlDesign.Resources;
+using Majorsilence.Reporting.RdlViewer;
+using NUnit.Framework;
+
+namespace Majorsilence.Reporting.RdlDesign.Tests
+{
+    // The dialogs around the report's file: open, save, passkey and pass phrase. None may block (a browser
+    // has one thread), so each test sees the call return before the dialog is answered.
+    [TestFixture]
+    [NonParallelizable]
+    public class FileDialogTests
+    {
+        private const string Rdl = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
+  <Width>8in</Width>
+  <Body><Height>4in</Height></Body>
+</Report>";
+        private const string Passkey = "0123456789abcdefghijkg==";
+
+        private RdlDesigner _designer;
+        private string _folder;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _designer = new RdlDesigner("FileDialogTests", false);
+            _folder = Path.Combine(Path.GetTempPath(), "designer-files-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(_folder);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            FileDialogAnswers.Clear();
+            _designer.Dispose();
+            Directory.Delete(_folder, true);
+        }
+
+        private string FileNamed(string name) => Path.Combine(_folder, name);
+
+        private async Task<DesignerDocument> OpenAsync(string name)
+        {
+            File.WriteAllText(FileNamed(name), Rdl);
+            return await _designer.OpenDocumentAsync(new Uri(FileNamed(name)), null, false);
+        }
+
+        // The dialog on top. The call has to have returned for this to see it.
+        private static T Waiting<T>(Task call) where T : Form
+        {
+            Assert.That(call.IsCompleted, Is.False, "it waits for an answer");
+            T dialog = Application.OpenForms.OfType<T>().LastOrDefault(f => f.Visible);
+            Assert.That(dialog, Is.Not.Null, "no " + typeof(T).Name + " is up");
+            return dialog;
+        }
+
+        private static async Task Finish(Task call)
+        {
+            HeadlessRenderer.PumpUntil(() => call.IsCompleted);
+            await call;
+        }
+
+        // Types in the prompt that is up, and closes it.
+        private static void Type(Task call, string text)
+        {
+            Form prompt = Waiting<Form>(call);
+            prompt.Controls.OfType<TextBox>().Single().Text = text;
+            prompt.Controls.OfType<Button>().Single().PerformClick();
+        }
+
+        private static void CloseMessage(Task call) =>
+            Shown<MessageBoxForm>(call).Close();
+
+        private static T Shown<T>(Task call) where T : Form
+        {
+            HeadlessRenderer.PumpUntil(() => call.IsCompleted || Application.OpenForms.OfType<T>().Any(f => f.Visible));
+            return Waiting<T>(call);
+        }
+
+        [Test]
+        public async Task AnEncryptedReport_IsSavedAndOpenedWithItsPasskey()
+        {
+            DesignerDocument report = await OpenAsync("plain.rdl");
+            XDocument saved = XDocument.Parse(report.GetRdlText());
+            FileDialogAnswers.EnqueueSave(FileNamed("secret.encrypted"));
+
+            Task<bool> save = report.FileSaveAs();
+            Shown<Form>(save);
+            Type(save, Passkey);
+            await Finish(save);
+
+            Assert.That(save.Result, Is.True);
+            Assert.That(File.ReadAllText(FileNamed("secret.encrypted")), Does.Not.Contain("<Report"));
+
+            await report.CloseAsync();
+            Task<DesignerDocument> open = _designer.OpenDocumentAsync(new Uri(FileNamed("secret.encrypted")), null, false);
+            Shown<Form>(open);
+            Type(open, Passkey);
+            await Finish(open);
+            Assert.That(XNode.DeepEquals(XDocument.Parse(open.Result.GetRdlText()), saved), Is.True, open.Result.GetRdlText());
+        }
+
+        [Test]
+        public async Task AnEncryptedReport_WhoseKeyIsNoKey_IsNotSavedAsPlainText()
+        {
+            DesignerDocument report = await OpenAsync("plain.rdl");
+            report.Modified = true;
+            string file = FileNamed("secret.encrypted");
+            File.WriteAllText(file, "what was there");
+            FileDialogAnswers.EnqueueSave(file);
+
+            Task<bool> save = report.FileSaveAs();
+            Shown<Form>(save);
+            Type(save, "abcd");         // three bytes: no AES key
+            CloseMessage(save);
+            await Finish(save);
+
+            Assert.That(save.Result, Is.False);
+            Assert.That(File.ReadAllText(file), Is.EqualTo("what was there"));
+            Assert.That(report.Modified, Is.True);
+            Assert.That(report.SourceFile.LocalPath, Is.EqualTo(FileNamed("plain.rdl")), "still the report it was");
+        }
+
+        [Test]
+        public async Task ThePassPhrase_IsAskedForOnce_AndAgainAfterAWrongOne()
+        {
+            string dsr = FileNamed("shared.dsr");
+            DataSourceReference.Create(dsr,
+                "<ConnectionProperties><DataProvider>SQLite</DataProvider><ConnectString>Data Source=x.db</ConnectString></ConnectionProperties>", "right");
+            IDesignerHost host = _designer;
+
+            var wrong = DesignerUtility.GetSharedConnectionInfoAsync(host, dsr);
+            Answer(wrong, "wrong");
+            CloseMessage(wrong);
+            await Finish(wrong);
+            Assert.That(wrong.Result, Is.Null);
+
+            var right = DesignerUtility.GetSharedConnectionInfoAsync(host, dsr);
+            Answer(right, "right");
+            await Finish(right);
+            Assert.That(right.Result, Is.EqualTo(("SQLite", "Data Source=x.db")));
+
+            Assert.That((await DesignerUtility.GetSharedConnectionInfoAsync(host, dsr)), Is.EqualTo(("SQLite", "Data Source=x.db")), "not asked again");
+        }
+
+        private static void Answer(Task call, string passPhrase)
+        {
+            var dialog = Shown<DataSourcePassword>(call);
+            foreach (TextBox box in All(dialog).OfType<TextBox>())
+                box.Text = passPhrase;
+            All(dialog).OfType<Button>().Single(b => b.Name == "bOK").PerformClick();
+        }
+
+        private static IEnumerable<Control> All(Form form) =>
+            form.Controls.Cast<Control>().SelectMany(Self);
+
+        private static IEnumerable<Control> Self(Control c) =>
+            new[] { c }.Concat(c.Controls.Cast<Control>().SelectMany(Self));
+
+        [Test]
+        public async Task TheEmbeddedDesigner_SavesUnderTheNameChosen_AndThenThere()
+        {
+            using var designer = new RdlUserControl { SourceRdl = Rdl };
+            FileDialogAnswers.EnqueueSave(FileNamed("chosen.rdl"));
+
+            Assert.That(await designer.FileSaveAsync(), Is.True);
+            Assert.That(designer.SourceFile.LocalPath, Is.EqualTo(FileNamed("chosen.rdl")));
+
+            File.Delete(FileNamed("chosen.rdl"));
+            Assert.That(await designer.FileSaveAsync(), Is.True, "without asking again");
+            Assert.That(File.ReadAllText(FileNamed("chosen.rdl")), Does.Contain("<Report"));
+
+            FileDialogAnswers.EnqueueSave(null);
+            Assert.That(await designer.FileSaveAsAsync(), Is.False, "cancelled");
+        }
+
+        [Test]
+        public async Task TheEmbeddedDesigner_SaysWhenItCannotSave()
+        {
+            using var designer = new RdlUserControl { SourceRdl = Rdl };
+            FileDialogAnswers.EnqueueSave(Path.Combine(_folder, "no such folder", "report.rdl"));
+
+            Task<bool> save = designer.FileSaveAsAsync();
+            CloseMessage(save);
+            await Finish(save);
+
+            Assert.That(save.Result, Is.False);
+            Assert.That(designer.SourceFile, Is.Null);
+        }
+
+        [Test]
+        public async Task ACopyOfAFileWithoutAPath_IsNotSavedTo_ButAskedAbout()
+        {
+            // what opening a file in a browser leaves the designer with
+            string copy = PickedFiles.NewCopyPath("picked.rdl");
+            File.WriteAllText(copy, Rdl);
+            Assert.That(PickedFiles.IsCopy(new Uri(copy)), Is.True);
+            Assert.That(PickedFiles.IsCopy(new Uri(FileNamed("picked.rdl"))), Is.False);
+            DateTime written = File.GetLastWriteTimeUtc(copy);
+
+            DesignerDocument report = await _designer.OpenDocumentAsync(new Uri(copy), null, false);
+            FileDialogAnswers.EnqueueSave(FileNamed("mine.rdl"));
+            Assert.That(await report.FileSaveAsync(), Is.True);
+
+            Assert.That(FileDialogAnswers.PendingSave, Is.Zero, "it asked where to");
+            Assert.That(File.Exists(FileNamed("mine.rdl")), Is.True);
+            Assert.That(File.GetLastWriteTimeUtc(copy), Is.EqualTo(written));
+            Assert.That(report.SourceFile.LocalPath, Is.EqualTo(FileNamed("mine.rdl")));
+        }
+    }
+}

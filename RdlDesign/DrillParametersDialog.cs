@@ -100,7 +100,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
         }
 
-        private void bFile_Click(object sender, System.EventArgs e)
+        private async void bFile_Click(object sender, System.EventArgs e)
         {
             OpenFileDialog ofd = new OpenFileDialog();
             ofd.Filter = Strings.DrillParametersDialog_bFile_Click_ReportFilesFilter;
@@ -112,7 +112,7 @@ namespace Majorsilence.Reporting.RdlDesign
             ofd.AddExtension = true;
             try
             {
-                if (ofd.ShowDialog() == DialogResult.OK)
+                if (await ofd.ShowDialogAsync(FindForm()) == DialogResult.OK)
                 {
                     string file = Path.GetFileNameWithoutExtension(ofd.FileName);
 

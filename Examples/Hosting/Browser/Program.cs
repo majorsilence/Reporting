@@ -1,26 +1,23 @@
-using System.Runtime.Versioning;
-using Avalonia;
-using Avalonia.Browser;
-using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Themes.Fluent;
+using System.Text.RegularExpressions;
 using Majorsilence.Forms;
 using Majorsilence.Reporting.Rdl;
 using Viewer = Majorsilence.Reporting.RdlViewer.RdlViewer;
 using Toolstrip = Majorsilence.Reporting.RdlViewer.ViewerToolstrip;
 
-[assembly: SupportedOSPlatform("browser")]
-
 namespace HostingBrowser;
 
 internal static class Program
 {
-    private static async Task Main()
+    // The browser starts the app asynchronously and drives it from the page's own event loop, so there is
+    // no Application.Run here. The form fills the page element with the id "out".
+    // main.js passes the page's address: "?sample=parameters" shows a report that asks for a parameter,
+    // "?rows=5000" one with that many rows of data.
+    private static async Task Main(string[] args)
     {
         try
         {
             RdlEngineConfig.RdlEngineConfigInit();
-            await AppBuilder.Configure<HostApp>().WithInterFont().StartBrowserAppAsync("out");
+            await Application.RunBrowserAsync(() => new ViewerForm(args.FirstOrDefault() ?? ""));
         }
         catch (Exception e)
         {
@@ -29,33 +26,30 @@ internal static class Program
     }
 }
 
-internal sealed class HostApp : Avalonia.Application
+// The same content the desktop hosting examples embed: the viewer and its toolstrip.
+internal sealed class ViewerForm : Form
 {
-    public override void Initialize() => Styles.Add(new FluentTheme());
+    private readonly Viewer _viewer = new() { Dock = DockStyle.Fill };
 
-    public override void OnFrameworkInitializationCompleted()
+    public ViewerForm(string address)
     {
-        if (ApplicationLifetime is ISingleViewApplicationLifetime single)
-        {
-            // The same content the desktop hosting examples embed: the viewer and its toolstrip.
-            var viewer = new Viewer { Dock = DockStyle.Fill };
-            var root = new Majorsilence.Forms.Panel { Dock = DockStyle.Fill };
-            root.Controls.Add(viewer);                                        // Fill first so the toolstrip docks above it
-            root.Controls.Add(new Toolstrip(viewer) { Dock = DockStyle.Top });
-            single.MainView = root.ToAvaloniaControl();
-
-            Avalonia.Threading.Dispatcher.UIThread.Post(async () => await ShowSampleAsync(viewer));
-        }
-        base.OnFrameworkInitializationCompleted();
+        Text = "Report viewer";
+        Controls.Add(_viewer);                                          // Fill first so the toolstrip docks above it
+        Controls.Add(new Toolstrip(_viewer) { Dock = DockStyle.Top });
+        Shown += async (sender, e) => await ShowSampleAsync(address);
     }
 
-    private static async Task ShowSampleAsync(Viewer viewer)
+    private async Task ShowSampleAsync(string address)
     {
         try
         {
             Directory.CreateDirectory("/work");
-            File.WriteAllText("/work/items.json", SampleReport.Json);
-            await viewer.SetSourceRdl(SampleReport.Rdl("/work/items.json"));
+            bool parameters = address.Contains("sample=parameters");
+            Match rows = Regex.Match(address, @"[?&]rows=(\d{1,6})");
+            File.WriteAllText("/work/items.json", rows.Success ? SampleReport.LongJson(int.Parse(rows.Groups[1].Value)) : SampleReport.Json);
+            await _viewer.SetSourceRdl(SampleReport.Rdl("/work/items.json", parameters));
+            await _viewer.EnsureRendered();
+            Console.WriteLine($"VIEWER-SAMPLE-SHOWN: {_viewer.PageCount} page(s)");      // check.mjs waits for this
         }
         catch (Exception e)
         {

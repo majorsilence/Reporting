@@ -338,7 +338,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			fSizing = true;
 		}
 
-		private void bExternal_Click(object sender, System.EventArgs e)
+		private async void bExternal_Click(object sender, System.EventArgs e)
 		{
 			OpenFileDialog ofd = new OpenFileDialog();
 			ofd.Filter = Strings.ImageCtl_bExternal_Click_ImageFilesFilter;
@@ -346,7 +346,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			ofd.CheckFileExists = true;
             try
             {
-                if (ofd.ShowDialog(this) == DialogResult.OK)
+                if (await ofd.ShowDialogAsync(this) == DialogResult.OK)
                 {
                     tbValueExternal.Text = ofd.FileName;
                 }

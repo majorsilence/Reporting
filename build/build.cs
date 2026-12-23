@@ -27,7 +27,8 @@
 //   AotPrecompiledCode  publish + run the build-time <Code> (RdlCodeGen) example under Native AOT (Linux)
 //   AotDatabases      the Native AOT report-engine smoke test against live PostgreSQL/MySQL/SQL Server (Linux)
 //   WasmPdf | WasmRdl | WasmViewers
-//                     browser-wasm publishes (wasm-tools workloads installed first); the first two run under Node
+//                     browser-wasm publishes (wasm-tools workloads installed first); the first two run under Node, and
+//                     the last opens the Forms viewer in headless Chrome
 //   PdfValidationSamples  write the signed/encrypted sample PDFs that linux.yml checks with pyHanko
 //   PdfAValidationSamples write the PDF/A sample PDFs that linux.yml checks with veraPDF
 //   TestContainers    the container-backed database tests (needs Docker)
@@ -563,13 +564,17 @@ Task ("WasmRdl")
     if (!log.Contains ("RDL-WASM-SMOKE-TEST-OK")) throw new CakeException ("The RDL wasm smoke test did not report RDL-WASM-SMOKE-TEST-OK.");
 });
 
-// The two browser viewer hosts (Avalonia report viewer, Majorsilence.Forms report viewer) must publish.
+// The two browser viewer hosts (Avalonia report viewer, Majorsilence.Forms report viewer) must publish, and the
+// Forms one must draw its sample report in headless Chrome (Node 22+ on PATH; CHROME names the browser if it is
+// not in a usual place). The Avalonia viewer is being retired (#714, #715), so it is only published.
 Task ("WasmViewers")
     .IsDependentOn ("WasmWorkloads")
     .Does (() =>
 {
     DotNetPublish ("Majorsilence.Reporting.UI.Browser", new DotNetPublishSettings { Configuration = configuration });
     DotNetPublish ("Examples/Hosting/Browser", new DotNetPublishSettings { Configuration = configuration });
+    var log = RunCapture ("node", "Examples/Hosting/Browser/check.mjs --screenshot=Examples/Hosting/Browser/bin/browser-viewer.png");
+    if (!log.Contains ("BROWSER-VIEWER-CHECK-OK")) throw new CakeException ("The browser viewer check did not report BROWSER-VIEWER-CHECK-OK.");
 });
 
 // ── Container-backed database tests ────────────────────────────────────────────────────────────────────

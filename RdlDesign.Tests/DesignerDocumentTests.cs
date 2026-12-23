@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using System.Xml;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Backends;
+using Majorsilence.Forms.Headless;
 using Majorsilence.Reporting.Rdl.Utility;
 using Majorsilence.Reporting.RdlDesign.Commands;
 using Majorsilence.Reporting.RdlViewer;
@@ -131,8 +132,8 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             public bool Withdrawn;      // set once the test has moved on, so it answers no later box
         }
 
-        // Answers the "save changes?" question the next modal message box asks. The message box
-        // runs what was posted before it while it waits for its answer.
+        // Answers the "save changes?" question the next message box asks, once messages are handled
+        // while it is up: see CloseWhileAsked.
         private static Answer AnswerNextMessageBox(string button)
         {
             var answer = new Answer();
@@ -147,6 +148,14 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
                 AllControls(box).OfType<Button>().First(b => b.Text == button).PerformClick();
             });
             return answer;
+        }
+
+        // File, Close, with the messages handled that the question it asks needs for its answer.
+        private async Task CloseWhileAsked()
+        {
+            Task close = Command(DesignerCommandIds.FileClose).ExecuteAsync();
+            HeadlessRenderer.PumpUntil(() => close.IsCompleted);
+            await close;
         }
 
         private static void AssertAsked(Answer answer)
@@ -496,7 +505,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             second.Modified = true;
 
             Answer cancel = AnswerNextMessageBox("Cancel");
-            await Command(DesignerCommandIds.FileClose).ExecuteAsync();
+            await CloseWhileAsked();
 
             AssertAsked(cancel);
             Assert.That(_designer.Documents, Is.EqualTo(new[] { first, second }));
@@ -515,7 +524,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             DateTime written = File.GetLastWriteTimeUtc(file);
 
             Answer no = AnswerNextMessageBox("No");
-            await Command(DesignerCommandIds.FileClose).ExecuteAsync();
+            await CloseWhileAsked();
 
             AssertAsked(no);
             Assert.That(_designer.Documents, Is.EqualTo(new[] { first }));
@@ -534,6 +543,8 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
 
             Answer cancel = AnswerNextMessageBox("Cancel");
             Invoke("RdlDesigner_Closing", _designer, closing);
+            Assert.That(closing.Cancel, Is.True, "decided before the question is answered");
+            HeadlessRenderer.PumpUntil(() => cancel.Given);
 
             AssertAsked(cancel);
             Assert.That(closing.Cancel, Is.True, "the window stays open");
