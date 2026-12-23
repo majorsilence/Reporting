@@ -67,6 +67,7 @@ namespace Majorsilence.Reporting.Rdl
 
             var cellWriter = new ExcelCellWriter(workbook, styled: false);
             var merges = new List<(int, int, int, int)>();
+            var mergedCells = excelBuilder.MergedCells();
             for (int i = 0; i < excelBuilder.Rows.Count - 1; i++)
             {
                 var builderRow = excelBuilder.Rows[i];
@@ -78,16 +79,13 @@ namespace Majorsilence.Reporting.Rdl
 
                     if (builderCell.ReportItem != null)
                     {
-                        var rightAttach = excelBuilder.GetRightAttachCells(builderCell);
-                        var bottomAttach = excelBuilder.GetBottomAttachCells(builderCell);
-
                         var rowIndex = excelBuilder.Rows.IndexOf(builderCell.Row);
                         var colIndex = excelBuilder.Columns.IndexOf(builderCell.Column);
 
-                        if (rightAttach > 0 || bottomAttach > 0)
+                        if (mergedCells.TryGetValue(builderCell, out var over))
                         {
-                            workbook.AddMerge(rowIndex, colIndex, rowIndex + bottomAttach, colIndex + rightAttach);
-                            merges.Add((rowIndex, colIndex, rowIndex + bottomAttach, colIndex + rightAttach));
+                            workbook.AddMerge(rowIndex, colIndex, rowIndex + over.Bottom, colIndex + over.Right);
+                            merges.Add((rowIndex, colIndex, rowIndex + over.Bottom, colIndex + over.Right));
                         }
 
                         cellWriter.Write(rowIndex, colIndex, builderCell);
@@ -136,7 +134,7 @@ namespace Majorsilence.Reporting.Rdl
 
         public Task DataRegionNoRows(DataRegion d, string noRowsMsg) => Task.CompletedTask;
 
-        public Task<bool> ListStart(List l, Row r) => Task.FromResult(true);
+        public async Task<bool> ListStart(List l, Row r) => !await l.IsHidden(report, r).ConfigureAwait(false);
         public Task ListEnd(List l, Row r) => Task.FromResult(true);
         public Task ListEntryBegin(List l, Row r) => Task.CompletedTask;
         public void ListEntryEnd(List l, Row r) { }
@@ -152,7 +150,11 @@ namespace Majorsilence.Reporting.Rdl
         }
 
         public bool IsTableSortable(Table t) => false;
-        public Task TableEnd(Table t, Row row) => Task.CompletedTask;
+        public Task TableEnd(Table t, Row row)
+        {
+            excelBuilder.EndTable();
+            return Task.CompletedTask;
+        }
         public void TableBodyStart(Table t, Row row) { }
         public void TableBodyEnd(Table t, Row row) { }
         public void TableFooterStart(Footer f, Row row) { }
@@ -164,8 +166,8 @@ namespace Majorsilence.Reporting.Rdl
             => await excelBuilder.AddRow(tr, row).ConfigureAwait(false);
 
         public void TableRowEnd(TableRow tr, Row row) { }
-        public Task TableCellStart(TableCell t, Row row) => Task.CompletedTask;
-        public void TableCellEnd(TableCell t, Row row) { }
+        public Task TableCellStart(TableCell t, Row row) => excelBuilder.BeginCell(t, row);
+        public void TableCellEnd(TableCell t, Row row) => excelBuilder.EndCell(t);
 
         public Task<bool> MatrixStart(Matrix m, MatrixCellEntry[,] matrix, Row r, int headerRows, int maxRows, int maxCols)
             => Task.FromResult(true);
@@ -202,9 +204,19 @@ namespace Majorsilence.Reporting.Rdl
             excelBuilder.AddLine(l, borderWidth);
         }
 
-        public Task<bool> RectangleStart(Rdl.Rectangle rect, Row r) => Task.FromResult(true);
+        public async Task<bool> RectangleStart(Rdl.Rectangle rect, Row r) => !await rect.IsHidden(report, r).ConfigureAwait(false);
         public Task RectangleEnd(Rdl.Rectangle rect, Row r) => Task.CompletedTask;
-        public Task Subreport(Subreport s, Row r) => Task.CompletedTask;
+
+        // The subreport's body goes on the same sheet, where the subreport stands
+        public async Task Subreport(Subreport s, Row r)
+        {
+            if (await s.IsHidden(report, r).ConfigureAwait(false))
+                return;
+            excelBuilder.BeginSubreport(s);
+            await s.ReportDefn.Body.Run(this, null).ConfigureAwait(false);
+            excelBuilder.EndSubreport(s);
+        }
+
         public void GroupingStart(Grouping g) { }
         public void GroupingInstanceStart(Grouping g) { }
         public void GroupingInstanceEnd(Grouping g) { }

@@ -40,6 +40,14 @@ namespace Majorsilence.Reporting.Rdl
         int _MatrixCellSpan;        // work variable for matrixes
         MatrixCellEntry[,] _MatrixData;
 
+        // The definitions of the rows being written, outermost first: a table in a table's cell,
+        // which is where a subreport in a detail row puts its own, is written as a nested one.
+        // One for each depth, used again by the next row there.
+        readonly System.Collections.Generic.List<StringBuilder> _RowDefinitions = new System.Collections.Generic.List<StringBuilder>();
+        int _TableDepth;
+        bool _RowHoldsTable;        // whether the outermost row has had a nested table in it
+        ReportItem _LineItem;       // the last free-standing item on the current line; null when the line is empty
+
 		public RenderRtf(Report rep, IStreamGen sg)
 		{
 			r = rep;
@@ -252,6 +260,9 @@ namespace Majorsilence.Reporting.Rdl
 
 		public async Task Textbox(Textbox tb, string t, Row row)
 		{
+            if (await tb.IsHidden(r, row).ConfigureAwait(false))
+                return;
+
             if (await tb.IsHtml(r, row).ConfigureAwait(false))		    
             {                                   // just do escape chars > 128?
                 t = RtfAnsi(t);
@@ -261,34 +272,33 @@ namespace Majorsilence.Reporting.Rdl
 				// make all the characters readable
 				t = EscapeText(t);
 			}
-			// determine if we're in a tablecell
-            bool bCell = InTable(tb);
 
             if (t != "")
             {
+                StartItem(tb);
                 tw.Write("{");
                 await DoStyle(tb.Style, row).ConfigureAwait(false);
                 tw.Write(t);
                 tw.Write("}");
             }
-            if (bCell)
-                tw.Write(@"\cell");
-
 		}
 
-        private static bool InTable(ReportItem tb)
+        // Items that stand free, in the body or together in a table's cell, are placed by their
+        // position on the page, which flowing text does not have: one beside the item before it
+        // follows it after a tab, and one below it starts a line.
+        private void StartItem(ReportItem ri)
         {
-            Type tp = tb.Parent.Parent.GetType();
-            return (tp == typeof(TableCell));
-               //(tp == typeof(TableCell) ||
-//                tp == typeof(Corner) ||
-//                tp == typeof(DynamicColumns) ||
-//                tp == typeof(DynamicRows) ||
-//                tp == typeof(StaticRow) ||
-//                tp == typeof(StaticColumn) ||
-//                tp == typeof(Subtotal) ||
-                //tp == typeof(MatrixCell));
-            //return bCell;
+            if (_LineItem != null)
+                tw.Write(OnOneLine(_LineItem, ri) ? @"\tab " : @"\par ");
+            _LineItem = ri;
+        }
+
+        private static bool OnOneLine(ReportItem a, ReportItem b)
+        {
+            if (a.Parent != b.Parent)
+                return false;
+            float apart = Math.Abs((a.Top?.Points ?? 0) - (b.Top?.Points ?? 0));
+            return apart * 2 < Math.Min(a.Height?.Points ?? 0, b.Height?.Points ?? 0) || apart == 0;
         }
 
         private string EscapeText(string s)
@@ -394,23 +404,20 @@ namespace Majorsilence.Reporting.Rdl
         
 		public async Task DataRegionNoRows(DataRegion d, string noRowsMsg)			// no rows in table
 		{
-			if (noRowsMsg == null)
-				noRowsMsg = "";
+			if (string.IsNullOrEmpty(noRowsMsg))
+				return;
 
-			bool bTableCell = d.Parent.Parent.GetType() == typeof(TableCell);
-
+            StartItem(d);
+            tw.Write("{");
             await DoStyle(d.Style, null).ConfigureAwait(false);
-            tw.Write(noRowsMsg);
-			if (bTableCell)
-			{
-                tw.Write(@"\cell");
-			}
+            tw.Write(EscapeText(noRowsMsg));
+            tw.Write("}");
 		}
 
 		// Lists
-		public Task<bool> ListStart(List l, Row r)
+		public async Task<bool> ListStart(List l, Row r)
 		{
-			return Task.FromResult(true);
+			return !await l.IsHidden(this.r, r).ConfigureAwait(false);
 		}
 
 		public Task ListEnd(List l, Row r)
@@ -428,12 +435,71 @@ namespace Majorsilence.Reporting.Rdl
 		}
 
 		// Tables					// Report item table
-		public Task<bool> TableStart(Table t, Row row)
+		public async Task<bool> TableStart(Table t, Row row)
 		{
-            tw.Write(@"\par{");
- 
-			return Task.FromResult(true);
+            if (await t.IsHidden(r, row).ConfigureAwait(false))
+                return false;
+            StartTable();
+			return true;
 		}
+
+        private void StartTable()
+        {
+            // a nested table needs a paragraph of its own only after text in the same cell
+            tw.Write(_TableDepth > 0 && _LineItem == null ? "{" : @"\par{");
+            _TableDepth++;
+            _LineItem = null;
+        }
+
+        private void EndTable()
+        {
+            tw.Write(@"}");
+            _TableDepth--;
+            _RowHoldsTable = _TableDepth > 0;
+            _LineItem = null;
+        }
+
+        private StringBuilder NewRowDefinition()
+        {
+            while (_RowDefinitions.Count < _TableDepth)
+                _RowDefinitions.Add(new StringBuilder());
+            return _RowDefinitions[_TableDepth - 1].Clear().Append(@"\trowd \trql\trgaph108\trrh0\trleft236");
+        }
+
+        // A nested row is written the other way about: its cells first, a level deeper, then its
+        // definition, in a group that readers without nested tables skip.
+        private void StartRow(StringBuilder definition)
+        {
+            if (_TableDepth > 1)
+                tw.Write(@"\pard\intbl\itap{0} ", _TableDepth);
+            else
+            {
+                tw.Write(definition);
+                tw.Write(@"\pard \intbl");
+                _RowHoldsTable = false;
+            }
+        }
+
+        private void EndCell()
+        {
+            tw.Write(_TableDepth > 1 ? @"\nestcell" : @"\cell");
+            _LineItem = null;
+        }
+
+        private void EndRow()
+        {
+            StringBuilder definition = _RowDefinitions[_TableDepth - 1];
+            if (_TableDepth > 1)
+            {
+                tw.Write(@"{\*\nesttableprops");
+                tw.Write(definition);
+                tw.WriteLine(@"\nestrow}{\nonesttables\par}");
+                return;
+            }
+            if (_RowHoldsTable)     // a nested row's definition may have taken the place of this one's
+                tw.Write(definition);
+            tw.WriteLine(@"\row");
+        }
 
 		public bool IsTableSortable(Table t)
 		{
@@ -442,7 +508,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		public Task TableEnd(Table t, Row row)
 		{
-            tw.Write(@"}");
+            EndTable();
             return Task.CompletedTask;
 		}
  
@@ -487,9 +553,9 @@ namespace Majorsilence.Reporting.Rdl
             if (t == null)
                 return;
 
-            tw.Write(@"\trowd \trql\trgaph108\trrh0\trleft236");
+            StringBuilder def = NewRowDefinition();
             if (head != null && head.RepeatOnNewPage)       // repeat table header on multiple pages
-                tw.Write(@"\trhdr");
+                def.Append(@"\trhdr");
 
             int pos=0;
 
@@ -512,9 +578,9 @@ namespace Majorsilence.Reporting.Rdl
 
                     }
                 } 
-                tw.Write(@"{1}\cellx{0}", pos, border);
+                def.Append(border).Append(@"\cellx").Append(pos);
             }
-            tw.Write(@"\pard \intbl");
+            StartRow(def);
 		}
 
         private string GetBorderStyle(BorderStyleEnum borderStyleEnum)
@@ -559,21 +625,26 @@ namespace Majorsilence.Reporting.Rdl
 
 		public void TableRowEnd(TableRow tr, Row row)
 		{
-			tw.WriteLine(@"\row");
+			EndRow();
 		}
 
 		public Task TableCellStart(TableCell t, Row row)
 		{
+			_LineItem = null;
 			return Task.CompletedTask;
 		}
 
+		// Whatever the cell holds, a hidden item or several in a rectangle among them, it is one cell
 		public void TableCellEnd(TableCell t, Row row)
 		{
-			return;
+			EndCell();
 		}
 
-        public Task<bool> MatrixStart(Matrix m, MatrixCellEntry[,] matrix, Row r, int headerRows, int maxRows, int maxCols)				// called first
+        public async Task<bool> MatrixStart(Matrix m, MatrixCellEntry[,] matrix, Row r, int headerRows, int maxRows, int maxCols)				// called first
 		{
+            if (maxCols == 0 || await m.IsHidden(this.r, r).ConfigureAwait(false))
+                return false;
+
             _MatrixCellSpan = 0;
             _MatrixCols = maxCols;
             _MatrixRows = maxRows;
@@ -585,8 +656,8 @@ namespace Majorsilence.Reporting.Rdl
             for (int i = 0; i < maxCols; i++)
                 _MatrixColumnWidths[i] = RSize.TwipsFromPoints(widths[i]);
 
-            tw.Write(@"\par{");
-            return Task.FromResult(true);
+            StartTable();
+            return true;
 		}
 
 		public void MatrixColumns(Matrix m, MatrixColumns mc)	// called just after MatrixStart
@@ -596,14 +667,15 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task MatrixCellStart(Matrix m, ReportItem ri, int row, int column, Row r, float h, float w, int colSpan)
 		{
             _MatrixCellSpan = colSpan;      // save this so that we can put out the right number of \cell 
+            _LineItem = null;
 
             if (column != 0)
                 return;
 
             // Handle start of new row
-            tw.Write(@"\trowd \trql\trgaph108\trrh0\trleft236");
+            StringBuilder def = NewRowDefinition();
             if (row < _MatrixHeaderRows)       // repeat table header on multiple pages
-                tw.Write(@"\trhdr");
+                def.Append(@"\trhdr");
 
             int pos = 0;
 
@@ -623,15 +695,15 @@ namespace Majorsilence.Reporting.Rdl
                 }
                 else
                     border = @"\clbrdrt\brdrs\clbrdrl\brdrs\clbrdrb\brdrs\clbrdrr\brdrs";
-                tw.Write(@"{1}\cellx{0}", pos, border);
+                def.Append(border).Append(@"\cellx").Append(pos);
             }
-            tw.Write(@"\pard \intbl");
+            StartRow(def);
 
         }
 
         public Task MatrixCellEnd(Matrix m, ReportItem ri, int row, int column, Row r)
 		{
-            tw.Write(@"\cell");
+            EndCell();
             return Task.CompletedTask;
 		}
 
@@ -642,7 +714,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		public void MatrixRowEnd(Matrix m, int row, Row r)
 		{
-			tw.WriteLine(@"\row");
+			EndRow();
 		}
 
 		public Task MatrixEnd(Matrix m, Row r)				// called last
@@ -650,28 +722,29 @@ namespace Majorsilence.Reporting.Rdl
             _MatrixCellSpan = _MatrixCols = _MatrixRows = _MatrixHeaderRows = 0;
             _MatrixData = null;
             _MatrixColumnWidths = null;
-            tw.WriteLine(@"}");
+            EndTable();
+            tw.WriteLine();
             return Task.CompletedTask;
 		}
 
 		public async Task Chart(Chart c, Row row, ChartBase cb)
 		{
+           if (await c.IsHidden(r, row).ConfigureAwait(false))
+               return;
+
            Draw2.Image im = await cb.ImageAsync(r).ConfigureAwait(false);
             
+            StartItem(c);
             PutImage(im, im.Width, im.Height);
-            
-            if (InTable(c))
-                tw.Write(@"\cell");
         }
         public Task Image(Image i, Row r, string mimeType, Stream ioin)
         {
             using (Draw2.Image im = Draw2.Image.FromStream(ioin))
             {
+                StartItem(i);
                 PutImage(im, i.Width == null ? 0 : i.Width.PixelsX, i.Height == null ? 0 : i.Height.PixelsY);
             }
 
-            if (InTable(i))
-                tw.Write(@"\cell");
             //switch (i.Sizing)
             //{
             //    case ImageSizingEnum.AutoSize:
@@ -737,9 +810,9 @@ namespace Majorsilence.Reporting.Rdl
 			return Task.CompletedTask;
 		}
 
-		public Task<bool> RectangleStart(Rdl.Rectangle rect, Row r)
+		public async Task<bool> RectangleStart(Rdl.Rectangle rect, Row r)
 		{
-			return Task.FromResult(true);
+			return !await rect.IsHidden(this.r, r).ConfigureAwait(false);
 		}
 
 		public Task RectangleEnd(Rdl.Rectangle rect, Row r)
@@ -747,10 +820,13 @@ namespace Majorsilence.Reporting.Rdl
             return Task.CompletedTask;
         }
 
-		// Subreport:  
-		public Task Subreport(Subreport s, Row r)
+		// Subreport:  its body is written where it stands, as a part of the text or cell it is in.
+		// Its page header and footer do not print, as they do not on a page.
+		public async Task Subreport(Subreport s, Row r)
 		{
-            return Task.CompletedTask;
+            if (await s.IsHidden(this.r, r).ConfigureAwait(false))
+                return;
+            await s.ReportDefn.Body.Run(this, null).ConfigureAwait(false);
         }
 		public void GroupingStart(Grouping g)			// called at start of grouping
 		{

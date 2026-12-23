@@ -28,9 +28,6 @@ namespace RdlEngine.Render.ExcelConverter
         public ExcelColumn RightAttachCol { get; set; }
         public ExcelRow BottomAttachRow { get; set; }
 
-        public float GrowedBottomPosition { get; set; }
-        public float OriginalBottomPosition { get; set; }
-
         public float ActualHeight
         {
             get
