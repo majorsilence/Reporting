@@ -323,7 +323,7 @@ namespace Majorsilence.Reporting.Rdl
                 if (c == '{' || c == '}' || c == '\\')
                     rs.AppendFormat(@"\{0}", c);
                 else if (c == '\n')         // newline?
-                    rs.Append(@"\line");
+                    rs.Append(@"\line ");   // the space ends the word, or it takes the letters or number after it
                 else if ((int)c <= 127)	// in ANSI range
                     rs.Append(c);
                 else

@@ -1038,7 +1038,9 @@ namespace Majorsilence.Reporting.Rdl
         private void WriteCellEnd()
         {
             // a cell must end with a paragraph (it may hold nothing, or end with a nested table)
-            if (!_current.LastWasParagraph || _suppress > 0)
+            if (_current.LastWasTable && _suppress == 0)
+                WriteEmptyParagraph();      // not a blank line below what the table holds
+            else if (!_current.LastWasParagraph || _suppress > 0)
                 Out.Append("<w:p/>");
             Out.Append("</w:tc>");
             _cellDepth--;
@@ -1332,10 +1334,13 @@ namespace Majorsilence.Reporting.Rdl
             return Task.CompletedTask;
         }
 
-        // Subreport:  the subreport's own items come through this renderer as well
-        public Task Subreport(Subreport s, Row r)
+        // Subreport:  its body is written where it stands, as a part of the text or cell it is in.
+        // Its page header and footer do not print, as they do not on a page.
+        public async Task Subreport(Subreport s, Row r)
         {
-            return Task.CompletedTask;
+            if (await s.IsHidden(this.r, r).ConfigureAwait(false))
+                return;
+            await s.ReportDefn.Body.Run(this, null).ConfigureAwait(false);
         }
 
         public void GroupingStart(Grouping g)           // called at start of grouping
