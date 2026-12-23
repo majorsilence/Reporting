@@ -1,5 +1,6 @@
 
 using System;
+using System.Threading.Tasks;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -383,7 +384,7 @@ namespace Majorsilence.Reporting.RdlDesign
 		}
 		#endregion
 
-		public bool IsValid()
+		public async Task<bool> IsValidAsync()
 		{
 			XmlNode ri = this._ReportItems[0] as XmlNode;
 			if (tbName.Enabled && fName)
@@ -391,7 +392,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				string nerr = _Draw.NameError(ri, this.tbName.Text);
 				if (nerr != null)
 				{
-					MessageBox.Show(this, nerr, Strings.PositionCtl_Show_Name);
+					await MessageBox.ShowAsync(this, nerr, Strings.PositionCtl_Show_Name);
 					return false;
 				}
 			}
@@ -422,7 +423,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(this, ex.Message, name + " " + Strings.PositionCtl_Show_SizeInvalid);
+				await MessageBox.ShowAsync(this, ex.Message, name + " " + Strings.PositionCtl_Show_SizeInvalid);
 				return false;
 			}
 
@@ -538,7 +539,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			fZIndex = true;
 		}
 
-		private void tbName_Validating(object sender, System.ComponentModel.CancelEventArgs e)
+		private async void tbName_Validating(object sender, System.ComponentModel.CancelEventArgs e)
 		{
 			XmlNode xNode = this._ReportItems[0];
 
@@ -546,7 +547,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			if (err != null)
 			{
 				e.Cancel = true;
-				MessageBox.Show(this, string.Format(Strings.PositionCtl_Show_Invalid, tbName.Text, err), Strings.PositionCtl_Show_Name);
+				await MessageBox.ShowAsync(this, string.Format(Strings.PositionCtl_Show_Invalid, tbName.Text, err), Strings.PositionCtl_Show_Name);
 				return;
 			}
 		}

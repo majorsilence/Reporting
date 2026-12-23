@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using System.Xml;
 using Majorsilence.Forms;
 using NUnit.Framework;
@@ -58,7 +59,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
         }
 
         [Test]
-        public void Writes_a_new_user_sort_without_the_blank_optional_elements()
+        public async Task Writes_a_new_user_sort_without_the_blank_optional_elements()
         {
             var (draw, tb) = Load();
             using var ctl = new InteractivityCtl(draw, new List<XmlNode> { tb });
@@ -67,7 +68,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
 
             Field<CheckBox>(ctl, "chkUserSort").Checked = true;
             Field<TextBox>(ctl, "tbSortExpression").Text = "=Fields!Name.Value";
-            Assert.That(ctl.IsValid(), Is.True);
+            Assert.That(await ((IProperty)ctl).IsValidAsync(), Is.True);
             ctl.Apply();
 
             XmlNode us = tb.SelectSingleNode("UserSort");

@@ -2,6 +2,7 @@
 using Majorsilence.Reporting.RdlDesign.Resources;
 using Majorsilence.Reporting.RdlDesign.Syntax;
 using System;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Data;
 using Majorsilence.Forms;
@@ -137,12 +138,12 @@ namespace Majorsilence.Reporting.RdlDesign
             new ScintillaSqlStyle(scintillaSQL);
         }
 
-        public bool IsValid()
+        public async Task<bool> IsValidAsync()
         {
             string nerr = _Draw.NameError(this._dsNode, this.tbDSName.Text);
             if (nerr != null)
             {
-                MessageBox.Show(this, nerr, Strings.DataSetsCtl_Show_Name, MessageBoxButtons.OK,MessageBoxIcon.Error);
+                await MessageBox.ShowAsync(this, nerr, Strings.DataSetsCtl_Show_Name, MessageBoxButtons.OK,MessageBoxIcon.Error);
                 return false;
             }
             return true;

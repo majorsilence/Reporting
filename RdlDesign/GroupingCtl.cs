@@ -1,5 +1,6 @@
 
 using System;
+using System.Threading.Tasks;
 using System.Collections;
 using System.ComponentModel;
 using Majorsilence.Forms.Drawing;
@@ -368,7 +369,7 @@ namespace Majorsilence.Reporting.RdlDesign
 		}
 		#endregion
 
-		public bool IsValid()
+		public async Task<bool> IsValidAsync()
 		{
 			// Check to see if we have an expression
 			bool bRows=HasRows();
@@ -380,7 +381,7 @@ namespace Majorsilence.Reporting.RdlDesign
 					_GroupingParent.Name == "List")
 					return true;
 
-				MessageBox.Show(this, Strings.GroupingCtl_Show_GroupMustDefined, Strings.GroupingCtl_Show_Grouping);
+				await MessageBox.ShowAsync(this, Strings.GroupingCtl_Show_GroupMustDefined, Strings.GroupingCtl_Show_Grouping);
 				return false;
 			}
 
@@ -389,13 +390,13 @@ namespace Majorsilence.Reporting.RdlDesign
 			string nerr = _Draw.GroupingNameCheck(grouping, this.tbName.Text);
 			if (nerr != null)
 			{
-				MessageBox.Show(this, nerr, Strings.GroupingCtl_Show_GroupNameError);
+				await MessageBox.ShowAsync(this, nerr, Strings.GroupingCtl_Show_GroupNameError);
 				return false;
 			}
 
 			if (!bRows)
 			{
-				MessageBox.Show(this, Strings.GroupingCtl_Show_NoExpressionsForGroup, Strings.GroupingCtl_Show_Group);
+				await MessageBox.ShowAsync(this, Strings.GroupingCtl_Show_NoExpressionsForGroup, Strings.GroupingCtl_Show_Group);
 				return false;
 			}
 
@@ -405,7 +406,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			if (this.cbLabelExpr.Text.Length > 0)
 				return true;
 
-			MessageBox.Show(this, Strings.GroupingCtl_Show_ChartSeriesMustHaveLabelForLegend, Strings.GroupingCtl_Show_Chart);
+			await MessageBox.ShowAsync(this, Strings.GroupingCtl_Show_ChartSeriesMustHaveLabelForLegend, Strings.GroupingCtl_Show_Chart);
 
 			return false;
 		}
@@ -605,7 +606,7 @@ namespace Majorsilence.Reporting.RdlDesign
             return;
         }
 
-        private void tbName_Validating(object sender, System.ComponentModel.CancelEventArgs e)
+        private async void tbName_Validating(object sender, System.ComponentModel.CancelEventArgs e)
 		{
 			bool bRows=HasRows();
 
@@ -616,11 +617,11 @@ namespace Majorsilence.Reporting.RdlDesign
 			if (!ReportNames.IsNameValid(tbName.Text))
 			{
 				e.Cancel = true;
-				MessageBox.Show(this, string.Format(Strings.GroupingCtl_Show_InvalidName, tbName.Text), Strings.GroupingCtl_Show_Name);
+				await MessageBox.ShowAsync(this, string.Format(Strings.GroupingCtl_Show_InvalidName, tbName.Text), Strings.GroupingCtl_Show_Name);
 			}
 		}
 
-		private void bValueExpr_Click(object sender, System.EventArgs e)
+		private async void bValueExpr_Click(object sender, System.EventArgs e)
 		{
             int cr = -1;
             if (dgGroup.CurrentRow != null)
@@ -644,7 +645,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			DialogExprEditor ee = new DialogExprEditor(_Draw, cv, _GroupingParent, false);
             try
             {
-                DialogResult dlgr = ee.ShowDialog();
+                DialogResult dlgr = await ee.ShowDialogAsync(this);
                 if (dlgr == DialogResult.OK)
                     dr[cc] = ee.Expression;
             }
@@ -654,7 +655,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
 		}
 
-		private void bExpr_Click(object sender, System.EventArgs e)
+		private async void bExpr_Click(object sender, System.EventArgs e)
 		{
 			Button b = sender as Button;
 			if (b == null)
@@ -676,7 +677,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			DialogExprEditor ee = new DialogExprEditor(_Draw, c.Text, _GroupingParent, false);
             try
             {
-                DialogResult dr = ee.ShowDialog();
+                DialogResult dr = await ee.ShowDialogAsync(this);
                 if (dr == DialogResult.OK)
                     c.Text = ee.Expression;
             }
@@ -687,13 +688,13 @@ namespace Majorsilence.Reporting.RdlDesign
 			return;
 		}
 
-        private void BtnCercaFormulaEsclusione_Click(object sender, EventArgs e)
+        private async void BtnCercaFormulaEsclusione_Click(object sender, EventArgs e)
         {
             Control c = TxtPageBreakCondition;
             DialogExprEditor ee = new DialogExprEditor(_Draw, c.Text, _GroupingParent, false);
             try
             {
-                DialogResult dr = ee.ShowDialog();
+                DialogResult dr = await ee.ShowDialogAsync(this);
                 if (dr == DialogResult.OK)
                     c.Text = ee.Expression;
             }

@@ -861,7 +861,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
 		private void SelectionChanged(object sender, System.EventArgs e) => _chrome.SelectionChanged();
 
-		private void ShowDataSourcesDialog()
+		private async Task ShowDataSourcesDialogAsync()
 		{
 			DesignerDocument mc = ActiveDocument;
 			if (mc == null)
@@ -876,7 +876,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			using (DialogDataSources dlgDS = new DialogDataSources(mc.SourceFile, mc.DrawCtl))
 			{
 				dlgDS.StartPosition = FormStartPosition.CenterParent;
-				DialogResult dr = dlgDS.ShowDialog();
+				DialogResult dr = await dlgDS.ShowDialogAsync(this);
 				mc.Editor.EndUndoGroup(dr == DialogResult.OK);
 				if (dr == DialogResult.OK)
 					mc.Modified = true;
@@ -885,7 +885,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
 		// Opens the properties of the dataset with this name. A name the report has no dataset for
 		// (the Data Sets menu's "New" entry) makes a new one.
-		private void ShowDataSetDialog(string dsname)
+		private async Task ShowDataSetDialogAsync(string dsname)
 		{
 			DesignerDocument mc = ActiveDocument;
 			if (mc == null || mc.DrawCtl == null || mc.ReportDocument == null)
@@ -933,7 +933,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
 			using (PropertyDialog pd = new PropertyDialog(mc.DrawCtl, ds, PropertyTypeEnum.DataSets))
 			{
-				DialogResult dr = pd.ShowDialog();
+				DialogResult dr = await pd.ShowDialogAsync(this);
 				if (pd.Changed || dr == DialogResult.OK)
 				{
 					if (dsCount == 1)

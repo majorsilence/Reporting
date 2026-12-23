@@ -113,11 +113,6 @@ namespace Majorsilence.Reporting.RdlDesign
 		}
 		#endregion
 
-		public bool IsValid()
-		{
-			return true;
-		}
-
 		public void Apply()
 		{
             ICustomReportItem cri = null;
@@ -142,7 +137,7 @@ namespace Majorsilence.Reporting.RdlDesign
             return;
 		}
 
-        private void bExpr_Click(object sender, EventArgs e)
+        private async void bExpr_Click(object sender, EventArgs e)
         {
             GridItem gi = this.pgProps.SelectedGridItem;
 
@@ -154,7 +149,7 @@ namespace Majorsilence.Reporting.RdlDesign
             DialogExprEditor ee = new DialogExprEditor(_Draw, gi.Value?.ToString() ?? string.Empty, sNode, false);
             try
             {
-                DialogResult dr = ee.ShowDialog();
+                DialogResult dr = await ee.ShowDialogAsync(this);
                 if (dr == DialogResult.OK)
                 {
                     // There's probably a better way without reflection but this works fine.

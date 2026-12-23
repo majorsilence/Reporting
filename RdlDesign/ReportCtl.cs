@@ -26,6 +26,19 @@ namespace Majorsilence.Reporting.RdlDesign
             InitValues();
         }
 
+        // Why the printer's paper sizes could not be read. InitValues runs in the constructor, so it is shown with the tab.
+        private string _paperSizeError;
+
+        protected override async void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+
+            string error = _paperSizeError;
+            _paperSizeError = null;
+            if (error != null)
+                await MessageBox.ShowAsync(this, error);
+        }
+
         private void InitValues()
         {
             XmlNode rNode = _Draw.GetReportNode();
@@ -77,7 +90,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, $"Exception when try get paper sizes: {ex}");
+                _paperSizeError = $"Exception when try get paper sizes: {ex}";
             }
         }
 
@@ -93,11 +106,6 @@ namespace Majorsilence.Reporting.RdlDesign
         {
             // paperSize is in hundredths of an inch.
             return ((paperSize / 100.0) * 25.4).ToString() + "mm";
-        }
-
-        public bool IsValid()
-        {
-            return true;
         }
 
         public void Apply()
@@ -135,7 +143,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
         }
 
-        private void tbSize_Validating(object sender, System.ComponentModel.CancelEventArgs e)
+        private async void tbSize_Validating(object sender, System.ComponentModel.CancelEventArgs e)
         {
             TextBox tb = sender as TextBox;
             if (tb == null)
@@ -145,7 +153,7 @@ namespace Majorsilence.Reporting.RdlDesign
             catch (Exception ex)
             {
                 e.Cancel = true;
-                MessageBox.Show(this, string.Format(Strings.ReportCtl_Show_SizeInvalid, tb.Text, ex.Message), tb.Tag + " " + Strings.ReportCtl_Show_Field_Invalid);
+                await MessageBox.ShowAsync(this, string.Format(Strings.ReportCtl_Show_SizeInvalid, tb.Text, ex.Message), tb.Tag + " " + Strings.ReportCtl_Show_Field_Invalid);
             }
         }
 

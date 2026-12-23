@@ -44,7 +44,7 @@ namespace Majorsilence.Reporting.RdlDesign
         public event RdlChangeHandler RdlChanged;
 
         /// <summary>
-        /// Raised by <see cref="ShowDataSourcesDialog"/> before the built-in "Manage Data Sources" dialog
+        /// Raised by <see cref="ShowDataSourcesDialogAsync"/> before the built-in "Manage Data Sources" dialog
         /// opens (issue #469). A host that sets <see cref="DesignerCommandEventArgs.Handled"/> to <c>true</c>
         /// can show its own UI instead; the native dialog is skipped entirely. No subscribers means identical
         /// behavior to before this event existed.
@@ -52,7 +52,7 @@ namespace Majorsilence.Reporting.RdlDesign
         public event EventHandler<DesignerCommandEventArgs> DataSourcesPropertiesRequested;
 
         /// <summary>
-        /// Raised by <see cref="ShowDataSetDialog"/> before the built-in dataset-properties dialog opens
+        /// Raised by <see cref="ShowDataSetDialogAsync"/> before the built-in dataset-properties dialog opens
         /// (issue #469), naming the dataset involved. A host that sets
         /// <see cref="DesignerCommandEventArgs.Handled"/> to <c>true</c> can show its own UI instead; the
         /// native dialog, and the undo/XML bookkeeping around it, is skipped entirely. No subscribers means
@@ -830,7 +830,19 @@ namespace Majorsilence.Reporting.RdlDesign
         /// Raises <see cref="DataSourcesPropertiesRequested"/> first; if the host sets
         /// <c>Handled = true</c> there, the native dialog is skipped.
         /// </summary>
-        public void ShowDataSourcesDialog()
+        public Task ShowDataSourcesDialogAsync() => ShowDataSourcesDialog(dialog => dialog.ShowDialogAsync(this));
+
+        /// <summary>
+        /// Does what <see cref="ShowDataSourcesDialogAsync"/> does, but blocks while the dialog is up, which a browser
+        /// (WebAssembly) does not allow.
+        /// </summary>
+        [Obsolete("Blocks the calling thread. Use ShowDataSourcesDialogAsync().")]
+        public void ShowDataSourcesDialog() => ShowDataSourcesDialog(ShowBlocking).GetAwaiter().GetResult();
+
+        // For the members that block: the dialog has been answered when this returns, so nothing is left to wait for.
+        private Task<DialogResult> ShowBlocking(Form dialog) => Task.FromResult(dialog.ShowDialog(this));
+
+        private async Task ShowDataSourcesDialog(Func<Form, Task<DialogResult>> show)
         {
             var cmdArgs = new DesignerCommandEventArgs();
             DataSourcesPropertiesRequested?.Invoke(this, cmdArgs);
@@ -841,7 +853,7 @@ namespace Majorsilence.Reporting.RdlDesign
             using (DialogDataSources dlgDS = new DialogDataSources(SourceFile, rdlEditPreview1.DrawCtl))
             {
                 dlgDS.StartPosition = FormStartPosition.CenterParent;
-                DialogResult dr = dlgDS.ShowDialog(this);
+                DialogResult dr = await show(dlgDS);
                 rdlEditPreview1.EndUndoGroup(dr == DialogResult.OK);
                 if (dr == DialogResult.OK)
                     Modified = true;
@@ -850,7 +862,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
         /// <summary>
         /// The names of every DataSet currently defined on the loaded report, in document order -- lets a
-        /// host build its own "manage dataset" menu/list to call <see cref="ShowDataSetDialog"/> with
+        /// host build its own "manage dataset" menu/list to call <see cref="ShowDataSetDialogAsync"/> with
         /// (mirroring what <c>RdlDesigner</c>'s own Data &gt; Datasets submenu lists).
         /// </summary>
         public string[] GetDataSetNames()
@@ -885,7 +897,16 @@ namespace Majorsilence.Reporting.RdlDesign
         /// sets <c>Handled = true</c> there, the native dialog (and the undo/XML bookkeeping around it) is
         /// skipped entirely.
         /// </summary>
-        public void ShowDataSetDialog(string dataSetName = null)
+        public Task ShowDataSetDialogAsync(string dataSetName = null) => ShowDataSetDialog(dataSetName, dialog => dialog.ShowDialogAsync(this));
+
+        /// <summary>
+        /// Does what <see cref="ShowDataSetDialogAsync"/> does, but blocks while the dialog is up, which a browser
+        /// (WebAssembly) does not allow.
+        /// </summary>
+        [Obsolete("Blocks the calling thread. Use ShowDataSetDialogAsync().")]
+        public void ShowDataSetDialog(string dataSetName = null) => ShowDataSetDialog(dataSetName, ShowBlocking).GetAwaiter().GetResult();
+
+        private async Task ShowDataSetDialog(string dataSetName, Func<Form, Task<DialogResult>> show)
         {
             DesignXmlDraw draw = rdlEditPreview1.DrawCtl;
             if (draw == null || rdlEditPreview1.ReportDocument == null)
@@ -933,7 +954,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
             using (PropertyDialog pd = new PropertyDialog(draw, ds, PropertyTypeEnum.DataSets))
             {
-                DialogResult dr = pd.ShowDialog(this);
+                DialogResult dr = await show(pd);
                 if (pd.Changed || dr == DialogResult.OK)
                 {
                     if (dsCount == 1)

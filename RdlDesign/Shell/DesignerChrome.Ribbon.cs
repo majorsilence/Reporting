@@ -494,7 +494,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
                 string name = nAttr.Value;
                 var entry = new ToolStripMenuItem(name) { Tag = name };
-                entry.Click += (sender, e) => _host.ShowDataSetDialog(name);
+                entry.Click += async (sender, e) => await _host.ShowDataSetDialogAsync(name);
                 dataSetsDropDown.DropDownItems.Add(entry);
             }
         }

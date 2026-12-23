@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -150,11 +151,6 @@ namespace Majorsilence.Reporting.RdlDesign
         }
         #endregion
 
-        public bool IsValid()
-        {
-            return true;
-        }
-
         public void Apply()
         {
             XmlNode rNode = _Draw.GetReportNode(); 
@@ -164,12 +160,12 @@ namespace Majorsilence.Reporting.RdlDesign
                 _Draw.RemoveElement(rNode, "Code");
         }
 
-        private void bCheckSyntax_Click(object sender, System.EventArgs e)
+        private async void bCheckSyntax_Click(object sender, System.EventArgs e)
         {
-            CheckAssembly();	
+            await CheckAssemblyAsync();	
         }
         
-        private void CheckAssembly()
+        private async Task CheckAssemblyAsync()
         {
             lbErrors.Items.Clear();					// clear out existing items
 
@@ -263,7 +259,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 }
             }
             else
-                MessageBox.Show(this, Resources.Strings.CodeCtl_Show_NoErrors, Resources.Strings.CodeCtl_Show_CodeVerification);
+                await MessageBox.ShowAsync(this, Resources.Strings.CodeCtl_Show_NoErrors, Resources.Strings.CodeCtl_Show_CodeVerification);
 
             return ;
         }

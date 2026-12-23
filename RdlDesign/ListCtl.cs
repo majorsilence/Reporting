@@ -197,11 +197,6 @@ namespace Majorsilence.Reporting.RdlDesign
 		}
 		#endregion
 
-		public bool IsValid()
-		{
-			return true;
-		}
-
 		public void Apply()
 		{
 			// take information in control and apply to all the style nodes
@@ -257,12 +252,12 @@ namespace Majorsilence.Reporting.RdlDesign
 			fNoRows = true;
 		}
 
-		private void bGroups_Click(object sender, System.EventArgs e)
+		private async void bGroups_Click(object sender, System.EventArgs e)
 		{
 			PropertyDialog pd = new PropertyDialog(_Draw, _ReportItems, PropertyTypeEnum.Grouping);
             try
             {
-                DialogResult dr = pd.ShowDialog();
+                DialogResult dr = await pd.ShowDialogAsync(this);
                 if (pd.Changed || dr == DialogResult.OK)
                 {
                     //				_DrawPanel.Invalidate();   TODO need to force change somehow?????

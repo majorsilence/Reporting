@@ -591,7 +591,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				this.cbValidDataSets.Enabled = rbDataSet.Checked;
 		}
 
-		private void bDefaultValues_Click(object sender, System.EventArgs e)
+		private async void bDefaultValues_Click(object sender, System.EventArgs e)
 		{
 			int cur = lbParameters.SelectedIndex;
 			if (cur < 0)
@@ -604,14 +604,14 @@ namespace Majorsilence.Reporting.RdlDesign
             using (DialogListOfStrings dlos = new DialogListOfStrings(rp.DefaultValue))
             {
                 dlos.Text = Strings.ReportParameterCtl_bDefaultValues_Click_Default_Values;
-                if (dlos.ShowDialog() != DialogResult.OK)
+                if (await dlos.ShowDialogAsync(this) != DialogResult.OK)
                     return;
                 rp.DefaultValue = dlos.ListOfStrings;
                 this.tbParmDefaultValue.Text = rp.DefaultValueDisplay;
             }
 		}
 
-		private void bValidValues_Click(object sender, System.EventArgs e)
+		private async void bValidValues_Click(object sender, System.EventArgs e)
 		{
 			int cur = lbParameters.SelectedIndex;
 			if (cur < 0)
@@ -623,7 +623,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
             using (DialogValidValues dvv = new DialogValidValues(rp.ValidValues))
             {
-                if (dvv.ShowDialog() != DialogResult.OK)
+                if (await dvv.ShowDialogAsync(this) != DialogResult.OK)
                     return;
                 rp.ValidValues = dvv.ValidValues;
                 this.tbParmValidValues.Text = rp.ValidValuesDisplay;

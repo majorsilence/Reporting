@@ -181,11 +181,11 @@ namespace Majorsilence.Reporting.RdlDesign
 		}
 		#endregion
        
-		public bool IsValid()
+		public async Task<bool> IsValidAsync()
 		{
 			if (tbReportFile.Text.Length > 0)
 				return true;
-			MessageBox.Show(this, Strings.SubreportCtl_Show_SubreportMustSpecified, Strings.SubreportCtl_Show_Subreport);
+			await MessageBox.ShowAsync(this, Strings.SubreportCtl_Show_SubreportMustSpecified, Strings.SubreportCtl_Show_Subreport);
 			return false;
 		}
 
@@ -253,7 +253,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			if (!String.IsNullOrWhiteSpace(_Draw.Folder))
 				filename = Path.Combine(_Draw.Folder, filename);
 
-			string source = this.GetSource(filename);
+			string source = await this.GetSourceAsync(filename);
 			if (source == null)
 				return;						// error: message already displayed
 
@@ -275,7 +275,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			this.dgParms.Refresh();
 		}
 
-		private string GetSource(string file)
+		private async Task<string> GetSourceAsync(string file)
 		{
 			StreamReader fs=null;
 			string prog=null;
@@ -287,7 +287,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			catch(Exception e)
 			{
 				prog = null;
-				MessageBox.Show(this, e.Message, Strings.SubreportCtl_Show_ErrorReading);
+				await MessageBox.ShowAsync(this, e.Message, Strings.SubreportCtl_Show_ErrorReading);
 			}
 			finally
 			{
@@ -313,14 +313,14 @@ namespace Majorsilence.Reporting.RdlDesign
 				r = await rdlp.Parse();
 				if (r.ErrorMaxSeverity > 4) 
 				{
-					MessageBox.Show(this, Strings.DrillParametersDialog_ShowC_ReportHasErrors);
+					await MessageBox.ShowAsync(this, Strings.DrillParametersDialog_ShowC_ReportHasErrors);
 					r = null;			// don't return when severe errors
 				}
 			}
 			catch(Exception e)
 			{
 				r = null;
-				MessageBox.Show(this, e.Message, Strings.SubreportCtl_Show_ReportLoadFailed);
+				await MessageBox.ShowAsync(this, e.Message, Strings.SubreportCtl_Show_ReportLoadFailed);
 			}
 			return r;
 		}

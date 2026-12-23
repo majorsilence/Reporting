@@ -209,9 +209,9 @@ namespace Majorsilence.Reporting.RdlDesign
 
             public void ShowProperties(bool show) => _control.ShowProperties(show);
 
-            public void ShowDataSourcesDialog() => _control.ShowDataSourcesDialog();
+            public Task ShowDataSourcesDialogAsync() => _control.ShowDataSourcesDialogAsync();
 
-            public void ShowDataSetDialog(string name) => _control.ShowDataSetDialog(name);
+            public Task ShowDataSetDialogAsync(string name) => _control.ShowDataSetDialogAsync(name);
 
             public void MarkModified() => _control.Modified = true;
         }

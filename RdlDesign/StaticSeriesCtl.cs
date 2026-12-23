@@ -1,6 +1,7 @@
 
 // written by GJL & AJM
 using System;
+using System.Threading.Tasks;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -73,32 +74,32 @@ namespace Majorsilence.Reporting.RdlDesign
             }
         }
 
-        private void FunctionButtonClick(Object sender, EventArgs e)     
+        private async void FunctionButtonClick(Object sender, EventArgs e)     
         {
             Button myButton = (Button)sender;
             switch (myButton.Name)
             {
                 case ("btnSeriesName"):
-                    functionBox(txtSeriesName);
+                    await functionBoxAsync(txtSeriesName);
                     break;
                 case ("btnDataValue"):
-                    functionBox(txtDataValue);
+                    await functionBoxAsync(txtDataValue);
                     break;
                 case ("btnLabelValue"):
-                    functionBox(txtLabelValue);
+                    await functionBoxAsync(txtLabelValue);
                     break;
                 case ("btnX"):
-                    functionBox(txtX);
+                    await functionBoxAsync(txtX);
                     break;
             }
         }
         
-           private void functionBox(TextBox txt)
+           private async Task functionBoxAsync(TextBox txt)
            {
                 DialogExprEditor ee = new DialogExprEditor(_Draw, txt.Text,_ReportItems[0] , false);
                 try
                 {
-                    if (ee.ShowDialog() == DialogResult.OK)
+                    if (await ee.ShowDialogAsync(this) == DialogResult.OK)
                     {                 
                         txt.Text = ee.Expression;
                     }

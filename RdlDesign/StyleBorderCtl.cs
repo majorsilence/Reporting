@@ -1,5 +1,6 @@
 
 using System;
+using System.Threading.Tasks;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -595,7 +596,7 @@ namespace Majorsilence.Reporting.RdlDesign
 		}
 		#endregion
   
-		public bool IsValid()
+		public async Task<bool> IsValidAsync()
 		{
 			string name="";
 			try
@@ -628,7 +629,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(this, ex.Message, name + " " + Strings.StyleBorderCtl_Show_SizeInvalid);
+				await MessageBox.ShowAsync(this, ex.Message, name + " " + Strings.StyleBorderCtl_Show_SizeInvalid);
 				return false;
 			}
 
@@ -716,7 +717,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			return rs;
 		}
 
-		private void bColor_Click(object sender, System.EventArgs e)
+		private async void bColor_Click(object sender, System.EventArgs e)
 		{
             using (ColorDialog cd = new ColorDialog())
             {
@@ -725,7 +726,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
                 cd.CustomColors = RdlDesigner.GetCustomColors();
 
-                if (cd.ShowDialog() != DialogResult.OK)
+                if (await cd.ShowDialogAsync(this) != DialogResult.OK)
                     return;
 
                 RdlDesigner.SetCustomColors(cd.CustomColors);
@@ -807,7 +808,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				fWidthBottom = true;
 		}
 
-		private void bExpr_Click(object sender, System.EventArgs e)
+		private async void bExpr_Click(object sender, System.EventArgs e)
 		{
 			Button b = sender as Button;
 			if (b == null)
@@ -874,7 +875,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			XmlNode sNode = _ReportItems[0];
             using (DialogExprEditor ee = new DialogExprEditor(_Draw, c.Text, sNode, bColor))
             {
-                DialogResult dr = ee.ShowDialog();
+                DialogResult dr = await ee.ShowDialogAsync(this);
                 if (dr == DialogResult.OK)
                     c.Text = ee.Expression;
             }

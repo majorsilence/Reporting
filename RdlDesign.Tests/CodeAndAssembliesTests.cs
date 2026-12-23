@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Peter Gill <peter@majorsilence.com>
 // Licensed under the Apache License, Version 2.0.
 
+using System.Threading.Tasks;
 using System.Xml;
 using NUnit.Framework;
 
@@ -37,12 +38,12 @@ End Function</Code>
         }
 
         [Test]
-        public void ModulesClassesCtl_LoadsAndReapplies_ExistingModulesAndClasses()
+        public async Task ModulesClassesCtl_LoadsAndReapplies_ExistingModulesAndClasses()
         {
             using var mc = new DesignerDocument(800, 600) { SourceRdl = Rdl };
             using var ctl = new ModulesClassesCtl(mc.DrawCtl);
 
-            Assert.That(ctl.IsValid(), Is.True);
+            Assert.That(await ((IProperty)ctl).IsValidAsync(), Is.True);
             ctl.Apply();
 
             var doc = Parse(mc.SourceRdl);

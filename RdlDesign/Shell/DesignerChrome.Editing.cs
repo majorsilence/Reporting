@@ -236,12 +236,12 @@ namespace Majorsilence.Reporting.RdlDesign
             AddInsert(Ids.InsertTextbox, "Textbox");
 
             // Data
-            Add(Ids.DataDataSetsNew, () => _host.ShowDataSetDialog(null), InDesign);
-            Add(Ids.DataDataSources, _host.ShowDataSourcesDialog, InDesign);
-            Add(Ids.DataEmbeddedImages, ShowEmbeddedImagesDialog, InDesign);
-            Add(Ids.DataReportCode, () => ShowReportCtlDialog(SingleCtlTypeEnum.ReportCodeCtl));
-            Add(Ids.DataModulesClasses, () => ShowReportCtlDialog(SingleCtlTypeEnum.ReportModulesClassesCtl));
-            Add(Ids.DataCreateSharedDataSource, CreateSharedDataSource);
+            AddAsync(Ids.DataDataSetsNew, () => _host.ShowDataSetDialogAsync(null), InDesign);
+            AddAsync(Ids.DataDataSources, _host.ShowDataSourcesDialogAsync, InDesign);
+            AddAsync(Ids.DataEmbeddedImages, ShowEmbeddedImagesDialogAsync, InDesign);
+            AddAsync(Ids.DataReportCode, () => ShowReportCtlDialogAsync(SingleCtlTypeEnum.ReportCodeCtl));
+            AddAsync(Ids.DataModulesClasses, () => ShowReportCtlDialogAsync(SingleCtlTypeEnum.ReportModulesClassesCtl));
+            AddAsync(Ids.DataCreateSharedDataSource, CreateSharedDataSourceAsync);
 
             // Format: text style of the selection
             Add(Ids.FormatBold, ToggleBold, InDesign, () => _selectionBold);
@@ -581,7 +581,7 @@ namespace Majorsilence.Reporting.RdlDesign
             SetProperties();
         }
 
-        private void ShowEmbeddedImagesDialog()
+        private async Task ShowEmbeddedImagesDialogAsync()
         {
             RdlEditPreview e = EditableEditor;
             if (e == null)
@@ -591,14 +591,14 @@ namespace Majorsilence.Reporting.RdlDesign
             using (DialogEmbeddedImages dlgEI = new DialogEmbeddedImages(e.DrawCtl))
             {
                 dlgEI.StartPosition = FormStartPosition.CenterParent;
-                DialogResult dr = dlgEI.ShowDialog();
+                DialogResult dr = await dlgEI.ShowDialogAsync(_host.DialogOwner);
                 e.EndUndoGroup(dr == DialogResult.OK);
                 if (dr == DialogResult.OK)
                     _host.MarkModified();
             }
         }
 
-        private void ShowReportCtlDialog(SingleCtlTypeEnum type)
+        private async Task ShowReportCtlDialogAsync(SingleCtlTypeEnum type)
         {
             RdlEditPreview e = EditableEditor;
             if (e == null || e.DrawCtl == null)
@@ -607,17 +607,17 @@ namespace Majorsilence.Reporting.RdlDesign
             using (SingleCtlDialog scd = new SingleCtlDialog(e.DesignCtl, e.DrawCtl, null, type, null))
             {
                 scd.StartPosition = FormStartPosition.CenterParent;
-                if (scd.ShowDialog() == DialogResult.OK)
+                if (await scd.ShowDialogAsync(_host.DialogOwner) == DialogResult.OK)
                     _host.MarkModified();
             }
         }
 
-        private static void CreateSharedDataSource()
+        private async Task CreateSharedDataSourceAsync()
         {
             using (DialogDataSourceRef dlgDS = new DialogDataSourceRef())
             {
                 dlgDS.StartPosition = FormStartPosition.CenterParent;
-                dlgDS.ShowDialog();
+                await dlgDS.ShowDialogAsync(_host.DialogOwner);
             }
         }
 

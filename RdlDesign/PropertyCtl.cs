@@ -512,12 +512,12 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
         // An action of the Common view or of the "more" menu.
-        private void RunAction(string action)
+        private async void RunAction(string action)
         {
             if (action == CommonLayout.ActionPropertiesDialog && _DesignCtl != null)
             {
                 // the dialog the design surface's context menu and a double click open
-                _DesignCtl.menuProperties_Click();
+                await _DesignCtl.ShowPropertiesAsync();
                 ResetSelection(_Draw, _DesignCtl);
             }
         }

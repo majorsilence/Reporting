@@ -32,7 +32,7 @@ namespace SampleApp2_SetData
             //
             // issue #469/#470: the ribbon's Data tab opens the Data Sources and Dataset dialogs; this
             // sample also has its own "Data Sources..." and "Datasets..." buttons, to show a host calling
-            // the designer's ShowDataSourcesDialog() and ShowDataSetDialog() directly.
+            // the designer's ShowDataSourcesDialogAsync() and ShowDataSetDialogAsync() directly.
             string report = System.IO.Path.Combine(AppContext.BaseDirectory, "SampleApp2-TestReport.rdl");
             string startupTheme = args.Length > 0 ? args[0] : "Dark";
 
@@ -79,7 +79,7 @@ namespace SampleApp2_SetData
         private static Button DataSourcesButton(Majorsilence.Reporting.RdlDesign.RdlUserControl designer)
         {
             var button = new Button { Text = "Data Sources...", Dock = DockStyle.Top, Height = 28 };
-            button.Click += (s, e) => designer.ShowDataSourcesDialog();
+            button.Click += async (s, e) => await designer.ShowDataSourcesDialogAsync();
             return button;
         }
 
@@ -93,9 +93,9 @@ namespace SampleApp2_SetData
                 foreach (string name in designer.GetDataSetNames())
                 {
                     string dataSetName = name;
-                    menu.Items.Add(name, null, (ms, me) => designer.ShowDataSetDialog(dataSetName));
+                    menu.Items.Add(name, null, async (ms, me) => await designer.ShowDataSetDialogAsync(dataSetName));
                 }
-                menu.Items.Add("New...", null, (ms, me) => designer.ShowDataSetDialog());
+                menu.Items.Add("New...", null, async (ms, me) => await designer.ShowDataSetDialogAsync());
                 menu.Show(button, new System.Drawing.Point(0, button.Height));
             };
             return button;

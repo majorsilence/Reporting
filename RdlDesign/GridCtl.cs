@@ -1,5 +1,6 @@
 
 using System;
+using System.Threading.Tasks;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -184,12 +185,12 @@ namespace Majorsilence.Reporting.RdlDesign
 		}
 		#endregion
   
-		public bool IsValid()
+		public async Task<bool> IsValidAsync()
 		{
 			if (this.chkDetails.Checked || this.chkFooterRows.Checked || this.chkHeaderRows.Checked)
 				return true;
 
-			MessageBox.Show(this, Strings.GridCtl_Show_GridRegionsMustDefined, Strings.GridCtl_Show_Grid);
+			await MessageBox.ShowAsync(this, Strings.GridCtl_Show_GridRegionsMustDefined, Strings.GridCtl_Show_Grid);
 
 			return false;
 		}

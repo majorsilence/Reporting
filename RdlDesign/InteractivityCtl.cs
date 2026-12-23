@@ -1,5 +1,6 @@
 
 using System;
+using System.Threading.Tasks;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -488,11 +489,11 @@ namespace Majorsilence.Reporting.RdlDesign
 		#endregion
 
  
-        public bool IsValid()
+        public async Task<bool> IsValidAsync()
 		{
 			if (_AllTextboxes && chkUserSort.Checked && string.IsNullOrWhiteSpace(tbSortExpression.Text))
 			{
-				MessageBox.Show(this, Strings.InteractivityCtl_Show_SortExpressionRequired, Strings.InteractivityCtl_Show_InteractiveSort);
+				await MessageBox.ShowAsync(this, Strings.InteractivityCtl_Show_SortExpressionRequired, Strings.InteractivityCtl_Show_InteractiveSort);
 				return false;
 			}
 			return true;
@@ -689,12 +690,12 @@ namespace Majorsilence.Reporting.RdlDesign
             }
 		}
 
-		private void bParameters_Click(object sender, System.EventArgs e)
+		private async void bParameters_Click(object sender, System.EventArgs e)
 		{
 			DrillParametersDialog dpd = new DrillParametersDialog(this.tbDrillthrough.Text, _DrillParameters);
             try
             {
-                if (dpd.ShowDialog(this) != DialogResult.OK)
+                if (await dpd.ShowDialogAsync(this) != DialogResult.OK)
                     return;
                 tbDrillthrough.Text = dpd.DrillthroughReport;
                 _DrillParameters = dpd.DrillParameters;
@@ -706,7 +707,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
 		}
 
-		private void bExpr_Click(object sender, System.EventArgs e)
+		private async void bExpr_Click(object sender, System.EventArgs e)
 		{
 			Button b = sender as Button;
 			if (b == null)
@@ -739,7 +740,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			DialogExprEditor ee = new DialogExprEditor(_Draw, c.Text, sNode);
             try
             {
-                DialogResult dr = ee.ShowDialog();
+                DialogResult dr = await ee.ShowDialogAsync(this);
                 if (dr == DialogResult.OK)
                 {
                     c.Text = ee.Expression;

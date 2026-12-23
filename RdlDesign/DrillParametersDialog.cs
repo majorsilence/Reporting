@@ -138,7 +138,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
                 filename = GetFileNameWithPath(filename);
 
-                string source = this.GetSource(filename);
+                string source = await this.GetSourceAsync(filename);
                 if (source == null)
                     return;						// error: message already displayed
 
@@ -173,7 +173,7 @@ namespace Majorsilence.Reporting.RdlDesign
             return file;
         }
 
-        private string GetSource(string file)
+        private async Task<string> GetSourceAsync(string file)
         {
             StreamReader fs = null;
             string prog = null;
@@ -186,7 +186,7 @@ namespace Majorsilence.Reporting.RdlDesign
             catch (Exception e)
             {
                 prog = null;
-                MessageBox.Show(this, e.Message, Strings.DrillParametersDialog_Show_ErrorReading);
+                await MessageBox.ShowAsync(this, e.Message, Strings.DrillParametersDialog_Show_ErrorReading);
             }
             finally
             {
@@ -214,19 +214,19 @@ namespace Majorsilence.Reporting.RdlDesign
                 r = await rdlp.Parse();
                 if (r.ErrorMaxSeverity > 4)
                 {
-                    MessageBox.Show(this, Strings.DrillParametersDialog_ShowC_ReportHasErrors);
+                    await MessageBox.ShowAsync(this, Strings.DrillParametersDialog_ShowC_ReportHasErrors);
                     r = null;			// don't return when severe errors
                 }
             }
             catch (Exception e)
             {
                 r = null;
-                MessageBox.Show(this, e.Message, Strings.DrillParametersDialog_Show_ReportLoadFailed);
+                await MessageBox.ShowAsync(this, e.Message, Strings.DrillParametersDialog_Show_ReportLoadFailed);
             }
             return r;
         }
 
-        private void DrillParametersDialog_Validating(object sender, System.ComponentModel.CancelEventArgs e)
+        private async void DrillParametersDialog_Validating(object sender, System.ComponentModel.CancelEventArgs e)
         {
             foreach (DataRow dr in _DataTable.Rows)
             {
@@ -244,7 +244,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             if (e.Cancel)
             {
-                MessageBox.Show(this, Strings.DrillParametersDialog_Show_ValueMustSpecified, Text);
+                await MessageBox.ShowAsync(this, Strings.DrillParametersDialog_Show_ValueMustSpecified, Text);
             }
         }
 

@@ -1,5 +1,6 @@
 
 using System;
+using System.Threading.Tasks;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -559,7 +560,7 @@ namespace Majorsilence.Reporting.RdlDesign
 		}
 		#endregion
 
-		public bool IsValid()
+		public async Task<bool> IsValidAsync()
 		{
 			if (fFontSize)
 			{
@@ -570,7 +571,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				}
 				catch (Exception e)
 				{
-					MessageBox.Show(this, e.Message, Strings.FontCtl_Show_InvalidFontSize);
+					await MessageBox.ShowAsync(this, e.Message, Strings.FontCtl_Show_InvalidFontSize);
 					return false;
 				}
 
@@ -645,7 +646,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			return;
 		}
 
-		private void bFont_Click(object sender, System.EventArgs e)
+		private async void bFont_Click(object sender, System.EventArgs e)
 		{
 			FontDialog fd = new FontDialog();
 			fd.ShowColor = true;
@@ -691,7 +692,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				DesignerUtility.ColorFromHtml(cbColor.Text, System.Drawing.Color.Black);
             try
             {
-                DialogResult dr = fd.ShowDialog();
+                DialogResult dr = await fd.ShowDialogAsync(this);
                 if (dr != DialogResult.OK)
                 {
                     drawFont.Dispose();
@@ -719,7 +720,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			return;
 		}
 
-		private void bColor_Click(object sender, System.EventArgs e)
+		private async void bColor_Click(object sender, System.EventArgs e)
 		{
 			ColorDialog cd = new ColorDialog();
 			cd.AnyColor = true;
@@ -730,7 +731,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				DesignerUtility.ColorFromHtml(cbColor.Text, System.Drawing.Color.Black);
             try
             {
-                if (cd.ShowDialog() != DialogResult.OK)
+                if (await cd.ShowDialogAsync(this) != DialogResult.OK)
                     return;
 
                 RdlDesigner.SetCustomColors(cd.CustomColors);
@@ -799,7 +800,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			fFormat = true;
 		}
 
-		private void bExpr_Click(object sender, System.EventArgs e)
+		private async void bExpr_Click(object sender, System.EventArgs e)
 		{
 			Button b = sender as Button;
 			if (b == null)
@@ -852,7 +853,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			DialogExprEditor ee = new DialogExprEditor(_Draw, c.Text, sNode, bColor);
             try
             {
-                DialogResult dr = ee.ShowDialog();
+                DialogResult dr = await ee.ShowDialogAsync(this);
                 if (dr == DialogResult.OK)
                     c.Text = ee.Expression;
             }

@@ -188,11 +188,6 @@ namespace Majorsilence.Reporting.RdlDesign
 		}
 		#endregion
 
-		public bool IsValid()
-		{
-			return true;
-		}
-
 		public void Apply()
 		{
 			// take information in control and apply to all the style nodes
