@@ -28,7 +28,7 @@ namespace ReportTests
         // A 200pt page with no margins: two groups of one 20pt detail each, under a header of two
         // 60pt rows. The first group takes 140pt: room for the second group's first header row,
         // not for both.
-        private static string Rdl(string tableCustom) => $@"<?xml version=""1.0"" encoding=""UTF-8""?>
+        private static string Rdl(string tableCustom, string moreHeaderRows = "") => $@"<?xml version=""1.0"" encoding=""UTF-8""?>
 <Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
   <Width>200pt</Width>
   <PageHeight>200pt</PageHeight><PageWidth>300pt</PageWidth>
@@ -43,7 +43,7 @@ namespace ReportTests
       <TableColumns><TableColumn><Width>200pt</Width></TableColumn></TableColumns>
       <TableGroups><TableGroup>
         <Grouping Name=""G""><GroupExpressions><GroupExpression>=Fields!Dept.Value</GroupExpression></GroupExpressions></Grouping>
-        <Header><TableRows>{Row("GH1", "STUB")}{Row("GH2", "BODY")}</TableRows></Header>
+        <Header><TableRows>{Row("GH1", "STUB")}{Row("GH2", "BODY")}{moreHeaderRows}</TableRows></Header>
       </TableGroup></TableGroups>
       <Details><TableRows><TableRow><Height>20pt</Height><TableCells>
         <TableCell><ReportItems><Textbox Name=""D""><Value>=Fields!Name.Value</Value></Textbox></ReportItems></TableCell>
@@ -89,6 +89,20 @@ namespace ReportTests
             Assert.That(Top(pages[0], "STUB-B"), Is.EqualTo(140f).Within(0.5f));
             Assert.That(Top(pages[1], "BODY-B"), Is.EqualTo(0f).Within(0.5f));
             Assert.That(Top(pages[1], "B-0"), Is.EqualTo(60f).Within(0.5f));
+        }
+
+        // Four 60pt rows on a 200pt page: the header starts on a page with nothing on it, the
+        // report's first or one it has just moved to, and its fourth row does not fit there.
+        [Test]
+        public async Task WithRowsApart_AHeaderLongerThanAPageGoesOnToTheNext()
+        {
+            var pages = await Printed(Rdl(Apart, Row("GH3", "NOTE") + Row("GH4", "TOTAL")));
+
+            Assert.That(Top(pages[0], "STUB-A"), Is.EqualTo(0f).Within(0.5f));
+            Assert.That(Top(pages[0], "NOTE-A"), Is.EqualTo(120f).Within(0.5f));
+            Assert.That(pages[0].Select(t => t.Text), Does.Not.Contain("TOTAL-A"));
+            Assert.That(Top(pages[1], "TOTAL-A"), Is.EqualTo(0f).Within(0.5f));
+            Assert.That(Top(pages[1], "A-0"), Is.EqualTo(60f).Within(0.5f));
         }
     }
 }
