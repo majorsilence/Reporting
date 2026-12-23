@@ -35,6 +35,7 @@ namespace Majorsilence.Pdf
         // Color bitmap (CBDT/CBLC) fields — populated only when no outline glyf table is present.
         private bool _isColorBitmapOnly;
         private bool _isCff;
+        private bool _isItalic;
         private int _cbdtPpem;
         // Maps glyph ID → (absolute byte offset in _data, record length)
         private readonly Dictionary<ushort, (int offset, int length)> _cbdtGlyphs =
@@ -63,6 +64,10 @@ namespace Majorsilence.Pdf
         /// which a PDF embeds as a CIDFontType0 in <c>/FontFile3</c> rather than as TrueType.
         /// </summary>
         public bool IsCff => _isCff;
+
+        // True for an italic or oblique face, by any of the places a font says so: a face marked in
+        // only one of them already leans.
+        internal bool IsItalic => _isItalic;
 
         // True when the font contains only color bitmap glyphs (CBDT/CBLC) and no outlines.
         public bool IsColorBitmapOnly => _isColorBitmapOnly;
@@ -133,6 +138,7 @@ namespace Majorsilence.Pdf
             ParseHmtx(tables);
             ParseCmap(tables);
             ParseName(tables);
+            ParseItalic(tables);
             if (tables.TryGetValue("kern", out var kern) && kern.length >= 4) _kernOffset = kern.offset;
             _isCff = tables.ContainsKey("CFF ") && !tables.ContainsKey("glyf");
             if (!tables.ContainsKey("glyf") && tables.ContainsKey("CBDT") && tables.ContainsKey("CBLC"))
@@ -151,6 +157,19 @@ namespace Majorsilence.Pdf
             _yMin = S16(_data, o + 38);
             _xMax = S16(_data, o + 40);
             _yMax = S16(_data, o + 42);
+        }
+
+        private void ParseItalic(Dictionary<string, (int offset, int length)> t)
+        {
+            // OS/2 fsSelection: bit 0 italic, bit 9 oblique
+            if (t.TryGetValue("OS/2", out var os2) && os2.length >= 64)
+                _isItalic |= (U16(_data, os2.offset + 62) & 0x0201) != 0;
+            // head macStyle: bit 1 italic
+            if (t.TryGetValue("head", out var head) && head.length >= 46)
+                _isItalic |= (U16(_data, head.offset + 44) & 0x0002) != 0;
+            // post italicAngle
+            if (t.TryGetValue("post", out var post) && post.length >= 8)
+                _isItalic |= S32(_data, post.offset + 4) != 0;
         }
 
         private void ParseHhea(Dictionary<string, (int offset, int length)> t)
