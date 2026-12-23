@@ -993,7 +993,7 @@ namespace Majorsilence.Reporting.Rdl
 					break;
 				case "rownumber":
 					(scope, bSimple) = await ResolveAggrScope(args, 1).ConfigureAwait(false);
-					result = new FunctionAggrRowNumber(_DataCache, scope);
+					result = new FunctionAggrRowNumber(_DataCache, RunningScope(scope));
 					break;
 				case "runningvalue":
 					if (args.Length < 2 || args.Length > 3)
@@ -1002,6 +1002,7 @@ namespace Majorsilence.Reporting.Rdl
 					if (aggrFunc == null)
 						throw new ParserException(Strings.Parser_ErrorP_RunningValueArgumentInvalid + GetLocationInfo(curToken));
 					(scope, bSimple) = await ResolveAggrScope(args, 3).ConfigureAwait(false);
+					scope = RunningScope(scope);
 					switch(aggrFunc.ToLower())
 					{
 						case "sum":
@@ -1194,6 +1195,15 @@ namespace Majorsilence.Reporting.Rdl
 				throw new ParserException(string.Format(Strings.Parser_ErrorP_ScopeNotKnownDataSet, dataSetToken.Value));
 
 			return ds;
+		}
+
+		// The scope of a function that finds the current row in its scope, RowNumber or RunningValue.
+		// A dataset's name, in a table or list over that dataset, stands for the rows the region runs:
+		// copies of the dataset's, filtered and sorted, so the current row is not among the dataset's
+		// own (#768). No scope is the current row's own rows.
+		private object RunningScope(object scope)
+		{
+			return scope is DataSetDefn ds && ReferenceEquals(ds, idLookup.ContextDataSet) ? null : scope;
 		}
 
 		private async Task<(object scope, bool bSimple)> ResolveAggrScope(IExpr[] args, int indexOfScope)
