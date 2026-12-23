@@ -83,7 +83,9 @@ namespace Majorsilence.Reporting.Rdl
 			bool currentPageAlreadyHasContent = !pgs.CurrentPage.IsEmpty();
 			float height = p.YOffset + await HeightOfRows(pgs, row).ConfigureAwait(false);
             height += await OwnerTable.GetPageFooterHeight(pgs, row).ConfigureAwait(false);
-			if (height > pgs.BottomOfPage && currentPageAlreadyHasContent
+			// Rows not kept together are placed one by one on a page with nothing on it too: the
+			// first prints there and the first that does not fit under it starts the next page.
+			if (height > pgs.BottomOfPage
 				&& Parent is TableGroup && !RepeatOnNewPage && !OwnerTable.KeepsGroupHeaderRowsTogether)
 			{
 				await RunPageRowByRow(pgs, row).ConfigureAwait(false);
