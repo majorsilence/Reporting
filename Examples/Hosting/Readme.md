@@ -29,8 +29,12 @@ SDK). It targets `net10.0-browser`, and your own browser app has to as well: wit
 
 ```
 dotnet publish -c Release Examples/Hosting/Browser
-node Examples/Hosting/Browser/check.mjs      # draws the sample report in headless Chrome
+node Examples/Hosting/Browser/check.mjs      # draws and uses the sample report in headless Chrome
 ```
+
+In the browser, saving goes through the browser's file window or a download, printing makes a PDF and opens the browser's
+print window, and a report's links open in a new tab (`http`, `https` and `mailto` only). SVG with several pages and HTML
+with pictures take more than one file and cannot be saved there. Encrypted reports cannot be opened: the browser has no AES.
 
 The packages need Majorsilence.Forms 26.12.1 or later. Version 26.12.0 moved its SkiaSharp-typed members
 (`Graphics.FromCanvas`, `SkiaGraphics`, `SkiaConversions`) to the package `Majorsilence.Forms.Skia`, which comes with
