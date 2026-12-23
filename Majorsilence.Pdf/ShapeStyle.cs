@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR BSD-3-Clause
 // Copyright (C) 2026 Peter Gill <peter@majorsilence.com>
 
+using System;
+
 namespace Majorsilence.Pdf
 {
     /// <summary>
@@ -30,6 +32,8 @@ namespace Majorsilence.Pdf
         public PdfColor? StrokeColor  { get; private set; }
         public float     StrokeWidth  { get; private set; } = 1f;
         public LineStyle LineStyle    { get; private set; } = LineStyle.Solid;
+        /// <summary>The lengths in points of a <see cref="Pdf.LineStyle.Dashed"/> stroke's dashes and gaps.</summary>
+        public (float Dash, float Gap) DashPattern { get; private set; } = (6f, 3f);
         /// <summary>Fill opacity: 0.0 = fully transparent, 1.0 = fully opaque (default).</summary>
         public float     FillOpacity   { get; private set; } = 1f;
         /// <summary>Stroke opacity: 0.0 = fully transparent, 1.0 = fully opaque (default).</summary>
@@ -67,6 +71,9 @@ namespace Majorsilence.Pdf
         public ShapeStyle WithNoStroke()                 { var s = Clone(); s.StrokeColor = null;            return s; }
         public ShapeStyle WithStrokeWidth(float width)  { var s = Clone(); s.StrokeWidth = width;           return s; }
         public ShapeStyle WithLineStyle(LineStyle style) { var s = Clone(); s.LineStyle   = style;           return s; }
+        /// <summary>The same style with a <see cref="Pdf.LineStyle.Dashed"/> stroke's dashes and gaps of these lengths, in points.</summary>
+        /// <exception cref="ArgumentOutOfRangeException">A length is not finite, or is under 0.001, which a PDF writes as 0.</exception>
+        public ShapeStyle WithDashPattern(float dash, float gap) { var s = Clone(); s.DashPattern = StrokeStyle.CheckedDashes(dash, gap); return s; }
         public ShapeStyle Dashed()  => WithLineStyle(LineStyle.Dashed);
         public ShapeStyle Dotted()  => WithLineStyle(LineStyle.Dotted);
         /// <summary>Set the fill opacity (0 = transparent, 1 = opaque).</summary>

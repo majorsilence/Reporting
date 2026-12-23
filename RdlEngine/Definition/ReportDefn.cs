@@ -269,6 +269,8 @@ namespace Majorsilence.Reporting.Rdl
 						_ColumnsAcrossThenDown = string.Equals(CustomValue(_Customer, "ColumnDirection"), "AcrossThenDown", StringComparison.OrdinalIgnoreCase);
 						_ColumnsStartLevel = string.Equals(CustomValue(_Customer, "ColumnsStartLevel"), "true", StringComparison.OrdinalIgnoreCase);
 						_ClipToMargins = string.Equals(CustomValue(_Customer, "ClipToMargins"), "true", StringComparison.OrdinalIgnoreCase);
+						_DashPattern = DashPatternOf("DashPattern");
+						_HairlineDashPattern = DashPatternOf("HairlineDashPattern");
 						break;
 					default:
 						// don't know this element - log it
@@ -649,6 +651,40 @@ namespace Majorsilence.Reporting.Rdl
 		/// prints a rule or a fill wider than the page. Off by default: it prints to the edge of the paper.
 		/// </summary>
 		internal bool ClipToMargins => _ClipToMargins;
+
+		(float Dash, float Gap)? _DashPattern;
+		(float Dash, float Gap)? _HairlineDashPattern;
+
+		/// <summary>
+		/// The report's <c>&lt;Custom&gt;&lt;DashPattern&gt;12 4&lt;/DashPattern&gt;&lt;/Custom&gt;</c>: the lengths in
+		/// points of the dashes and gaps its PDF draws Dashed lines and borders with. A dashed bottom border
+		/// then starts its first dash at its right end, as Crystal Reports draws it; every other line starts
+		/// at its left or top end. Null, the writer's own dashes, by default.
+		/// </summary>
+		internal (float Dash, float Gap)? DashPattern => _DashPattern;
+
+		/// <summary>
+		/// The same for lines thinner than half a point, <c>&lt;HairlineDashPattern&gt;11 5&lt;/HairlineDashPattern&gt;</c>:
+		/// Crystal Reports draws a hairline's dashes a point shorter. Null where only
+		/// <see cref="DashPattern"/> is given, which they then take.
+		/// </summary>
+		internal (float Dash, float Gap)? HairlineDashPattern => _HairlineDashPattern;
+
+		// A dash and a gap in points, "12 4"; null when absent or not two finite lengths of at least the
+		// 0.001 a PDF writes (StrokeStyle.WithDashPattern).
+		private (float Dash, float Gap)? DashPatternOf(string name)
+		{
+			string text = CustomValue(_Customer, name);
+			if (string.IsNullOrEmpty(text)) return null;
+			string[] parts = text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+			if (parts.Length == 2
+				&& float.TryParse(parts[0], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out float dash)
+				&& float.TryParse(parts[1], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out float gap)
+				&& dash >= 0.001f && gap >= 0.001f && !float.IsInfinity(dash) && !float.IsInfinity(gap))
+				return (dash, gap);
+			rl.LogError(4, name + " '" + text + "' is not a dash and a gap in points, as in '12 4'. Ignored.");
+			return null;
+		}
 
 		// The text of the named element directly under the report's Custom element, or null.
 		private static string CustomValue(Custom custom, string name)
