@@ -126,6 +126,8 @@ namespace Majorsilence.Reporting.Rdl
 				KeepsGroupHeaderRowsTogether = KeepGroupHeaderRowsTogether(Custom);
 			if (Custom != null)
 				KeepsLastGroupWithFooter = KeepLastGroupWithFooter(Custom);
+			if (Custom != null)
+				RepeatsGroupHeaderAboveFooter = RepeatGroupHeaderAboveFooter(Custom);
 
             // Verify Grid restrictions
             if (_IsGrid)
@@ -244,6 +246,24 @@ namespace Majorsilence.Reporting.Rdl
 			foreach (XmlNode xNode in custom.CustomXmlNode.ChildNodes)
 			{
 				if (xNode.Name == "KeepGroupHeaderRowsTogether")
+					return !string.Equals(xNode.InnerText.Trim(), "false", StringComparison.OrdinalIgnoreCase);
+			}
+			return true;
+		}
+
+		// A group's header with RepeatOnNewPage repeats on every page the group reaches, one that
+		// the group's own footer starts among them.
+		// <Custom><RepeatGroupHeaderAboveFooter>false</RepeatGroupHeaderAboveFooter></Custom> leaves
+		// it out there: a page that starts with a group's footer, or with a row of it, has no
+		// records of the group for the header to head. The headers of the groups around it, and the
+		// table's own, still repeat.
+		internal bool RepeatsGroupHeaderAboveFooter { get; private set; } = true;
+
+		private static bool RepeatGroupHeaderAboveFooter(Custom custom)
+		{
+			foreach (XmlNode xNode in custom.CustomXmlNode.ChildNodes)
+			{
+				if (xNode.Name == "RepeatGroupHeaderAboveFooter")
 					return !string.Equals(xNode.InnerText.Trim(), "false", StringComparison.OrdinalIgnoreCase);
 			}
 			return true;
@@ -607,13 +627,16 @@ namespace Majorsilence.Reporting.Rdl
 		// group: the table's own Footer comes after its groups have ended, and a group's footer
 		// after the groups within it. The headers those groups repeat on each new page are not
 		// repeated on one such a row starts: a summary under a grouped listing that moved to a page
-		// of its own printed there below the last group's header.
+		// of its own printed there below the last group's header. With RepeatGroupHeaderAboveFooter
+		// false a group's footer does not count as in its own group either.
 		internal TableGroup FirstGroupNotAround(Footer footer)
 		{
 			if (_TableGroups == null || _TableGroups.Items.Count == 0)
 				return null;
 			if (footer.Parent is not TableGroup own)
 				return _TableGroups.Items[0];
+			if (!RepeatsGroupHeaderAboveFooter)
+				return own;
 			int within = _TableGroups.Items.IndexOf(own) + 1;
 			return within > 0 && within < _TableGroups.Items.Count ? _TableGroups.Items[within] : null;
 		}
@@ -1378,7 +1401,8 @@ namespace Majorsilence.Reporting.Rdl
 				{
                     await RunPageBottomRows(pgs, wc.Data.Data[ge.EndRow], false).ConfigureAwait(false);
 					p = RunPageNew(pgs, p);
-                    await RunPageHeader(pgs, wc.Data.Data[ge.EndRow], false, null).ConfigureAwait(false);
+                    await RunPageHeader(pgs, wc.Data.Data[ge.EndRow], false,
+						RepeatsGroupHeaderAboveFooter || tg?.Footer == null ? null : tg).ConfigureAwait(false);
 				}
 			}
 
