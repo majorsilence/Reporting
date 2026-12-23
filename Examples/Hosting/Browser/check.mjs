@@ -107,7 +107,10 @@ try {
         } else if (message.method === "Runtime.consoleAPICalled") {
             const text = message.params.args.map(a => a.value ?? a.description ?? "").join(" ");
             console.log(`  [${message.params.type}] ${text}`);
-            if (message.params.type === "error" || message.params.type === "assert") problems.push("console error: " + text);
+            // Without WebGL (a machine with no graphics card, as in CI) Avalonia says so and draws in software;
+            // whether the report is drawn is checked below.
+            const noWebGl = /^Failed to create render target for mode \d+ ?: ?HTMLCanvasElement\.getContext returned null/.test(text);
+            if ((message.params.type === "error" || message.params.type === "assert") && !noWebGl) problems.push("console error: " + text);
             const match = /VIEWER-SAMPLE-SHOWN: (\d+) page/.exec(text);
             if (match) shown = { pages: Number(match[1]), at: performance.now() };
         } else if (message.method === "Log.entryAdded" && message.params.entry.level === "error") {
