@@ -10,10 +10,35 @@ on:
     branches: [main, "release/**"]
 
 jobs:
+  # A release opens a pull request that changes only <Version> in Directory.Build.props; the other jobs
+  # skip themselves for it. Their `if` uses !cancelled() so that they still run if this job fails: a job
+  # skipped because of a failed dependency would satisfy a required check without having tested anything.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      trivial: ${{ steps.decide.outputs.trivial }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+      - name: Is this only a version bump?
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/is-version-only-change.sh
+
   # The wasm apps target net10.0, but the libraries they reference also target net11.0, so the 11.0
   # SDK is required. The workload pins (and why `wasm-tools-net10` is needed) live on the WasmWorkloads
   # target in build/build.cs; each step below runs one Wasm* target.
   pdf-wasm:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.trivial != 'true' }}
     # Publishes Majorsilence.Pdf + Majorsilence.Pdf.Security as a browser-wasm app and runs it under
     # Node, the same way the Native AOT smoke test proves the AOT build actually runs.
     runs-on: ubuntu-latest
@@ -33,6 +58,8 @@ jobs:
         run: dotnet build/build.cs -- --target=WasmPdf
 
   rdl-wasm:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.trivial != 'true' }}
     # Renders reports (expressions, grouping, charts, PDF/HTML/Excel/TIFF, file-based data providers)
     # with RdlEngine published as browser-wasm and run under Node.
     runs-on: ubuntu-latest
@@ -52,6 +79,8 @@ jobs:
         run: dotnet build/build.cs -- --target=WasmRdl
 
   viewers-wasm:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.trivial != 'true' }}
     # The two browser viewer hosts (Avalonia report viewer, Majorsilence.Forms report viewer) must publish.
     runs-on: ubuntu-latest
     steps:

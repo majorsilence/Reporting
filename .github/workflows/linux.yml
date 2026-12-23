@@ -10,7 +10,32 @@ on:
     branches: [main, "release/**"]
 
 jobs:
+  # A release opens a pull request that changes only <Version> in Directory.Build.props; the other jobs
+  # skip themselves for it. Their `if` uses !cancelled() so that they still run if this job fails: a job
+  # skipped because of a failed dependency would satisfy a required check without having tested anything.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      trivial: ${{ steps.decide.outputs.trivial }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+      - name: Is this only a version bump?
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/is-version-only-change.sh
+
   linux-build:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.trivial != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -149,6 +174,8 @@ jobs:
   # and writer can agree on a mistake every other reader rejects (#363: signature strings in cleartext
   # inside an encrypted PDF), so the unit tests alone are not enough.
   pdf-signature-validation:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.trivial != 'true' }}
     runs-on: ubuntu-latest
     env:
       MAJORSILENCE_PDF_VALIDATION_DIR: ${{ github.workspace }}/pdf-validation-samples
@@ -181,6 +208,8 @@ jobs:
   # PDF/A reports and Majorsilence.Pdf documents, checked by veraPDF against the flavour each one claims.
   # Our own tests only look for the entries known to be needed (#682).
   pdfa-validation:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.trivial != 'true' }}
     runs-on: ubuntu-latest
     env:
       MAJORSILENCE_PDFA_VALIDATION_DIR: ${{ github.workspace }}/pdfa-validation-samples
@@ -235,6 +264,8 @@ jobs:
           retention-days: 7
 
   linux-arm64-aot:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.trivial != 'true' }}
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v6

@@ -12,10 +12,35 @@ defaults:
     shell: bash
 
 jobs:
+  # A release opens a pull request that changes only <Version> in Directory.Build.props; the other jobs
+  # skip themselves for it. Their `if` uses !cancelled() so that they still run if this job fails: a job
+  # skipped because of a failed dependency would satisfy a required check without having tested anything.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      trivial: ${{ steps.decide.outputs.trivial }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+      - name: Is this only a version bump?
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/is-version-only-change.sh
+
   # Windows keeps what only a Windows machine can do: the Windows Native AOT binaries (AOT cannot
   # cross-compile) and the full test run on Windows, where System.Drawing/font behaviour differs.
   # Release zips, NuGet packages and the SBOM are built on Linux (linux.yml, release.yml).
   windows-build:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.trivial != 'true' }}
     permissions:
       contents: read
     runs-on: windows-latest
