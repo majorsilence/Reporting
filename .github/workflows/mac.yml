@@ -10,10 +10,35 @@ on:
     branches: [main, "release/**"]
 
 jobs:
+  # A release opens a pull request that changes only <Version> in Directory.Build.props; the other jobs
+  # skip themselves for it. Their `if` uses !cancelled() so that they still run if this job fails: a job
+  # skipped because of a failed dependency would satisfy a required check without having tested anything.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      trivial: ${{ steps.decide.outputs.trivial }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+      - name: Is this only a version bump?
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/is-version-only-change.sh
+
   # The macOS Native AOT binaries, cross-built on Linux exactly as release.yml builds them
   # (`--cross=osx`, see the Aot target in build/build.cs), so the only thing left for a macOS runner
   # to do with them is run them. Linux cannot.
   aot-osx:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.trivial != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -43,8 +68,8 @@ jobs:
   # Waits for aot-osx so its last steps can run what that job built. `!cancelled()` keeps the macOS
   # build and tests running when the cross build failed; the workflow is red either way.
   mac-build:
-    needs: aot-osx
-    if: ${{ !cancelled() }}
+    needs: [changes, aot-osx]
+    if: ${{ !cancelled() && needs.changes.outputs.trivial != 'true' }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v6
