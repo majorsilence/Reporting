@@ -47,10 +47,32 @@ namespace RdlEngine.Render.ExcelConverter
 		public List<ExcelLine> Lines { get; private set; }
 		public List<ExcelTable> Tables { get; private set; }
 
-		private float rowPosition = 0f;
-		// Cells spanning rows, made in a row above, that grow down through the rows they span.
-		private readonly List<(ExcelCell Cell, TableCell Span)> spanning = new List<(ExcelCell, TableCell)>();
-		private ExcelTable CurrentExcelTable = null;
+		// The tables being written, a table in another's cell or in a subreport there last.
+		private readonly Stack<ExcelTable> openTables = new Stack<ExcelTable>();
+		private ExcelTable CurrentExcelTable => openTables.Count == 0 ? null : openTables.Peek();
+
+		// What an item's position is measured from: the report's body, a table's cell that holds
+		// something other than a textbox, or a subreport. The innermost is last.
+		private sealed class Container
+		{
+			public float Top, Left;		// where it starts on the sheet
+			public bool IsCell;
+			public float RowBottom;		// a cell's: where its row ends, which moves down as what the cell holds needs it
+			public float DesignedBottom;	// a subreport's: where it ends in what it is in, as designed
+			public readonly List<Block> Blocks = new List<Block>();
+		}
+
+		// Something written in a container, for placing what comes below it: where it ends as
+		// designed, and where it came to end on the sheet.
+		private sealed class Block
+		{
+			public float DesignedBottom, Bottom;
+			public bool IsRegion;		// a table or subreport, which shares no rows with what comes after it
+		}
+
+		private readonly List<Container> containers = new List<Container> { new Container() };
+		private Container Current => containers[containers.Count - 1];
+		private readonly Dictionary<ExcelTable, Block> tableBlocks = new Dictionary<ExcelTable, Block>();
 
 		public ExcelCellsBuilder()
 		{
@@ -71,10 +93,10 @@ namespace RdlEngine.Render.ExcelConverter
 			float left = image.Left?.Points ?? 0;
 			FillAbsolutePosition(image, ref top, ref left);
 
-			top = GetCellAboveRelativePosition(top);
+			top = PositionOnSheet(top);
 
 			img.AbsoluteTop = top;
-			img.AbsoluteLeft = left;
+			img.AbsoluteLeft = Current.Left + left;
 			Images.Add(img);
 		}
 
@@ -88,12 +110,12 @@ namespace RdlEngine.Render.ExcelConverter
 			FillAbsolutePosition(line, ref top, ref left);
 			FillAbsolutePosition(line, ref bottom, ref right);
 
-			top = GetCellAboveRelativePosition(top);
+			top = PositionOnSheet(top);
 			bottom = top + (line.Height?.Points ?? 0);
 
 			l.AbsoluteTop = top;
-			l.AbsoluteLeft = left;
-			l.Right = right;
+			l.AbsoluteLeft = Current.Left + left;
+			l.Right = Current.Left + right;
 			l.Bottom = bottom;
 			l.BorderWidth = borderWidth;
 			Lines.Add(l);
@@ -101,29 +123,128 @@ namespace RdlEngine.Render.ExcelConverter
 
 		public void AddTable(Table table)
 		{
-			CurrentExcelTable = new ExcelTable();
+			var excelTable = new ExcelTable();
 			var tableTop = table.Top?.Points ?? 0;
 			var tableLeft = table.Left?.Points ?? 0;
 
 			FillAbsolutePosition(table, ref tableTop, ref tableLeft);
 
-			CurrentExcelTable.OriginalBottomPosition = tableTop;
+			var block = new Block { DesignedBottom = tableTop, IsRegion = true };
 			if(table.Header != null) {
-				CurrentExcelTable.OriginalBottomPosition += table.Header.TableRows.Items.Sum(x => x.Height.Points);
+				block.DesignedBottom += table.Header.TableRows.Items.Sum(x => x.Height.Points);
 			}
 			if(table.Details != null) {
-				CurrentExcelTable.OriginalBottomPosition += table.Details.TableRows.Items.Sum(x => x.Height.Points);
+				block.DesignedBottom += table.Details.TableRows.Items.Sum(x => x.Height.Points);
 			}
 			if(table.Footer != null) {
-				CurrentExcelTable.OriginalBottomPosition += table.Footer.TableRows.Items.Sum(x => x.Height.Points);
+				block.DesignedBottom += table.Footer.TableRows.Items.Sum(x => x.Height.Points);
 			}
 
-			tableTop = GetCellAboveRelativePosition(tableTop);
-				
-			rowPosition = tableTop;
+			excelTable.RowPosition = PositionOnSheet(tableTop, true);
+			excelTable.Left = Current.Left + tableLeft;
+			excelTable.Table = table;
+			tableBlocks[excelTable] = block;
+			Tables.Add(excelTable);
+			openTables.Push(excelTable);
+		}
 
-			CurrentExcelTable.Table = table;
-			Tables.Add(CurrentExcelTable);
+		public void EndTable()
+		{
+			tableBlocks.Remove(openTables.Pop());
+		}
+
+		/// <summary>
+		/// Starts a table's cell. A textbox in it is written with its row; a rectangle, image, table
+		/// or subreport places what it holds from the cell's corner.
+		/// </summary>
+		public async Task BeginCell(TableCell cell, Row row)
+		{
+			if(HoldsTextbox(cell))
+				return;
+			var table = CurrentExcelTable;
+			containers.Add(new Container {
+				Top = table.RowTop,
+				Left = await ColumnLeft(table, cell.ColIndex, row).ConfigureAwait(false),
+				IsCell = true,
+				RowBottom = table.RowPosition
+			});
+		}
+
+		public void EndCell(TableCell cell)
+		{
+			if(HoldsTextbox(cell))
+				return;
+			var container = Current;
+			containers.RemoveAt(containers.Count - 1);
+			// the next row starts below what the cell came to hold
+			var table = CurrentExcelTable;
+			table.RowPosition = Math.Max(table.RowPosition, container.RowBottom);
+			BlockOf(table).Bottom = table.RowPosition;
+		}
+
+		private static bool HoldsTextbox(TableCell cell) => cell.ReportItems.Items.FirstOrDefault() is Textbox;
+
+		public void BeginSubreport(Subreport subreport)
+		{
+			float top = subreport.Top?.Points ?? 0;
+			float left = subreport.Left?.Points ?? 0;
+			FillAbsolutePosition(subreport, ref top, ref left);
+			containers.Add(new Container {
+				Top = PositionOnSheet(top, true),
+				Left = Current.Left + left,
+				DesignedBottom = top + (subreport.Height?.Points ?? 0)
+			});
+		}
+
+		public void EndSubreport(Subreport subreport)
+		{
+			var container = Current;
+			containers.RemoveAt(containers.Count - 1);
+			float bottom = container.Top + (subreport.Height?.Points ?? 0);
+			foreach(var block in container.Blocks)
+				bottom = Math.Max(bottom, block.Bottom);
+			MakeRoom(bottom);
+			Current.Blocks.Add(new Block { DesignedBottom = container.DesignedBottom, Bottom = bottom, IsRegion = true });
+		}
+
+		// A table's block is in its container from its first row on: one with no rows takes no room.
+		private Block BlockOf(ExcelTable table)
+		{
+			var block = tableBlocks[table];
+			if(!Current.Blocks.Contains(block))
+				Current.Blocks.Add(block);
+			return block;
+		}
+
+		// What is written in a table's cell stands beside that row's other cells, so it moves
+		// nothing down until it needs more room than the row has. Then the row grows by what is
+		// missing, and with it the rows it is nested in.
+		private bool MakeRoom(float bottom)
+		{
+			int cell = containers.FindLastIndex(c => c.IsCell);
+			if(cell < 0)
+				return false;
+			float missing = bottom - containers[cell].RowBottom;
+			if(missing > 0) {
+				float rowBottom = containers[cell].RowBottom;
+				ShiftBottomRows(Rows.Where(x => x.YPosition >= rowBottom).ToList(), missing);
+				for(int i = 0; i <= cell; i++) {
+					if(containers[i].IsCell)
+						containers[i].RowBottom += missing;
+				}
+			}
+			return true;
+		}
+
+		private async Task<float> ColumnLeft(ExcelTable table, int colIndex, Row row)
+		{
+			float left = table.Left;
+			for(int i = 0; i < colIndex; i++) {
+				var columnBefore = table.Table.TableColumns.Items[i];
+				if(!await columnBefore.IsHidden(Report, row).ConfigureAwait(false))
+					left += columnBefore.Width.Points;
+			}
+			return left;
 		}
 
 		private static List<ExcelRow> SectionRowsOf(TableRow tr, ExcelTable table)
@@ -141,16 +262,18 @@ namespace RdlEngine.Render.ExcelConverter
 
 		public async Task AddRow(TableRow tr, Row row)
 		{
-			if(CurrentExcelTable.Table == null) {
-				return;
-			}
+			var table = CurrentExcelTable;
+			var spanning = table.Spanning;
+			float rowPosition = table.RowPosition;
 			float rowHeight = (tr.CanGrow || tr.CanShrink) ? await tr.HeightOfRow(Report, g, row).ConfigureAwait(false) : tr.Height.Points;
 
-			var shiftingRows = Rows.Where(x => x.YPosition >= rowPosition);
-			ShiftBottomRows(shiftingRows, rowHeight);
+			if(!MakeRoom(rowPosition + rowHeight)) {
+				var shiftingRows = Rows.Where(x => x.YPosition >= rowPosition);
+				ShiftBottomRows(shiftingRows, rowHeight);
+			}
 
 			var currentRow = AddRow(rowPosition, rowHeight);
-			SectionRowsOf(tr, CurrentExcelTable).Add(currentRow);
+			SectionRowsOf(tr, table).Add(currentRow);
 
 			// A cell spanning rows reaches down over each row it covers; it is merged over the
 			// rows its height takes in, as a cell spanning columns is over the columns.
@@ -161,40 +284,33 @@ namespace RdlEngine.Render.ExcelConverter
 					continue;
 				}
 				spanCell.OriginalHeight += rowHeight;
-				spanCell.GrowedBottomPosition += rowHeight;
 				if(tr.SpanEnds != null && tr.SpanEnds.Contains(span))
 					spanning.RemoveAt(i);
 			}
 			foreach(var cell in tr.TableCells.Items) {
-				var column = CurrentExcelTable.Table.TableColumns.Items[cell.ColIndex];
+				var column = table.Table.TableColumns.Items[cell.ColIndex];
 				if(await column.IsHidden(Report, row).ConfigureAwait(false))
 					continue;
-				var xPosition = CurrentExcelTable.Table.Left?.Points ?? 0;
-				for(int i = 0; i < cell.ColIndex; i++) {
-					var columnBefore = CurrentExcelTable.Table.TableColumns.Items[i];
-					if(await columnBefore.IsHidden(Report, row).ConfigureAwait(false))
-						continue;
-					xPosition += columnBefore.Width.Points;
-				}
+				var xPosition = await ColumnLeft(table, cell.ColIndex, row).ConfigureAwait(false);
 				var currentColumn = AddColumn(xPosition, column.Width.Points);
 				var cellTextBox = cell.ReportItems.Items.FirstOrDefault();
 				if(cellTextBox == null || (cellTextBox as Textbox) == null) {
 					continue;
 				}
-				string value = await (cellTextBox as Textbox).RunText(Report, row).ConfigureAwait(false);
+				bool hidden = await cellTextBox.IsHidden(Report, row).ConfigureAwait(false);
+				string value = hidden ? "" : await (cellTextBox as Textbox).RunText(Report, row).ConfigureAwait(false);
 				ExcelCell currentCell = new ExcelCell(cellTextBox, value, currentRow, currentColumn);
-				currentCell.ExcelTable = CurrentExcelTable;
+				currentCell.ExcelTable = table;
 				currentCell.OriginalWidth = column.Width.Points;
 				currentCell.OriginalHeight = rowHeight;
 
 				if(cell.ColSpan > 1) {
 					float spanWidth = 0f;
 					for(int i = cell.ColIndex; i < cell.ColIndex + cell.ColSpan; i++) {
-						spanWidth += CurrentExcelTable.Table.TableColumns.Items[i].Width.Points;
+						spanWidth += table.Table.TableColumns.Items[i].Width.Points;
 					}
 					currentCell.OriginalWidth = spanWidth;
 				}
-				currentCell.GrowedBottomPosition = rowPosition + rowHeight;
 				if(cell.RowSpan > 1)
 					spanning.Add((currentCell, cell));
                 await SetCellStyle(currentCell, cellTextBox, row).ConfigureAwait(false);
@@ -202,14 +318,16 @@ namespace RdlEngine.Render.ExcelConverter
 				Cells.Add(currentCell);
 			}
 
-			rowPosition += rowHeight;
-			CurrentExcelTable.GrowedBottomPosition = rowPosition;
+			table.RowTop = rowPosition;
+			table.RowPosition = rowPosition + rowHeight;
+			BlockOf(table).Bottom = table.RowPosition;
 		}
 
+		// Adds what an item is in to its position, up to the container it is measured from
 		private void FillAbsolutePosition(ReportItem reportItem, ref float top, ref float left)
 		{
 			for(ReportLink rl = reportItem.Parent; rl != null; rl = rl.Parent) {
-				if(rl is PageHeader || rl is PageFooter || rl is Body) {
+				if(rl is PageHeader || rl is PageFooter || rl is Body || rl is TableCell) {
 					break;
 				}
 				if((rl is DataRegion || rl is Majorsilence.Reporting.Rdl.Rectangle) && !(rl is CustomReportItem)) {
@@ -238,22 +356,20 @@ namespace RdlEngine.Render.ExcelConverter
 			float width = reportItem.Width.Points;
 
 			FillAbsolutePosition(reportItem, ref topPosition, ref leftPosition);
-			float OriginalBottomPosition = topPosition + reportItem.Height.Points;
-			float bottomPosition = topPosition + height;
-			float rightPosition = leftPosition + width;
+			float designedBottom = topPosition + reportItem.Height.Points;
 
-			topPosition = GetCellAboveRelativePosition(topPosition);
+			topPosition = PositionOnSheet(topPosition);
 
+			MakeRoom(topPosition + height);
 			var currentRow = AddRow(topPosition, height);
-			var currentColumn = AddColumn(leftPosition, width);
+			var currentColumn = AddColumn(Current.Left + leftPosition, width);
 
 			ExcelCell currentCell = new ExcelCell(reportItem, value, currentRow, currentColumn);
-			currentCell.OriginalBottomPosition = OriginalBottomPosition;
             await SetCellStyle(currentCell, reportItem, row).ConfigureAwait(false);
 			await SetTypedValue(currentCell, reportItem, row).ConfigureAwait(false);
 			Cells.Add(currentCell);
 			currentCell.OriginalHeight = height;
-			currentCell.GrowedBottomPosition = topPosition + height;
+			Current.Blocks.Add(new Block { DesignedBottom = designedBottom, Bottom = topPosition + height });
 		}
 
 		private async Task SetTypedValue(ExcelCell excelCell, Textbox textbox, Row row)
@@ -291,32 +407,21 @@ namespace RdlEngine.Render.ExcelConverter
 			excelCell.Style = si ?? new StyleInfo();
 		}
 
-		public float GetCellAboveRelativePosition(float top)
+		// Where something at this position in the current container goes on the sheet: as far below
+		// what stands above it as designed, wherever that came to end.
+		private float PositionOnSheet(float top, bool isRegion = false)
 		{
-			// the cell above (bottom before top) that has grown lowest; the first of equals, as OrderByDescending gave
-			ExcelCell aboveCell = null;
-			foreach (ExcelCell x in Cells)
+			// what is above (its bottom before top) and ends lowest; the first of equals
+			Block above = null;
+			foreach (Block x in Current.Blocks)
 			{
-				if (x.OriginalBottomPosition < top &&
-					(aboveCell == null || Comparer<float>.Default.Compare(x.GrowedBottomPosition, aboveCell.GrowedBottomPosition) > 0))
-					aboveCell = x;
+				if ((x.IsRegion ? isRegion || top > 0 : x.DesignedBottom < top) && (above == null || x.Bottom > above.Bottom))
+					above = x;
 			}
-			if(aboveCell == null) {
-				return top;
+			if(above == null) {
+				return Current.Top + top;
 			}
-
-			float growedPosition = 0f;
-			float deltaOriginPosition = 0f;
-
-			if(aboveCell.ExcelTable != null) {
-				growedPosition = aboveCell.ExcelTable.GrowedBottomPosition;
-				deltaOriginPosition = top - aboveCell.ExcelTable.OriginalBottomPosition;
-			}else {
-				growedPosition = aboveCell.GrowedBottomPosition;
-				deltaOriginPosition = top - aboveCell.OriginalBottomPosition;
-			}
-
-			return growedPosition + (deltaOriginPosition < 0 ? 0 : deltaOriginPosition);
+			return above.Bottom + Math.Max(0f, top - above.DesignedBottom);
 		}
 
 		public ExcelRow AddRow(float top, float height)
@@ -404,6 +509,64 @@ namespace RdlEngine.Render.ExcelConverter
 			return c;
 		}
 
+		/// <summary>
+		/// How many columns to the right and rows down each item's cell is merged over. Excel shows
+		/// nothing of a cell that another is merged over, and takes a file whose merged cells
+		/// overlap for a damaged one. So a box stops before a cell that has something to show, and
+		/// before what another box is merged over; the boxes with something to show go first.
+		/// </summary>
+		public Dictionary<ExcelCell, (int Right, int Bottom)> MergedCells()
+		{
+			var merged = new Dictionary<ExcelCell, (int Right, int Bottom)>();
+			// the boxes that reach over other cells, and the rows they reach; most tables have none
+			var boxes = new List<(ExcelCell Cell, int Row, int Width, int Height)>();
+			var reached = new bool[Rows.Count];
+			for(int i = 0; i < Rows.Count; i++) {
+				foreach(var cell in Rows[i].Cells) {
+					int width = GetRightAttachCells(cell), height = GetBottomAttachCells(cell);
+					if(width == 0 && height == 0)
+						continue;
+					boxes.Add((cell, i, width, height));
+					for(int r = i; r <= i + height && r < reached.Length; r++)
+						reached[r] = true;
+				}
+			}
+			if(boxes.Count == 0)
+				return merged;
+
+			var columnIndexes = new Dictionary<ExcelColumn, int>();
+			for(int i = 0; i < Columns.Count; i++)
+				columnIndexes[Columns[i]] = i;
+			var taken = new HashSet<(int Row, int Column)>();
+			for(int i = 0; i < Rows.Count; i++) {
+				if(!reached[i])
+					continue;
+				foreach(var cell in Rows[i].Cells) {
+					if(HasValue(cell))
+						taken.Add((i, columnIndexes[cell.Column]));
+				}
+			}
+
+			foreach(var (cell, row, width, height) in boxes.OrderByDescending(x => HasValue(x.Cell))) {
+				int column = columnIndexes[cell.Column];
+				if(!HasValue(cell) && taken.Contains((row, column)))
+					continue;	// another box is merged over it
+				int right = 0, bottom = 0;
+				while(right < width && !taken.Contains((row, column + right + 1)))
+					right++;
+				while(bottom < height && !Enumerable.Range(column, right + 1).Any(x => taken.Contains((row + bottom + 1, x))))
+					bottom++;
+				if(right == 0 && bottom == 0)
+					continue;
+				merged[cell] = (right, bottom);
+				for(int r = row; r <= row + bottom; r++) {
+					for(int c = column; c <= column + right; c++)
+						taken.Add((r, c));
+				}
+			}
+			return merged;
+		}
+
 		private ExcelRow GetRowAtPosition(float yPositionPoints)
 		{
 			return Rows.FirstOrDefault(y => Math.Abs(y.YPosition - yPositionPoints) <= Tolerance);
@@ -453,10 +616,10 @@ namespace RdlEngine.Render.ExcelConverter
 			var BTop = B.Row.YPosition;
 			var BBottom = B.Row.YPosition + B.OriginalHeight;
 
-			return ResolveIntersectionConflict(A, BLeft, BRight, BTop, BBottom);
+			return ResolveIntersectionConflict(A, BLeft, BRight, BTop, BBottom, B);
 		}
 
-		private bool ResolveIntersectionConflict(ExcelCell A, float BLeft, float BRight, float BTop, float BBottom)
+		private bool ResolveIntersectionConflict(ExcelCell A, float BLeft, float BRight, float BTop, float BBottom, ExcelCell B)
 		{
 			if(A == null) {
 				return false;
@@ -581,15 +744,58 @@ namespace RdlEngine.Render.ExcelConverter
 			   && (BLeft < ALeft || leftEqualPosition) 
 			   && (BRight > ARight || rightEqualPosition)
 			   && (BBottom > ABottom || bottomEqualPosition)) {
-				//delete A
-				RemoveCell(A);
-				if(!A.Column.Cells.Any()) {
-					Columns.Remove(A.Column);
+				if(HasValue(A)) {
+					//A has something to show, so B gives way: all of it when it is empty, or else what is below or right of A's corner
+					if(!HasValue(B))
+						DeleteCell(B);
+					else if(!topEqualPosition)
+						CutCellHeight(B, ATop);
+					else if(!leftEqualPosition)
+						CutCellWidthFromRight(B, ALeft);
+					return true;	//at the same corner they become one cell, see JoinCellsInOnePlace
 				}
+				DeleteCell(A);
 				return true;
 			}
 
 			return false;
+		}
+
+		private static bool HasValue(ExcelCell cell) => !string.IsNullOrEmpty(cell.Value);
+
+		private void DeleteCell(ExcelCell cell)
+		{
+			RemoveCell(cell);
+			if(!cell.Column.Cells.Any()) {
+				Columns.Remove(cell.Column);
+			}
+		}
+
+		// Items at the same corner, or in columns too narrow to tell apart, fall in one cell of the
+		// sheet, which can be written once: with what each of them shows.
+		private void JoinCellsInOnePlace()
+		{
+			var places = new Dictionary<ExcelColumn, ExcelCell>();
+			foreach(var row in Rows) {
+				places.Clear();
+				for(int i = 0; i < row.Cells.Count; i++) {
+					var cell = row.Cells[i];
+					if(places.TryAdd(cell.Column, cell))
+						continue;
+					var first = places[cell.Column];
+					if(!HasValue(first)) {
+						RemoveCell(first);
+						places[cell.Column] = cell;
+					} else {
+						if(HasValue(cell) && cell.Value != first.Value) {
+							first.Value += " " + cell.Value;
+							first.TypedValue = null;
+						}
+						RemoveCell(cell);
+					}
+					i--;	// one of the row's cells is gone
+				}
+			}
 		}
 
 		private void CutCellWidthFromLeft(ExcelCell cell, float toPos)
@@ -713,6 +919,7 @@ namespace RdlEngine.Render.ExcelConverter
 				var dCount = i - (count - Cells.Count);
 				i = dCount < 0 ? 0 : dCount;
 			}
+			JoinCellsInOnePlace();
 		}
 
 		private void ShiftBottomRows(IEnumerable<ExcelRow> rows, float yOffset)

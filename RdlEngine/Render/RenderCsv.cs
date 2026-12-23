@@ -228,6 +228,8 @@ namespace Majorsilence.Reporting.Rdl
             return Task.CompletedTask;
         }	
         
+        // A line is a record of the main report. What a subreport holds is left out, as Crystal
+        // Reports leaves it out of its CSV: it would be lines of another shape among them.
         public Task Subreport(Subreport s, Row r)
         {
             return Task.CompletedTask;
