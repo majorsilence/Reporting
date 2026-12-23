@@ -8,12 +8,13 @@ using System.Threading.Tasks;
 using System.Xml.Linq;
 using Majorsilence.Reporting.Rdl;
 using NUnit.Framework;
+using ReportTests.Utils;
 
 namespace ReportTests
 {
     /// <summary>
-    /// What a subreport holds is in the RTF and Excel output, where the subreport stands: in the
-    /// body, or in each detail row of a table. Both used to leave it out, as if it were empty.
+    /// What a subreport holds is in the RTF, Word and Excel output, where the subreport stands: in
+    /// the body, or in each detail row of a table. They used to leave it out, as if it were empty.
     /// CSV holds the main report's own values only.
     /// </summary>
     [TestFixture]
@@ -97,10 +98,10 @@ namespace ReportTests
             """;
 
         // A row for each team, laid out in a rectangle: its name, and the people in it below.
-        private string TeamTable(string visibility = "") => Main($"""
+        private string TeamTable(string visibility = "", string rowVisibility = "") => Main($"""
             <Table Name="TeamList"><DataSetName>Teams</DataSetName><Top>20pt</Top><Left>0pt</Left>
               <TableColumns><TableColumn><Width>300pt</Width></TableColumn><TableColumn><Width>100pt</Width></TableColumn></TableColumns>
-              <Details><TableRows><TableRow><Height>80pt</Height><TableCells>
+              <Details>{rowVisibility}<TableRows><TableRow><Height>80pt</Height><TableCells>
                 <TableCell><ReportItems><Rectangle Name="R"><ReportItems>
                   <Textbox Name="Team"><Top>0pt</Top><Left>0pt</Left><Width>150pt</Width><Height>12pt</Height><Value>="TEAM " &amp; Fields!Team.Value</Value></Textbox>
                   {Subreport("=Fields!Team.Value", visibility: visibility)}
@@ -125,6 +126,34 @@ namespace ReportTests
         }
 
         private async Task<string> Rtf(string rdl) => File.ReadAllText(await Render(rdl, OutputPresentationType.RTF));
+
+        private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+        // The body of the Word document, once it is one Word opens as it was written: a cell that
+        // does not end with a paragraph is a damaged file to Word, and two tables with nothing
+        // between them are joined into one.
+        private async Task<XElement> Word(string rdl)
+        {
+            string path = await Render(rdl, OutputPresentationType.Word);
+            using (var file = File.OpenRead(path))
+                Assert.That(OpenXmlUtils.ValidateWordprocessingDocument(file), Is.True);
+
+            using var zip = ZipFile.OpenRead(path);
+            using var stream = zip.GetEntry("word/document.xml").Open();
+            var body = XDocument.Load(stream).Root.Element(W + "body");
+            Assert.Multiple(() =>
+            {
+                Assert.That(body.Descendants(W + "tc").Select(c => c.Elements().Last().Name), Is.All.EqualTo(W + "p"),
+                    "a cell does not end with a paragraph");
+                Assert.That(body.Descendants(W + "tbl").Select(t => t.ElementsAfterSelf().FirstOrDefault()?.Name), Has.None.EqualTo(W + "tbl"),
+                    "two tables have nothing between them");
+            });
+            return body;
+        }
+
+        // The text of each paragraph that has any, in the order it stands
+        private static string[] Texts(XElement part) =>
+            part.Descendants(W + "p").Select(p => p.Value).Where(t => t.Length > 0).ToArray();
 
         private static (int Row, int Column) At(string reference)
         {
@@ -219,6 +248,72 @@ namespace ReportTests
             Assert.That(rtf, Does.Match(@"TEAM RED\}\\cell\{[^}]*BESIDE RED\}\\cell\\row"));
         }
 
+        [Test]
+        public async Task Word_ASubreportInTheBody_PrintsWhereItStands()
+        {
+            // its last item is a table, and so is the first thing after the second one
+            var body = await Word(Main(Text("Above", "ABOVE", "0pt") + Subreport("RED") + Text("Below", "BELOW", "80pt")
+                + Subreport("BLUE", "100pt").Replace("Name=\"Sub\"", "Name=\"Sub2\"")
+                + """
+                <Table Name="Last"><DataSetName>Teams</DataSetName><Top>160pt</Top><Left>0pt</Left>
+                  <TableColumns><TableColumn><Width>100pt</Width></TableColumn></TableColumns>
+                  <Details><TableRows><TableRow><Height>12pt</Height><TableCells>
+                    <TableCell><ReportItems><Textbox Name="L"><Value>="LAST " &amp; Fields!Team.Value</Value></Textbox></ReportItems></TableCell>
+                  </TableCells></TableRow></TableRows></Details>
+                </Table>
+                """));
+
+            Assert.That(Texts(body), Is.EqualTo(new[]
+            {
+                "ABOVE", "PEOPLE OF RED", "TITLE-1", "TITLE-2", "ANN", "SHOWN", "BOB", "CAT", "SHOWN",
+                "BELOW", "PEOPLE OF BLUE", "TITLE-1", "TITLE-2", "DAN", "SHOWN", "LAST RED", "LAST BLUE"
+            }));
+            Assert.That(body.Elements(W + "tbl").Select(t => t.Elements(W + "tr").Count()), Is.EqualTo(new[] { 3, 1, 2 }));
+        }
+
+        [Test]
+        public async Task Word_ASubreportInATablesCell_IsANestedTable()
+        {
+            var body = await Word(TeamTable());
+
+            var rows = body.Elements(W + "tbl").Single().Elements(W + "tr").Select(r => r.Elements(W + "tc").ToList()).ToList();
+            Assert.That(rows.Select(cells => cells.Count), Is.EqualTo(new[] { 2, 2 }), "a row for each team, its two cells");
+            Assert.Multiple(() =>
+            {
+                Assert.That(Texts(rows[0][0]), Is.EqualTo(new[] { "TEAM RED", "PEOPLE OF RED", "TITLE-1", "TITLE-2", "ANN", "SHOWN", "BOB", "CAT", "SHOWN" }));
+                Assert.That(Texts(rows[0][1]), Is.EqualTo(new[] { "BESIDE RED" }));
+                Assert.That(Texts(rows[1][0]), Is.EqualTo(new[] { "TEAM BLUE", "PEOPLE OF BLUE", "TITLE-1", "TITLE-2", "DAN", "SHOWN" }));
+                Assert.That(Texts(rows[1][1]), Is.EqualTo(new[] { "BESIDE BLUE" }));
+                Assert.That(rows.Select(cells => cells[0].Elements(W + "tbl").Single().Elements(W + "tr").Count()), Is.EqualTo(new[] { 3, 1 }),
+                    "a nested row for each person");
+            });
+        }
+
+        // The paragraph Word needs after the nested table is not a blank line in every row
+        [Test]
+        public async Task Word_ACellEndingWithASubreportsTable_HasNoBlankLineBelowIt()
+        {
+            var body = await Word(TeamTable());
+
+            var nestedTables = body.Descendants(W + "tc").Elements(W + "tbl").ToList();
+            Assert.That(nestedTables, Has.Count.EqualTo(2));
+            foreach (var nested in nestedTables)
+            {
+                var spacing = nested.ElementsAfterSelf().Single().Element(W + "pPr")?.Element(W + "spacing");
+                Assert.That(spacing?.Attribute(W + "lineRule")?.Value, Is.EqualTo("exact"));
+                Assert.That((int)spacing.Attribute(W + "line"), Is.LessThanOrEqualTo(20), "twips");
+            }
+        }
+
+        [Test]
+        public async Task Word_ASubreportInAHiddenRow_IsLeftOutWithIt()
+        {
+            var body = await Word(TeamTable(rowVisibility: "<Visibility><Hidden>=Fields!Team.Value = \"BLUE\"</Hidden></Visibility>"));
+
+            Assert.That(Texts(body), Is.EqualTo(new[]
+                { "TEAM RED", "PEOPLE OF RED", "TITLE-1", "TITLE-2", "ANN", "SHOWN", "BOB", "CAT", "SHOWN", "BESIDE RED" }));
+        }
+
         [TestCase(OutputPresentationType.Excel2007)]
         [TestCase(OutputPresentationType.Excel2007DataOnly)]
         public async Task Excel_ASubreportInTheBody_PrintsWhereItStands(OutputPresentationType type)
@@ -285,6 +380,7 @@ namespace ReportTests
         }
 
         [TestCase(OutputPresentationType.RTF)]
+        [TestCase(OutputPresentationType.Word)]
         [TestCase(OutputPresentationType.Excel2007)]
         [TestCase(OutputPresentationType.Excel2007DataOnly)]
         public async Task AHiddenSubreport_IsLeftOut(OutputPresentationType type)
@@ -292,9 +388,12 @@ namespace ReportTests
             string rdl = Main(Text("Above", "ABOVE", "0pt") + Subreport("RED", visibility: Hidden)
                 + $"<Rectangle Name=\"Box\"><Top>80pt</Top><Left>0pt</Left><Width>300pt</Width><Height>80pt</Height>{Hidden}<ReportItems>"
                 + Subreport("BLUE").Replace("Name=\"Sub\"", "Name=\"Sub2\"") + "</ReportItems></Rectangle>");
-            string output = type == OutputPresentationType.RTF
-                ? await Rtf(rdl)
-                : string.Join("|", (await Sheet(rdl, type)).Select(c => c.Text));
+            string output = type switch
+            {
+                OutputPresentationType.RTF => await Rtf(rdl),
+                OutputPresentationType.Word => string.Join("|", Texts(await Word(rdl))),
+                _ => string.Join("|", (await Sheet(rdl, type)).Select(c => c.Text))
+            };
 
             Assert.That(output, Does.Contain("ABOVE"));
             Assert.That(output, Does.Not.Contain("PEOPLE OF"));
