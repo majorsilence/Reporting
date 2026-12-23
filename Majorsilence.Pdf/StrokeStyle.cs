@@ -19,6 +19,8 @@ namespace Majorsilence.Pdf
         public float     Width     { get; private set; } = 1f;
         public PdfColor  Color     { get; private set; } = PdfColor.Black;
         public LineStyle LineStyle { get; private set; } = LineStyle.Solid;
+        /// <summary>The lengths in points of a <see cref="Pdf.LineStyle.Dashed"/> line's dashes and gaps.</summary>
+        public (float Dash, float Gap) DashPattern { get; private set; } = (6f, 3f);
         /// <summary>Stroke opacity: 0.0 = fully transparent, 1.0 = fully opaque (default).</summary>
         public float     Opacity   { get; private set; } = 1f;
 
@@ -32,6 +34,8 @@ namespace Majorsilence.Pdf
         public StrokeStyle WithWidth(float width)        { var s = Clone(); s.Width     = width;  return s; }
         public StrokeStyle WithColor(PdfColor color)     { var s = Clone(); s.Color     = color;  return s; }
         public StrokeStyle WithLineStyle(LineStyle style) { var s = Clone(); s.LineStyle = style;  return s; }
+        /// <summary>The same style with a <see cref="Pdf.LineStyle.Dashed"/> line's dashes and gaps of these lengths, in points.</summary>
+        public StrokeStyle WithDashPattern(float dash, float gap) { var s = Clone(); s.DashPattern = (dash, gap); return s; }
         public StrokeStyle Solid()                       { var s = Clone(); s.LineStyle = Pdf.LineStyle.Solid;  return s; }
         public StrokeStyle Dashed()                      { var s = Clone(); s.LineStyle = Pdf.LineStyle.Dashed; return s; }
         public StrokeStyle Dotted()                      { var s = Clone(); s.LineStyle = Pdf.LineStyle.Dotted; return s; }

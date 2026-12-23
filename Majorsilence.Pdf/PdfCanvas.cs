@@ -1305,7 +1305,7 @@ namespace Majorsilence.Pdf
             }
             AppendColor(sb, style.Color, opacity).Append(" RG\n");
             sb.AppendNum(style.Width).Append(" w\n");
-            AppendDash(style.LineStyle);
+            AppendDash(style.LineStyle, style.DashPattern);
         }
 
         private void AppendShapeState(ShapeStyle style)
@@ -1333,7 +1333,7 @@ namespace Majorsilence.Pdf
             {
                 AppendColor(sb, style.StrokeColor!.Value, strokeOpacity).Append(" RG\n");
                 sb.AppendNum(style.StrokeWidth).Append(" w\n");
-                AppendDash(style.LineStyle);
+                AppendDash(style.LineStyle, style.DashPattern);
             }
         }
 
@@ -1352,11 +1352,11 @@ namespace Majorsilence.Pdf
 
         private static bool NeedsWrap(StrokeStyle style) => style.Opacity < 0.9999f;
 
-        private void AppendDash(LineStyle ls)
+        private void AppendDash(LineStyle ls, (float Dash, float Gap) dashed)
         {
             switch (ls)
             {
-                case LineStyle.Dashed: Content.Append("[6 3] 0 d\n"); break;
+                case LineStyle.Dashed: Content.Append("[").AppendNum(dashed.Dash).Append(" ").AppendNum(dashed.Gap).Append("] 0 d\n"); break;
                 case LineStyle.Dotted: Content.Append("[1 3] 0 d\n"); break;
                 default: Content.Append("[] 0 d\n"); break;
             }

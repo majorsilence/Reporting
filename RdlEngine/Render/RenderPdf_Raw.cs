@@ -84,6 +84,8 @@ namespace Majorsilence.Reporting.Rdl
             Report r = base.Report();
             _kerning = r.ReportDefinition?.Kerning ?? false;
             _unkerned = r.ReportDefinition?.UnkernedCharacters;
+            _dashPattern = r.ReportDefinition?.DashPattern;
+            _hairlineDashPattern = r.ReportDefinition?.HairlineDashPattern ?? _dashPattern;
             _doc = PdfDocument.Create()
                 .WithAuthor(r.Author ?? "")
                 .WithTitle(r.Name   ?? "")
@@ -153,6 +155,8 @@ namespace Majorsilence.Reporting.Rdl
                     .WithWidth(width)
                     .WithColor(PdfColor.FromRgb(c.R, c.G, c.B))
                     .WithLineStyle(line);
+                if (DashPatternOf(width) is { } dashes)
+                    stroke = stroke.WithDashPattern(dashes.Dash, dashes.Gap);
                 _strokeStyles[key] = stroke;
             }
             _currentPage.DrawLine(x, y, x2, y2, stroke);
@@ -1157,6 +1161,8 @@ namespace Majorsilence.Reporting.Rdl
                 var sc = si.BColorTop;
                 style = style.WithStroke(PdfColor.FromRgb(sc.R, sc.G, sc.B), si.BWidthTop)
                              .WithLineStyle(ConvertLineStyle(si.BStyleTop));
+                if (DashPatternOf(si.BWidthTop) is { } dashes)
+                    style = style.WithDashPattern(dashes.Dash, dashes.Gap);
             }
             return style;
         }
@@ -1168,20 +1174,24 @@ namespace Majorsilence.Reporting.Rdl
             AddEdge(x,  y,  xr, y,  si.BWidthTop,    si.BColorTop,    si.BStyleTop);
             AddEdge(xr, y,  xr, yb, si.BWidthRight,  si.BColorRight,  si.BStyleRight);
             AddEdge(x,  y,  x,  yb, si.BWidthLeft,   si.BColorLeft,   si.BStyleLeft);
-            AddEdge(x,  yb, xr, yb, si.BWidthBottom, si.BColorBottom, si.BStyleBottom);
+            // A report that sets its dashes has a bottom edge's start at the right (ReportDefn.DashPattern).
+            AddEdge(x,  yb, xr, yb, si.BWidthBottom, si.BColorBottom, si.BStyleBottom,
+                fromEnd: _dashPattern != null && si.BStyleBottom == BorderStyleEnum.Dashed);
         }
 
         // One edge of a border. Its line is centred on the edge and runs half its width past each
         // end, so that two edges meet in a square corner; stopped at the corner, each left half a
         // line's width of it open.
-        private void AddEdge(float x, float y, float x2, float y2, float width, System.Drawing.Color c, BorderStyleEnum style)
+        private void AddEdge(float x, float y, float x2, float y2, float width, System.Drawing.Color c, BorderStyleEnum style,
+            bool fromEnd = false)
         {
             if (style == BorderStyleEnum.None || width <= 0) return;
             float end = DoubleBorder.TrySplit(style, width, x, y, x2, y2, out float lineWidth, out _, out _)
                 ? lineWidth / 2 : width / 2;
             if (y == y2) { x -= end; x2 += end; }
             else { y -= end; y2 += end; }
-            AddLine(x, y, x2, y2, width, c, style);
+            if (fromEnd) AddLine(x2, y2, x, y, width, c, style);
+            else AddLine(x, y, x2, y2, width, c, style);
         }
 
         private void AddAnnotations(float x, float y, float height, float width,
@@ -1192,6 +1202,12 @@ namespace Majorsilence.Reporting.Rdl
             if (!string.IsNullOrEmpty(url))
                 _currentPage.AddLink(x, y, width, height, url);
         }
+
+        // The dash and gap lengths the report sets, and those for its hairlines (ReportDefn.DashPattern);
+        // null for the PDF writer's own.
+        private (float Dash, float Gap)? _dashPattern, _hairlineDashPattern;
+
+        private (float Dash, float Gap)? DashPatternOf(float width) => width < 0.5f ? _hairlineDashPattern : _dashPattern;
 
         private static LineStyle ConvertLineStyle(BorderStyleEnum ls)
         {
