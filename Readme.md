@@ -178,6 +178,8 @@ dotnet build/build.cs -- --target=Package           # release zips and NuGet pac
 The full list of targets is at the top of `build/build.cs`. Most of the solution also targets net11.0, so a full
 build needs the .NET 11 SDK installed alongside 10.
 
+Pushing again to a pull request or branch cancels the CI runs still going for the commit before it.
+
 ## Branches and releases
 
 Versions are `year.release.build`.
