@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Xml;
 using System.Collections;
 using System.Globalization;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace Majorsilence.Reporting.Rdl
@@ -59,9 +58,6 @@ namespace Majorsilence.Reporting.Rdl
             internal MatrixRows MatrixRows;
             internal MatrixColumns MatrixColumns;
         }
-
-        static string nullterminal = '\ufffe'.ToString();
-        static string terminal = '\uffff'.ToString();
 
         /// <summary>For a Tablix run as a pivot (TablixPivot), which builds its grid itself.</summary>
         protected Matrix(ReportDefn r, ReportLink p, XmlNode xNode, bool tablix) : base(r, p, xNode)
@@ -802,26 +798,40 @@ namespace Majorsilence.Reporting.Rdl
             int maxRows = _ColumnGroupings.Items.Count; // maximum # of rows in matrix
                                                         // at left we need a column per row grouping
 
-            MatrixEntry mcg = new MatrixEntry(null, "", null, _Data.Data.Count);
+            MatrixEntry mcg = new MatrixEntry(null, 0, null, _Data.Data.Count);
             _ColumnGroupings.SetME(rpt, mcg);
             mcg.FirstRow = 0;
             mcg.LastRow = _Data.Data.Count - 1;
             mcg.Rows = new BitArray(_Data.Data.Count, true);    // all data
 
-            MatrixEntry mrg = new MatrixEntry(null, "", null, _Data.Data.Count);
+            MatrixEntry mrg = new MatrixEntry(null, 0, null, _Data.Data.Count);
             _RowGroupings.SetME(rpt, mrg);
             mrg.FirstRow = 0;
             mrg.LastRow = _Data.Data.Count - 1;
             mrg.Rows = new BitArray(_Data.Data.Count, true);        // all data
 
+            // Which rows are in one instance of each group; null for static columns and rows
+            var columnInstances = new int[_ColumnGroupings.Items.Count][];
+            for (int i = 0; i < columnInstances.Length; i++)
+            {
+                if (_ColumnGroupings.Items[i].StaticColumns == null)
+                    columnInstances[i] = await GroupInstances.NumberAsync(rpt, _Data.Data, _ColumnGroupings.Items[i].DynamicColumns.Grouping).ConfigureAwait(false);
+            }
+            var rowInstances = new int[_RowGroupings.Items.Count][];
+            for (int i = 0; i < rowInstances.Length; i++)
+            {
+                if (_RowGroupings.Items[i].StaticRows == null)
+                    rowInstances[i] = await GroupInstances.NumberAsync(rpt, _Data.Data, _RowGroupings.Items[i].DynamicRows.Grouping).ConfigureAwait(false);
+            }
+
             int iRow = 0;               // row counter
             foreach (Row r in _Data.Data)
             {
                 // Handle the column values
-                maxColumns = await HandleColumnGrouping(rpt, wc, _Data, r, mcg, 0, iRow, maxColumns).ConfigureAwait(false);
+                maxColumns = HandleColumnGrouping(columnInstances, _Data, r, mcg, 0, iRow, maxColumns);
 
                 // Handle the row values
-                maxRows = await HandleRowGrouping(rpt, wc, _Data, r, mrg, 0, iRow, maxRows).ConfigureAwait(false);
+                maxRows = HandleRowGrouping(rowInstances, _Data, r, mrg, 0, iRow, maxRows);
 
                 iRow++;
             }
@@ -959,28 +969,25 @@ namespace Majorsilence.Reporting.Rdl
             }
         }
 
-        async Task<int> HandleRowGrouping(Report rpt, WorkClass wc, Rows rows, Row r, MatrixEntry m, int rgi, int iRow, int maxRows)
+        int HandleRowGrouping(int[][] instances, Rows rows, Row r, MatrixEntry m, int rgi, int iRow, int maxRows)
         {
             while (rgi < _RowGroupings.Items.Count)
             {
                 RowGrouping rg = _RowGroupings.Items[rgi] as RowGrouping;
-                Grouping grp = null;
-                string result;
 
                 if (rg.StaticRows != null)  // handle static rows
                 {
                     for (int sri = 0; sri < rg.StaticRows.Items.Count; sri++)
                     {
-                        result = Convert.ToChar(Convert.ToInt32('a') + sri).ToString() + terminal;  // static row; put all data in it
                         StaticRow sr = rg.StaticRows.Items[sri] as StaticRow;
                         MatrixEntry ame;
-                        m.HashData.TryGetValue(result, out ame);
+                        m.HashData.TryGetValue(sri, out ame);      // static row; put all data in it
                         if (ame == null)
                         {
-                            ame = new MatrixEntry(r, result, m, rows.Data.Count);
+                            ame = new MatrixEntry(r, sri, m, rows.Data.Count);
                             ame.RowGroup = rg;
                             ame.StaticRow = sri;
-                            m.HashData.Add(result, ame);
+                            m.HashData.Add(sri, ame);
                             if (rg == LastRg)       // Add a row when we add data at lowest level
                                 maxRows++;
                         }
@@ -988,25 +995,13 @@ namespace Majorsilence.Reporting.Rdl
                         // Logic in FirstRow and Last row determine whether value gets set
                         ame.FirstRow = iRow;
                         ame.LastRow = iRow;
-                        maxRows = await HandleRowGrouping(rpt, wc, rows, r, ame, rgi + 1, iRow, maxRows).ConfigureAwait(false);
+                        maxRows = HandleRowGrouping(instances, rows, r, ame, rgi + 1, iRow, maxRows);
                     }
                     break;  // handled ones below it recursively
                 }
                 else                            // handle dynamic columns
                 {
-                    grp = rg.DynamicRows.Grouping;
-
-                    StringBuilder sb = new StringBuilder();
-                    foreach (GroupExpression ge in grp.GroupExpressions.Items)
-                    {
-                        string temp = await ge.Expression.EvaluateString(rpt, r).ConfigureAwait(false);
-                        if (temp == null || temp == "")
-                            sb.Append(nullterminal);
-                        else
-                            sb.Append(temp);
-                        sb.Append(terminal);        // mark end of group 
-                    }
-                    result = sb.ToString();
+                    int result = instances[rgi][iRow];
 
                     MatrixEntry ame;
                     m.HashData.TryGetValue(result, out ame);
@@ -1030,28 +1025,25 @@ namespace Majorsilence.Reporting.Rdl
             return maxRows;
         }
 
-        async Task<int> HandleColumnGrouping(Report rpt, WorkClass wc, Rows rows, Row r, MatrixEntry m, int cgi, int iRow, int maxColumns)
+        int HandleColumnGrouping(int[][] instances, Rows rows, Row r, MatrixEntry m, int cgi, int iRow, int maxColumns)
         {
             while (cgi < _ColumnGroupings.Items.Count)
             {
                 ColumnGrouping cg = _ColumnGroupings.Items[cgi] as ColumnGrouping;
-                Grouping grp = null;
-                string result;
 
                 if (cg.StaticColumns != null)   // handle static columns
                 {
                     for (int sci = 0; sci < cg.StaticColumns.Items.Count; sci++)
                     {
-                        result = Convert.ToChar(Convert.ToInt32('a') + sci).ToString() + terminal;  // static column; put all data in it
                         StaticColumn sc = cg.StaticColumns.Items[sci] as StaticColumn;
                         MatrixEntry ame;
-                        m.HashData.TryGetValue(result, out ame);
+                        m.HashData.TryGetValue(sci, out ame);      // static column; put all data in it
                         if (ame == null)
                         {
-                            ame = new MatrixEntry(r, result, m, rows.Data.Count);
+                            ame = new MatrixEntry(r, sci, m, rows.Data.Count);
                             ame.ColumnGroup = cg;
                             ame.StaticColumn = sci;
-                            m.HashData.Add(result, ame);
+                            m.HashData.Add(sci, ame);
                             if (cg == LastCg)       // Add a column when we add data at lowest level
                                 maxColumns++;
                         }
@@ -1059,25 +1051,13 @@ namespace Majorsilence.Reporting.Rdl
                         // Logic in FirstRow and Last row determine whether value gets set
                         ame.FirstRow = iRow;
                         ame.LastRow = iRow;
-                        maxColumns = await HandleColumnGrouping(rpt, wc, rows, r, ame, cgi + 1, iRow, maxColumns).ConfigureAwait(false);
+                        maxColumns = HandleColumnGrouping(instances, rows, r, ame, cgi + 1, iRow, maxColumns);
                     }
                     break;  // handled ones below it recursively
                 }
                 else                            // handle dynamic columns
                 {
-                    grp = cg.DynamicColumns.Grouping;
-
-                    StringBuilder sb = new StringBuilder();
-                    foreach (GroupExpression ge in grp.GroupExpressions.Items)
-                    {
-                        string temp = await ge.Expression.EvaluateString(rpt, r).ConfigureAwait(false);
-                        if (temp == null || temp == "")
-                            sb.Append(nullterminal);
-                        else
-                            sb.Append(temp);
-                        sb.Append(terminal);        // mark end of group 
-                    }
-                    result = sb.ToString();
+                    int result = instances[cgi][iRow];
 
                     MatrixEntry ame;
                     m.HashData.TryGetValue(result, out ame);

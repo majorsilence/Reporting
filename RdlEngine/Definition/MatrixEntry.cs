@@ -13,9 +13,9 @@ namespace Majorsilence.Reporting.Rdl
     internal class MatrixEntry
     {
         Row _r;                 // needed for sort
-        Dictionary<string, MatrixEntry> _HashData;  // Hash table of data values
+        Dictionary<int, MatrixEntry> _HashData;  // the entries inside this one, by their _hash
         List<MatrixEntry> _SortedData;	//  Sorted List version of the data 
-        string _hash;           // item that is used for hash
+        int _hash;              // dynamic: the number of the group's instance (GroupInstances); static: of the row or column
         BitArray _Rows;         // rows 
         MatrixEntry _Parent;    // parent
         ColumnGrouping _ColumnGroup;    //   Column grouping
@@ -27,11 +27,11 @@ namespace Majorsilence.Reporting.Rdl
         int _StaticRow = 0;     // this is the index to which row to use (always 0 when dynamic)
         Rows _Data;             // set dynamically when needed
 
-        internal MatrixEntry(Row r, string hash, MatrixEntry p, int rowCount)
+        internal MatrixEntry(Row r, int hash, MatrixEntry p, int rowCount)
         {
             _r = r;
             _hash = hash;
-            _HashData = new Dictionary<string, MatrixEntry>();
+            _HashData = new Dictionary<int, MatrixEntry>();
             _ColumnGroup = null;
             _RowGroup = null;
             _SortedData = null;
@@ -43,7 +43,7 @@ namespace Majorsilence.Reporting.Rdl
             _LastRow = -1;
         }
 
-        internal Dictionary<string, MatrixEntry> HashData
+        internal Dictionary<int, MatrixEntry> HashData
         {
             get { return _HashData; }
         }
@@ -54,7 +54,7 @@ namespace Majorsilence.Reporting.Rdl
             set { _Data = value; }
         }
 
-        internal string HashItem
+        internal int HashItem
         {
             get { return _hash; }
         }
@@ -258,7 +258,7 @@ namespace Majorsilence.Reporting.Rdl
             if (sorting == null || sorting.Count == 0)
             {
                 Grouping grouping = list[0].RowGroup?.DynamicRows?.Grouping ?? list[0].ColumnGroup?.DynamicColumns?.Grouping;
-                if (grouping == null)   // static rows or columns: their hash text numbers them
+                if (grouping == null)   // static rows or columns: as they are written
                     list.Sort((a, b) => a.HashItem.CompareTo(b.HashItem));
                 else
                     await GroupValueOrder.SortAsync(rpt, list, grouping, me => me.R).ConfigureAwait(false);
@@ -346,9 +346,70 @@ namespace Majorsilence.Reporting.Rdl
     }
 
     /// <summary>
+    /// Which rows are in one instance of a matrix's or pivot's group: those whose group expressions have the same
+    /// values, as in a table. Not the same text: that leaves out the fraction of a time's seconds, so it puts rows
+    /// of different times together, and keeps the scale of a decimal, so it sets 1.0 and 1.00 apart.
+    /// </summary>
+    static class GroupInstances
+    {
+        /// <returns>The number of each row's instance, counted from 0 in the order they are met.</returns>
+        internal static async Task<int[]> NumberAsync(Report rpt, List<Row> rows, Grouping grouping)
+        {
+            var numbers = new int[rows.Count];
+            var values = new object[rows.Count];
+            foreach (GroupExpression by in grouping.GroupExpressions.Items)
+            {
+                for (int i = 0; i < values.Length; i++)
+                {
+                    if (!by.Expression.TryEvaluate(rpt, rows[i], out values[i]))
+                        values[i] = await by.Expression.Evaluate(rpt, rows[i]).ConfigureAwait(false);
+                }
+                MakeEquatable(values);
+
+                // An instance of the expressions up to this one: an instance of those before it, and a value.
+                var instances = new Dictionary<(int, object), int>();
+                for (int i = 0; i < values.Length; i++)
+                {
+                    if (!instances.TryGetValue((numbers[i], values[i]), out int number))
+                        instances.Add((numbers[i], values[i]), number = instances.Count);
+                    numbers[i] = number;
+                }
+            }
+            return numbers;
+        }
+
+        // Unlike a table, a matrix has always had one group for the nulls and the empty texts: both print as a
+        // blank heading. The values of an expression are nearly always of one type; where they are not (JSON has
+        // longs and doubles in one column), or have no order of their own, their texts are compared.
+        private static void MakeEquatable(object[] values)
+        {
+            Type type = null;
+            bool same = true;
+            for (int i = 0; i < values.Length; i++)
+            {
+                object v = values[i];
+                if (v is DBNull or "" or double.NaN)    // NaN is a null number
+                    values[i] = null;
+                else if (v != null)
+                {
+                    type ??= v.GetType();
+                    same &= v.GetType() == type && v is IComparable;
+                }
+            }
+            if (same)
+                return;
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (values[i] != null)
+                    values[i] = Convert.ToString(values[i]);
+            }
+        }
+    }
+
+    /// <summary>
     /// The order a matrix or pivot prints the instances of a group in when nothing sorts them: by the values
     /// of the group's expressions, the first expression first and nulls before all else, as a table orders its
-    /// groups. Not by the text an instance is keyed by, which puts 10 before 9 and "g10" before "g1".
+    /// groups. Not by their text, which puts 10 before 9.
     /// </summary>
     static class GroupValueOrder
     {
