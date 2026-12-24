@@ -1082,8 +1082,7 @@ namespace ReportTests
 
             var written = First (doc, "Details");
             var hidden = new[] { written["TableRows"]["TableRow"], written }.Select (e => e["Visibility"]?["Hidden"].InnerText);
-            // Without a Visibility of its own, the row takes the Details': there is one row to hide.
-            Assert.That (hidden, Is.EqualTo (row == "" ? new[] { "=2", null } : new[] { "=1", details == "" ? null : "=2" }));
+            Assert.That (hidden, Is.EqualTo (new[] { row == "" ? null : "=1", details == "" ? null : "=2" }));
         }
 
         /// <summary>A pivot with a "Sales" heading member above the Year group on the column axis.</summary>

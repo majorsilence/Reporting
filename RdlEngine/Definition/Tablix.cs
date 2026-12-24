@@ -123,7 +123,7 @@ namespace Majorsilence.Reporting.Rdl
 			var placements = ClassifyRows(rowMembers, out List<Member> leaves, out Member detailsMember);
 			if (placements == null)
 				return;
-			Member MemberOf(int i) => i < leaves.Count ? leaves[i] : null;
+			Member MemberOf(int i) => i < leaves.Count && leaves[i] != detailsMember ? leaves[i] : null;
 
 			var header = new Header(OwnerReport, this, repeatRowHeaders);
 			header.TableRows = Rows(header, Indexes(placements, RowPlacement.Header), MemberOf);
@@ -295,7 +295,7 @@ namespace Majorsilence.Reporting.Rdl
 			var rows = new TableRows(OwnerReport, parent);
 			foreach (int i in indexes)
 			{
-				// 2008 hangs a row's visibility (a hidden total, a drill-down) on its member.
+				// 2008 hangs a row's visibility (a hidden total) on its member.
 				XmlNode visibility = Child(_Rows[i], "Visibility") ?? memberOf(i)?.Visibility;
 				rows.Add(new TableRow(OwnerReport, rows, Child(_Rows[i], "Height"), visibility, _Cells[i]));
 			}
@@ -304,12 +304,12 @@ namespace Majorsilence.Reporting.Rdl
 		}
 
 		/// <summary>
-		/// A details group with members of its own hides a record as a whole, beside what each of
-		/// those rows hides by itself. (A group without members is its one row: see Rows.)
+		/// The details group hides a record as a whole, beside what each of its rows hides by itself.
+		/// It is no row's member, also where the group is its one row.
 		/// </summary>
 		private void SetVisibility(Details details, Member detailsMember)
 		{
-			if (detailsMember?.Children != null && detailsMember.Visibility != null)
+			if (detailsMember?.Visibility != null)
 				details.Visibility = new Visibility(OwnerReport, details, detailsMember.Visibility);
 		}
 
@@ -393,7 +393,7 @@ namespace Majorsilence.Reporting.Rdl
 				&& (level.GroupMember ?? level.DetailsMember)?.HasGroupExpressions == true ? level : null;
 		}
 
-		private static bool ParseMembers(List<Member> members, RowLevel level, ref int next)
+		private bool ParseMembers(List<Member> members, RowLevel level, ref int next)
 		{
 			foreach (Member m in members)
 			{
@@ -425,15 +425,15 @@ namespace Majorsilence.Reporting.Rdl
 				{
 					var inner = new RowLevel();
 					if (m.Children == null)
-					{	// one row per group instance
-						inner.Body = true;
+					{	// the group is its one row; one that holds a data region is a header (details cannot)
+						inner.Body = next < _Rows.Count && Rdl2008Normalizer.HoldsDataRegion((XmlElement)_Rows[next]);
 						inner.Members[next] = m;
 						inner.Header.Add(next++);
 					}
 					else if (!ParseMembers(m.Children, inner, ref next) || (!inner.Body && inner.Header.Count == 0))
 						return false;
 
-					if (inner.Body || SplitHeaderAndFooter(inner))
+					if (inner.Body || (m.Children != null && SplitHeaderAndFooter(inner)))
 					{
 						level.GroupMember = m;
 						level.Inner = inner;
@@ -491,7 +491,7 @@ namespace Majorsilence.Reporting.Rdl
 		private void BuildGroupedSections(RowLevel top, bool repeatRowHeaders, XmlNode tablixSort)
 		{
 			bool Repeats(RowLevel level) => level.HeaderMembers.Exists(m => m.RepeatOnNewPage);
-			Func<int, Member> MembersOf(RowLevel level) => i => level.Members.TryGetValue(i, out Member m) ? m : null;
+			Func<int, Member> MembersOf(RowLevel level) => i => level.Members.TryGetValue(i, out Member m) && m != level.DetailsMember ? m : null;
 
 			RowLevel innermost = top;
 			while (innermost.Inner != null)

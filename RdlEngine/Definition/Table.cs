@@ -928,15 +928,17 @@ namespace Majorsilence.Reporting.Rdl
 		// A table group's Visibility hides an instance with everything in it: its header, the groups and
 		// records within it, its footer and its page breaks. The table is laid out as if the instance
 		// were not there: what comes before it is followed by what comes after it. Its records are still
-		// in the data, and count in the aggregates of the groups around it and of the table.
+		// in the data, and count in the aggregates of the groups around it and of the table. The
+		// Visibility of Details with a Grouping hides an instance of that in the same way.
 		//
 		// Pages show a group with a ToggleItem as it stands: as its Hidden says until it is clicked.
 		// The flowing formats run it either way, as they do such records (see Details.Run).
 		private async Task HideGroups(Report rpt, TableWorkClass wc, bool paged)
 		{
 			wc.ShownGroups = wc.Groups;
-			if (_TableGroups == null || wc.RecursiveGroup != null
-				|| !_TableGroups.Items.Exists(tg => tg.Visibility?.Hidden != null))
+			if (wc.RecursiveGroup != null
+				|| (_Details?.Grouping == null || _Details.Visibility?.Hidden == null)
+				&& _TableGroups?.Items.Exists(tg => tg.Visibility?.Hidden != null) != true)
 				return;
 			wc.ShownGroups = await ShownGroups(rpt, wc, wc.Groups, paged).ConfigureAwait(false);
 		}
@@ -952,7 +954,7 @@ namespace Majorsilence.Reporting.Rdl
 				if (ge.NestedGroup.Count > 0)
 					RunGroupsSetGroups(rpt, wc, ge);
 
-				Visibility v = (ge.Group.Parent as TableGroup)?.Visibility;	// detail groups will result in null
+				Visibility v = ge.Group.Parent is TableGroup tg ? tg.Visibility : _Details?.Visibility;
 				if (v != null && (paged || v.ToggleItem == null)
 					&& await v.IsHidden(rpt, wc.Data.Data[ge.StartRow]).ConfigureAwait(false))
 				{
