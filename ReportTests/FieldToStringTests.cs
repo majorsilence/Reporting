@@ -42,6 +42,7 @@ namespace ReportTests
             Assert.That(report.ErrorMaxSeverity, Is.LessThanOrEqualTo(4),
                 string.Join(" | ", report.ErrorItems?.Cast<object>() ?? Enumerable.Empty<object>()));
             report.Name = "Orders";
+            report.SetClientLanguage("en-CA");    // a build machine may have no language of its own
             var t = new DataTable();
             t.Columns.Add("Title", typeof(string));
             t.Columns.Add("N", typeof(int));
@@ -74,7 +75,7 @@ namespace ReportTests
         [Test]
         public async Task ToStringOnUser_IsTheValueAsText()
         {
-            Assert.That(await Render("=User!Language.ToString()"), Is.EqualTo(await Render("=User!Language")).And.Not.Empty);
+            Assert.That(await Render("=User!Language.ToString()"), Is.EqualTo("en-CA"));
         }
 
         [Test]
