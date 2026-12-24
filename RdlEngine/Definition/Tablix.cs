@@ -28,6 +28,7 @@ namespace Majorsilence.Reporting.Rdl
 			internal XmlNode Visibility;
 			internal XmlNode SortExpressions;
 			internal bool RepeatOnNewPage;
+			internal string KeepWithGroup;
 			internal bool AlwaysHidden;				// hidden with no toggle to show it
 		}
 
@@ -42,7 +43,7 @@ namespace Majorsilence.Reporting.Rdl
 			internal List<Member> HeaderMembers = new List<Member>();
 			internal Member GroupMember;
 			internal RowLevel Inner;
-			internal Member DetailsMember;
+			internal Member DetailsMember;			// a group without expressions, or one of only rows
 			internal List<int> Details = new List<int>();
 			internal bool Body;
 			internal Dictionary<int, Member> Members = new Dictionary<int, Member>();
@@ -159,6 +160,7 @@ namespace Majorsilence.Reporting.Rdl
 					Header = Child(node, "TablixHeader"),
 					Visibility = Child(node, "Visibility"),
 					SortExpressions = Child(node, "SortExpressions"),
+					KeepWithGroup = Child(node, "KeepWithGroup")?.InnerText?.Trim(),
 					RepeatOnNewPage = string.Equals(Child(node, "RepeatOnNewPage")?.InnerText?.Trim(), "true", StringComparison.OrdinalIgnoreCase),
 				};
 				m.HasGroupExpressions = Child(m.Group, "GroupExpressions") != null;
@@ -377,22 +379,17 @@ namespace Majorsilence.Reporting.Rdl
 
 		/// <summary>
 		/// A row hierarchy that is a single chain of groups: static rows, then one group (itself
-		/// the same shape, or a lone row per group instance) or the detail rows, then static rows.
-		/// Null for any other shape.
+		/// the same shape, or only rows, printed once per group instance) or the detail rows, then
+		/// static rows. Null for any other shape.
 		/// </summary>
 		private RowLevel PlanGroupedRows(List<Member> top)
 		{
 			if (top.Count == 0 || !HasExpressionGroup(top))
 				return null;
 			int next = 0;
-			RowLevel level = ParseLevel(top, ref next);
-			return level != null && next == _Rows.Count && level.GroupMember != null ? level : null;
-		}
-
-		private static RowLevel ParseLevel(List<Member> members, ref int next)
-		{
 			var level = new RowLevel();
-			return ParseMembers(members, level, ref next) && level.Body ? level : null;
+			return ParseMembers(top, level, ref next) && next == _Rows.Count
+				&& (level.GroupMember ?? level.DetailsMember)?.HasGroupExpressions == true ? level : null;
 		}
 
 		private static bool ParseMembers(List<Member> members, RowLevel level, ref int next)
@@ -425,18 +422,27 @@ namespace Majorsilence.Reporting.Rdl
 
 				if (m.HasGroupExpressions)
 				{
-					level.GroupMember = m;
+					var inner = new RowLevel();
 					if (m.Children == null)
 					{	// one row per group instance
-						level.Inner = new RowLevel { Body = true };
-						level.Inner.Members[next] = m;
-						level.Inner.Header.Add(next++);
+						inner.Body = true;
+						inner.Members[next] = m;
+						inner.Header.Add(next++);
+					}
+					else if (!ParseMembers(m.Children, inner, ref next) || (!inner.Body && inner.Header.Count == 0))
+						return false;
+
+					if (inner.Body || SplitHeaderAndFooter(inner))
+					{
+						level.GroupMember = m;
+						level.Inner = inner;
 					}
 					else
-					{
-						level.Inner = ParseLevel(m.Children, ref next);
-						if (level.Inner == null)
-							return false;
+					{	// a group of only rows, printed once per instance: details with a grouping
+						level.DetailsMember = m;
+						level.Details = inner.Header;
+						foreach (var row in inner.Members)
+							level.Members[row.Key] = row.Value;
 					}
 				}
 				else
@@ -462,6 +468,25 @@ namespace Majorsilence.Reporting.Rdl
 			return true;
 		}
 
+		/// <summary>
+		/// The rows of a group that holds nothing else are its header and footer where each says
+		/// which side of the group's contents it is kept with, as a Table without details is saved.
+		/// False, and nothing moved, where any does not.
+		/// </summary>
+		private static bool SplitHeaderAndFooter(RowLevel level)
+		{
+			int headers = level.HeaderMembers.FindIndex(m => m.KeepWithGroup != "After");
+			if (headers < 0)
+				return true;
+			if (level.HeaderMembers.FindIndex(headers, m => m.KeepWithGroup != "Before") >= 0)
+				return false;
+			int footers = level.Header.Count - headers;
+			level.Footer.AddRange(level.Header.GetRange(headers, footers));
+			level.Header.RemoveRange(headers, footers);
+			level.HeaderMembers.RemoveRange(headers, footers);
+			return true;
+		}
+
 		private void BuildGroupedSections(RowLevel top, bool repeatRowHeaders, XmlNode tablixSort)
 		{
 			bool Repeats(RowLevel level) => level.HeaderMembers.Exists(m => m.RepeatOnNewPage);
@@ -476,12 +501,16 @@ namespace Majorsilence.Reporting.Rdl
 			if (header.TableRows != null)
 				Header = header;
 
-			// A chain ending in a lone group row has no details: the table is its group headers.
+			// A chain ending in a group's header or footer has no details: the table is its groups.
 			var details = new Details(OwnerReport, this);
 			details.TableRows = Rows(details, innermost.Details, MembersOf(innermost));
 			if (details.TableRows != null)
 			{
-				XmlNode sort = innermost.DetailsMember?.SortExpressions ?? tablixSort;
+				// The Tablix's own sort is of the records, so not for details that are a group's instances.
+				bool hasGrouping = innermost.DetailsMember.HasGroupExpressions;
+				if (hasGrouping)
+					details.Grouping = new Grouping(OwnerReport, details, innermost.DetailsMember.Group);
+				XmlNode sort = innermost.DetailsMember.SortExpressions ?? (hasGrouping ? null : tablixSort);
 				if (sort != null)
 					details.Sorting = new Sorting(OwnerReport, details, sort);
 				SetVisibility(details, innermost.DetailsMember);
@@ -513,7 +542,8 @@ namespace Majorsilence.Reporting.Rdl
 
 				groups.Items.Add(tg);
 			}
-			TableGroups = groups;
+			if (groups.Items.Count > 0)
+				TableGroups = groups;
 		}
 
 		#endregion

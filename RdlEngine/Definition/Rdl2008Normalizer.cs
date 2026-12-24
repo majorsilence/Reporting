@@ -673,7 +673,10 @@ namespace Majorsilence.Reporting.Rdl
 
         /// <summary>
         /// The Table this makes would lose row groups: they are not one chain, so the flat mapping
-        /// puts their rows in the details, once per record. The pivot lays them out instead.
+        /// puts their rows in the details, once per record. The pivot lays them out instead. So it
+        /// does a group of only rows where the Table falls short of it: under labels, which the Table
+        /// repeats for each instance inside the one they name; under a group's Visibility, which it
+        /// does not have; and around a data region, which its rows do not grow for.
         /// </summary>
         private static bool FlattensGroups (XmlElement tablix)
         {
@@ -681,8 +684,14 @@ namespace Majorsilence.Reporting.Rdl
             var top = FindChild (hierarchy, "TablixMembers");
             if (top == null || !HasExpressionGroup (top))
                 return false;
-            var rows = ChildrenNamed (FindChild (FindChild (tablix, "TablixBody"), "TablixRows"), "TablixRow").Count;
-            return PlanGroupedRows (hierarchy, rows) == null;
+            var rows = ChildrenNamed (FindChild (FindChild (tablix, "TablixBody"), "TablixRows"), "TablixRow");
+            var plan = PlanGroupedRows (hierarchy, rows);
+            if (plan == null)
+                return true;
+            var hides = false;
+            for (; plan.Inner != null; plan = plan.Inner)
+                hides |= FindChild (plan.GroupMember, "Visibility") != null;
+            return plan.OnlyRows && (hides || FindFirstDescendant (hierarchy, "TablixHeader") != null || rows.Exists (HoldsDataRegion));
         }
 
         private static bool HierarchiesMatchBody (XmlElement tablix)
@@ -733,7 +742,7 @@ namespace Majorsilence.Reporting.Rdl
 
             // Row groups with expressions become TableGroups; any other shape falls through to
             // the flat header/detail/footer classification.
-            var groupedPlan = PlanGroupedRows (rowHierarchy, rows.Count);
+            var groupedPlan = PlanGroupedRows (rowHierarchy, rows);
             List<RowPlacement> placements = null;
             List<XmlElement> rowMembers = null;
             XmlElement detailsMember = null;
@@ -974,7 +983,8 @@ namespace Majorsilence.Reporting.Rdl
             internal List<XmlElement> HeaderMembers = new List<XmlElement> ();
             internal XmlElement GroupMember;      // the member carrying a Group with expressions
             internal RowLevel Inner;              // that group's own level
-            internal XmlElement DetailsMember;    // a Group without expressions: one per record
+            internal XmlElement DetailsMember;    // a Group without expressions: one per record (but see OnlyRows)
+            internal bool OnlyRows;               // the rows are all a group with expressions holds: one set per instance
             internal List<int> Details = new List<int> ();
             internal bool Body;                   // the group or the details has been seen
             internal Dictionary<int, XmlElement> Members = new Dictionary<int, XmlElement> ();   // the member each row came from
@@ -996,31 +1006,25 @@ namespace Majorsilence.Reporting.Rdl
 
         /// <summary>
         /// Plans a Table with TableGroups from a row hierarchy that is a single chain of groups:
-        /// static rows, then one group (itself the same shape, or a lone row per group instance)
-        /// or the detail rows, then static rows. A static member with members of its own is a
+        /// static rows, then one group (itself the same shape, or only rows, printed once per group
+        /// instance) or the detail rows, then static rows. A static member with members of its own is a
         /// row-header level around those members (see HoistRowGroupHeaders), and a group that
         /// can never show may follow the body (SSRS renders adjacent groups in turn; a hidden one
         /// renders nothing). Returns null for anything else -- visible sibling groups, say -- so
         /// the caller falls back to the flat mapping rather than guessing.
         /// </summary>
-        private static RowLevel PlanGroupedRows (XmlElement hierarchy, int rowCount)
+        private static RowLevel PlanGroupedRows (XmlElement hierarchy, List<XmlElement> rows)
         {
             var top = FindChild (hierarchy, "TablixMembers");
             if (top == null || !HasExpressionGroup (top))
                 return null;
 
             var next = 0;
-            var level = ParseLevel (top, ref next);
-            return level != null && next == rowCount && level.GroupMember != null ? level : null;
-        }
-
-        private static RowLevel ParseLevel (XmlElement members, ref int next)
-        {
             var level = new RowLevel ();
-            return ParseMembers (members, level, ref next) && level.Body ? level : null;
+            return ParseMembers (top, rows, level, ref next) && next == rows.Count && (level.GroupMember != null || level.OnlyRows) ? level : null;
         }
 
-        private static bool ParseMembers (XmlElement members, RowLevel level, ref int next)
+        private static bool ParseMembers (XmlElement members, List<XmlElement> rows, RowLevel level, ref int next)
         {
             foreach (var member in ChildrenNamed (members, "TablixMember")) {
                 var group = FindChild (member, "Group");
@@ -1030,7 +1034,7 @@ namespace Majorsilence.Reporting.Rdl
                     if (nested != null) {
                         // A row-header level: its label became a leading column, and the members
                         // it wraps belong to this level.
-                        if (!ParseMembers (nested, level, ref next))
+                        if (!ParseMembers (nested, rows, level, ref next))
                             return false;
                         continue;
                     }
@@ -1053,17 +1057,29 @@ namespace Majorsilence.Reporting.Rdl
                 level.Body = true;
 
                 if (FindChild (group, "GroupExpressions") != null) {
-                    level.GroupMember = member;
+                    var inner = new RowLevel ();
                     if (nested == null) {
                         // A group with no members is one row per group instance: a group header
                         // with nothing under it.
-                        level.Inner = new RowLevel { Body = true };
-                        level.Inner.Members[next] = member;
-                        level.Inner.Header.Add (next++);
+                        inner.Body = true;
+                        inner.Members[next] = member;
+                        inner.Header.Add (next++);
+                    } else if (!ParseMembers (nested, rows, inner, ref next) || (!inner.Body && inner.Header.Count == 0)) {
+                        return false;
+                    }
+
+                    inner.OnlyRows |= !inner.Body;
+                    if (inner.Body || SplitHeaderAndFooter (inner) || inner.Header.Exists (i => i < rows.Count && HoldsDataRegion (rows[i]))) {
+                        level.GroupMember = member;
+                        level.Inner = inner;
                     } else {
-                        level.Inner = ParseLevel (nested, ref next);
-                        if (level.Inner == null)
-                            return false;
+                        // Rows printed once per instance: details with a grouping. (Not those with a
+                        // data region, which details cannot hold: they are the group's header.)
+                        level.OnlyRows = true;
+                        level.DetailsMember = member;
+                        level.Details = inner.Header;
+                        foreach (var row in inner.Members)
+                            level.Members[row.Key] = row.Value;
                     }
                 } else {
                     // Details: its own static children are the rows repeated per record.
@@ -1083,6 +1099,35 @@ namespace Majorsilence.Reporting.Rdl
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// The rows of a group that holds nothing else are its header and footer where each says which
+        /// side of the group's contents it is kept with, as a TableGroup's do when a Table without
+        /// details is saved as a Tablix. False, and nothing moved, where any does not.
+        /// </summary>
+        private static bool SplitHeaderAndFooter (RowLevel level)
+        {
+            string KeptWith (XmlElement member) => FindChild (member, "KeepWithGroup")?.InnerText?.Trim ();
+
+            var headers = level.HeaderMembers.FindIndex (m => KeptWith (m) != "After");
+            if (headers < 0)
+                return true;
+            if (level.HeaderMembers.FindIndex (headers, m => KeptWith (m) != "Before") >= 0)
+                return false;
+            var footers = level.Header.Count - headers;
+            level.Footer.AddRange (level.Header.GetRange (headers, footers));
+            level.Header.RemoveRange (headers, footers);
+            level.HeaderMembers.RemoveRange (headers, footers);
+            return true;
+        }
+
+        private static bool HoldsDataRegion (XmlElement row)
+        {
+            foreach (var region in new[] { "Tablix", "Table", "Matrix", "List", "Chart" })
+                if (FindFirstDescendant (row, region) != null)
+                    return true;
+            return false;
         }
 
         /// <summary>Hidden with no toggle to show it: nothing the member owns ever renders.</summary>
@@ -1142,10 +1187,14 @@ namespace Majorsilence.Reporting.Rdl
             if (header != null)
                 table.AppendChild (header);
 
-            // A chain ending in a lone group row has no details: the table is its group headers.
-            var detailSort = (innermost.DetailsMember == null ? null : FindChild (innermost.DetailsMember, "SortExpressions")) ?? tablixSort;
+            // A chain ending in a group's header or footer has no details: the table is its groups.
+            // The Tablix's own sort is of the records, so not for details that are a group's instances.
+            var detailSort = (innermost.DetailsMember == null ? null : FindChild (innermost.DetailsMember, "SortExpressions"))
+                ?? (innermost.OnlyRows ? null : tablixSort);
             var details = Section ("Details", innermost, innermost.Details, false);
             if (details != null) {
+                if (innermost.OnlyRows)
+                    details.AppendChild (BuildListGrouping (doc, ns, FindChild (innermost.DetailsMember, "Group")));
                 if (detailSort != null)
                     details.AppendChild (BuildSorting (doc, ns, detailSort));
                 AppendDetailsVisibility (details, innermost.DetailsMember);
@@ -1175,7 +1224,8 @@ namespace Majorsilence.Reporting.Rdl
 
                 tableGroups.AppendChild (tableGroup);
             }
-            table.AppendChild (tableGroups);
+            if (tableGroups.HasChildNodes)
+                table.AppendChild (tableGroups);
         }
 
         /// <summary>
