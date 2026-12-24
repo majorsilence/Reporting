@@ -6,6 +6,7 @@ using System.Data;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Xml;
 
@@ -218,7 +219,6 @@ namespace ReportTests
                 : new[] { "TITLE", "BLUE", "2 of 5, 12", "GREEN", "1 of 5, 3", "PINK", "1 of 5, 6", "RED", "1 of 5, 1", "TOTAL" }));
         }
 
-        // One row is read back as the header of a table group, which is then saved with nothing else in it.
         [Test]
         public async Task GroupedDetailsOfOneRow_KeepTheirGroupingHoweverOftenSaved([Values] bool grouped)
         {
@@ -247,7 +247,7 @@ namespace ReportTests
                 using var report = await Load(source, Colours);
                 using var sg = new MemoryStreamGen();
                 await report.RunRender(sg, type);
-                return Encoding.UTF8.GetString(((MemoryStream)sg.GetStream()).ToArray());
+                return Regex.Replace(Encoding.UTF8.GetString(((MemoryStream)sg.GetStream()).ToArray()), @"\\creattime[^}]*", "");     // RTF says when it was written
             }
         }
 

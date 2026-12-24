@@ -750,6 +750,8 @@ namespace Majorsilence.Reporting.Rdl
                 placements = ClassifyRows (rowHierarchy, rows.Count, name, rl, out rowMembers, out detailsMember);
                 if (placements == null)
                     return null;
+                // The details group's Visibility is the Details' own, also where the group is its one row.
+                rowMembers = rowMembers.ConvertAll (m => m == detailsMember ? null : m);
             }
 
             var doc = tablix.OwnerDocument;
@@ -984,8 +986,8 @@ namespace Majorsilence.Reporting.Rdl
             internal List<XmlElement> HeaderMembers = new List<XmlElement> ();
             internal XmlElement GroupMember;      // the member carrying a Group with expressions
             internal RowLevel Inner;              // that group's own level
-            internal XmlElement DetailsMember;    // a Group without expressions: one per record (but see OnlyRows)
-            internal bool OnlyRows;               // the rows are all a group with expressions holds: one set per instance
+            internal XmlElement DetailsMember;    // a Group without expressions, one per record; or with them, one per instance
+            internal bool OnlyRows;               // the rows are all that the members of a group with expressions hold
             internal List<int> Details = new List<int> ();
             internal bool Body;                   // the group or the details has been seen
             internal Dictionary<int, XmlElement> Members = new Dictionary<int, XmlElement> ();   // the member each row came from
@@ -1022,8 +1024,11 @@ namespace Majorsilence.Reporting.Rdl
 
             var next = 0;
             var level = new RowLevel ();
-            return ParseMembers (top, rows, level, ref next) && next == rows.Count && (level.GroupMember != null || level.OnlyRows) ? level : null;
+            return ParseMembers (top, rows, level, ref next) && next == rows.Count && HasExpressions (level.GroupMember ?? level.DetailsMember) ? level : null;
         }
+
+        private static bool HasExpressions (XmlElement member)
+            => FindChild (FindChild (member, "Group"), "GroupExpressions") != null;
 
         private static bool ParseMembers (XmlElement members, List<XmlElement> rows, RowLevel level, ref int next)
         {
@@ -1060,23 +1065,22 @@ namespace Majorsilence.Reporting.Rdl
                 if (FindChild (group, "GroupExpressions") != null) {
                     var inner = new RowLevel ();
                     if (nested == null) {
-                        // A group with no members is one row per group instance: a group header
-                        // with nothing under it.
-                        inner.Body = true;
+                        // A group with no members is its one row: a header, if that holds a data region.
+                        inner.Body = next < rows.Count && HoldsDataRegion (rows[next]);
                         inner.Members[next] = member;
                         inner.Header.Add (next++);
                     } else if (!ParseMembers (nested, rows, inner, ref next) || (!inner.Body && inner.Header.Count == 0)) {
                         return false;
                     }
 
-                    inner.OnlyRows |= !inner.Body;
-                    if (inner.Body || SplitHeaderAndFooter (inner) || inner.Header.Exists (i => i < rows.Count && HoldsDataRegion (rows[i]))) {
+                    inner.OnlyRows |= nested != null && !inner.Body;
+                    if (inner.Body || (nested != null && SplitHeaderAndFooter (inner)) || inner.Header.Exists (i => i < rows.Count && HoldsDataRegion (rows[i]))) {
                         level.GroupMember = member;
                         level.Inner = inner;
                     } else {
                         // Rows printed once per instance: details with a grouping. (Not those with a
                         // data region, which details cannot hold: they are the group's header.)
-                        level.OnlyRows = true;
+                        level.OnlyRows = nested != null;
                         level.DetailsMember = member;
                         level.Details = inner.Header;
                         foreach (var row in inner.Members)
@@ -1123,7 +1127,7 @@ namespace Majorsilence.Reporting.Rdl
             return true;
         }
 
-        private static bool HoldsDataRegion (XmlElement row)
+        internal static bool HoldsDataRegion (XmlElement row)
         {
             foreach (var region in new[] { "Tablix", "Table", "Matrix", "List", "Chart" })
                 if (FindFirstDescendant (row, region) != null)
@@ -1162,8 +1166,10 @@ namespace Majorsilence.Reporting.Rdl
                 var tableRows = doc.CreateElement ("TableRows", ns);
                 foreach (var i in indexes) {
                     var tableRow = BuildTableRow (doc, ns, rows[i]);
-                    // 2008 hangs a row's visibility (a hidden total, a drill-down) on its member.
-                    var visibility = level.Members.TryGetValue (i, out var member) ? FindChild (member, "Visibility") : null;
+                    // 2008 hangs a row's visibility (a hidden total) on its member. That of the details
+                    // group is the Details' own, also where the group is its one row.
+                    var visibility = level.Members.TryGetValue (i, out var member) && member != level.DetailsMember
+                        ? FindChild (member, "Visibility") : null;
                     if (visibility != null && FindChild (tableRow, "Visibility") == null)
                         tableRow.AppendChild (visibility.CloneNode (true));
                     tableRows.AppendChild (tableRow);
@@ -1190,11 +1196,12 @@ namespace Majorsilence.Reporting.Rdl
 
             // A chain ending in a group's header or footer has no details: the table is its groups.
             // The Tablix's own sort is of the records, so not for details that are a group's instances.
+            var hasGrouping = HasExpressions (innermost.DetailsMember);
             var detailSort = (innermost.DetailsMember == null ? null : FindChild (innermost.DetailsMember, "SortExpressions"))
-                ?? (innermost.OnlyRows ? null : tablixSort);
+                ?? (hasGrouping ? null : tablixSort);
             var details = Section ("Details", innermost, innermost.Details, false);
             if (details != null) {
-                if (innermost.OnlyRows)
+                if (hasGrouping)
                     details.AppendChild (BuildListGrouping (doc, ns, FindChild (innermost.DetailsMember, "Group")));
                 if (detailSort != null)
                     details.AppendChild (BuildSorting (doc, ns, detailSort));
@@ -1234,13 +1241,12 @@ namespace Majorsilence.Reporting.Rdl
         }
 
         /// <summary>
-        /// A details group with members of its own hides a record as a whole, beside what each of
-        /// those rows hides by itself: that is the Visibility of a Table's Details. (A group without
-        /// members is its one row, and hides as that row.)
+        /// The details group hides a record as a whole, beside what each of its rows hides by itself:
+        /// that is the Visibility of a Table's Details.
         /// </summary>
         private static void AppendDetailsVisibility (XmlElement details, XmlElement detailsMember)
         {
-            var visibility = FindChild (detailsMember, "TablixMembers") == null ? null : FindChild (detailsMember, "Visibility");
+            var visibility = FindChild (detailsMember, "Visibility");
             if (visibility != null)
                 details?.AppendChild (visibility.CloneNode (true));
         }

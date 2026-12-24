@@ -229,7 +229,7 @@ namespace ReportTests
         }
 
         // Saving a 2005 table in the 2008 format does not change what it prints, nor where.
-        private async Task AssertPrintsTheSameOnceSaved(string rdl, bool where = true)
+        private async Task AssertPrintsTheSameOnceSaved(string rdl)
         {
             string saved = SavedAs2008(rdl);
             for (int count = 1; count <= 14; count++)     // the pages break at every place in the records
@@ -244,7 +244,7 @@ namespace ReportTests
             async Task<string[]> Layout(Report report)
             {
                 using var pages = await report.BuildPages();
-                return Texts(pages).Select(t => t.Text.Text + (where ? $" on page {t.Page} at {t.Text.X:0.##},{t.Text.Y:0.##}" : "")).ToArray();
+                return Texts(pages).Select(t => $"{t.Text.Text} on page {t.Page} at {t.Text.X:0.##},{t.Text.Y:0.##}").ToArray();
             }
         }
 
@@ -260,12 +260,11 @@ namespace ReportTests
             [Values] bool detailsHideToo) =>
             AssertPrintsTheSameOnceSaved(Table(grouped, TableRow("Name", "=Fields!V.Value", RowHides), detailsHideToo ? OffHides : "", bare));
 
-        // The details' own grouping prints one row for each of its values, not one for each record. (It is
-        // read back as a group of the table, which can break the page a row later before a footer.)
+        // The details' own grouping prints one row for each of its values, not one for each record.
         [Test]
         public Task ATableOfOneGroupedDetailRow_SavedAsATablix_PrintsAsItDid([Values] bool grouped) =>
             AssertPrintsTheSameOnceSaved(Table(grouped, TableRow("Name", "=Fields!V.Value", RowHides),
-                @"<Grouping Name=""ByName""><GroupExpressions><GroupExpression>=Left(Fields!V.Value, 5)</GroupExpression></GroupExpressions></Grouping>"), where: false);
+                @"<Grouping Name=""ByName""><GroupExpressions><GroupExpression>=Left(Fields!V.Value, 5)</GroupExpression></GroupExpressions></Grouping>"));
 
         [Test]
         public async Task ASavedRow_IsHiddenByItsOwnVisibilityAndByTheDetails([Values] bool detailsHideToo)
