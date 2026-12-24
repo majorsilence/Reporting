@@ -380,40 +380,11 @@ function findObject(id) {
 			}
 			else if (a.Drill != null)
 			{	// Handle a drill through
-				StringBuilder args= new StringBuilder("<a target=\"_top\" href=\"");
-				if (_Asp)	// for ASP we go thru the default page and pass it as an argument
-					args.Append("Default.aspx?rs:url=");
-				args.Append(a.Drill.ReportName);
-				args.Append(".rdl");
-				if (a.Drill.DrillthroughParameters != null)
-				{
-					bool bFirst = !_Asp;		// ASP already have an argument
-					foreach (DrillthroughParameter dtp in a.Drill.DrillthroughParameters.Items)
-					{
-						if (!await dtp.OmitValue(this.r, r).ConfigureAwait(false))
-						{
-							if (bFirst)
-							{	// First parameter - prefixed by '?'
-								args.Append('?');
-								bFirst = false;
-							}
-							else
-							{	// Subsequant parameters - prefixed by '&'
-								args.Append('&');
-							}
-							args.Append(dtp.Name.Nm);
-							args.Append('=');
-							args.Append(dtp.ValueValue(this.r, r));
-						}
-					}
-				}
-				args.Append('"');
-				if (tooltip != null)
-					args.Append(String.Format(" title=\"{0}\"", tooltip));
-				args.Append(">");
-				args.Append(t);
-				args.Append("</a>");
-				result = args.ToString();
+				string link = System.Net.WebUtility.HtmlEncode(await a.Drill.LinkValue(this.r, r, _Asp).ConfigureAwait(false));
+				if (tooltip == null)
+					result = String.Format("<a target=\"_top\" href=\"{0}\">{1}</a>", link, t);
+				else
+					result = String.Format("<a target=\"_top\" href=\"{0}\" title=\"{1}\">{2}</a>", link, tooltip, t);
 			}
 			else if (a.BookmarkLink != null)
 			{	// Handle a bookmark

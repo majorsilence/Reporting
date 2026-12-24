@@ -579,6 +579,8 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				pi.BookmarkLink = await _Action.BookmarkLinkValue(rpt, row).ConfigureAwait(false);
 				pi.HyperLink = await _Action.HyperLinkValue(rpt, row).ConfigureAwait(false);
+				if (_Action.Drill != null)
+					pi.DrillthroughLink = await _Action.Drill.LinkValue(rpt, row, false).ConfigureAwait(false);
 			}
 
             if (this._Bookmark != null)

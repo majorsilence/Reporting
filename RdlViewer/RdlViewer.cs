@@ -2246,6 +2246,35 @@ namespace Majorsilence.Reporting.RdlViewer
                 Hyperlink(this, hlea);
         }
 
+        /// <summary>
+        /// Shows the report a drill-through action leads to in place of this one. <paramref name="link"/>
+        /// is a <see cref="PageItem.DrillthroughLink"/>; the report is looked for in this one's folder.
+        /// A host that shows it elsewhere handles <see cref="Hyperlink"/> and cancels it.
+        /// </summary>
+        internal async Task OpenDrillthrough(string link)
+        {
+            int query = link.IndexOf('?');
+            string name = (query < 0 ? link : link.Substring(0, query)).Replace('\\', '/').TrimStart('/');
+            string folder = _SourceFileName != null ? Path.GetDirectoryName(_SourceFileName.LocalPath) : _Folder;
+            string file = Path.GetFullPath(Path.Combine(folder ?? "", name));
+            if (!File.Exists(file))
+                throw new FileNotFoundException(null, file);
+
+            var parameters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (query >= 0)
+            {
+                foreach (string pair in link.Substring(query + 1).Split('&'))
+                {
+                    int eq = pair.IndexOf('=');
+                    if (eq > 0)
+                        parameters[Uri.UnescapeDataString(pair.Substring(0, eq))] = Uri.UnescapeDataString(pair.Substring(eq + 1));
+                }
+            }
+
+            SetReportParameters(parameters);
+            await SetSourceFile(new Uri(file));
+        }
+
         bool _toggling;     // a toggle's or a sort's pages are being built; further clicks wait for them
 
         /// <summary>

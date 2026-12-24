@@ -92,6 +92,12 @@ namespace Majorsilence.Reporting.Rdl
 			set { hyperlink = value; }
 		}
 
+		/// <summary>
+		/// The report that a click on the item opens (a drill-through action): its file name, relative
+		/// to this report's folder, with the parameters as an escaped query string. Null when it has none.
+		/// </summary>
+		public string DrillthroughLink { get; set; }
+
 		public string BookmarkLink
 		{
 			get { return bookmarklink; }
@@ -245,7 +251,7 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			if (userSortKey == null)
 				return false;
-			if (toggleKey == null && hyperlink == null && bookmarklink == null)
+			if (toggleKey == null && hyperlink == null && bookmarklink == null && DrillthroughLink == null)
 				return true;
 			return UserSortGlyphContains(px, py);
 		}
