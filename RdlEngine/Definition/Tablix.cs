@@ -134,9 +134,10 @@ namespace Majorsilence.Reporting.Rdl
 			details.TableRows = Rows(details, Indexes(placements, RowPlacement.Detail), MemberOf);
 			if (details.TableRows != null)
 			{
-				// 2008 hangs sorting off the data region, 2005 off the detail rows it sorts.
-				if (tablixSort != null)
-					details.Sorting = new Sorting(OwnerReport, details, tablixSort);
+				// 2008 hangs sorting off the details group or the data region, 2005 off the detail rows it sorts.
+				XmlNode sort = detailsMember?.SortExpressions ?? tablixSort;
+				if (sort != null)
+					details.Sorting = new Sorting(OwnerReport, details, sort);
 				SetVisibility(details, detailsMember);
 				Details = details;
 			}
