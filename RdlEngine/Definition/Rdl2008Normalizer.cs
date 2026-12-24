@@ -824,7 +824,10 @@ namespace Majorsilence.Reporting.Rdl
         /// <summary>
         /// A Tablix that is one body cell, one static column and one row group is how 2008 spells a
         /// List: free-form content repeated once per record (or per group). Returns null for any
-        /// other shape so the Table/Matrix mapping handles it.
+        /// other shape so the Table/Matrix mapping handles it. So it does for a group or column that
+        /// can be hidden: a List has a Visibility for the whole of it only, and would print what the
+        /// report hides. (A Table of one cell is saved with a member inside its group, so it is not
+        /// taken for a List: see Rdl2008Exporter.)
         /// </summary>
         private static XmlElement TryConvertTablixToList (XmlElement tablix)
         {
@@ -839,7 +842,7 @@ namespace Majorsilence.Reporting.Rdl
 
             // Columns must be a single static member: a group there is a pivot.
             var columnMembers = ChildrenNamed (FindChild (FindChild (tablix, "TablixColumnHierarchy"), "TablixMembers"), "TablixMember");
-            if (columnMembers.Count > 1 || HasDynamicMembers (FindChild (tablix, "TablixColumnHierarchy")))
+            if (columnMembers.Count > 1 || HasDynamicMembers (FindChild (tablix, "TablixColumnHierarchy")) || columnMembers.Exists (CanBeHidden))
                 return null;
 
             // Rows must be exactly one member, itself the (leaf) group.
@@ -848,7 +851,8 @@ namespace Majorsilence.Reporting.Rdl
                 return null;
             var rowMember = rowMembers[0];
             var group = FindChild (rowMember, "Group");
-            if (group == null || FindChild (rowMember, "TablixMembers") != null || FindChild (rowMember, "TablixHeader") != null)
+            if (group == null || FindChild (rowMember, "TablixMembers") != null || FindChild (rowMember, "TablixHeader") != null
+                || CanBeHidden (rowMember))
                 return null;
 
             var doc = tablix.OwnerDocument;
@@ -1123,7 +1127,7 @@ namespace Majorsilence.Reporting.Rdl
             return true;
         }
 
-        private static bool HoldsDataRegion (XmlElement row)
+        internal static bool HoldsDataRegion (XmlElement row)
         {
             foreach (var region in new[] { "Tablix", "Table", "Matrix", "List", "Chart" })
                 if (FindFirstDescendant (row, region) != null)
@@ -1138,6 +1142,15 @@ namespace Majorsilence.Reporting.Rdl
             return visibility != null
                 && string.Equals (FindChild (visibility, "Hidden")?.InnerText?.Trim (), "true", StringComparison.OrdinalIgnoreCase)
                 && FindChild (visibility, "ToggleItem") == null;
+        }
+
+        /// <summary>The member has a Visibility that hides it, or may: more than a plain Hidden of false.</summary>
+        private static bool CanBeHidden (XmlElement member)
+        {
+            var visibility = FindChild (member, "Visibility");
+            var hidden = FindChild (visibility, "Hidden")?.InnerText?.Trim ();
+            return FindChild (visibility, "ToggleItem") != null
+                || (!string.IsNullOrEmpty (hidden) && !string.Equals (hidden, "false", StringComparison.OrdinalIgnoreCase));
         }
 
         private static int LeafCount (XmlElement member)

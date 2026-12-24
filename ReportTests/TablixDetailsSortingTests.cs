@@ -118,19 +118,13 @@ namespace ReportTests
         {
             using var report = await Load(SavedAs2008(Table(DetailRows(rows), bare)).OuterXml, Colours);
 
-            // Of one cell, the Tablix is read back as a List.
-            Assert.That(Region(report), Is.TypeOf(rows == 1 && bare ? typeof(List) : _native ? typeof(Tablix) : typeof(Table)));
+            Assert.That(Region(report), Is.TypeOf(_native ? typeof(Tablix) : typeof(Table)));
             Assert.That(await Printed(report), Is.EqualTo(Lines(rows, bare, ("RED", 1), ("PINK", 2), ("GREEN", 3), ("BLUE", 7), ("BLUE", 5))));
         }
 
-        // Nor does a row's place change, wherever the page breaks. (A List's items are as tall as the
-        // table was, so a table of one cell is left to the test above.)
-        [TestCase(1, false)]
-        [TestCase(2, false)]
-        [TestCase(2, true)]
-        [TestCase(3, false)]
-        [TestCase(3, true)]
-        public async Task ASavedTable_PrintsWhereItDid(int rows, bool bare)
+        // Nor does a row's place change, wherever the page breaks.
+        [Test]
+        public async Task ASavedTable_PrintsWhereItDid([Values(1, 2, 3)] int rows, [Values] bool bare)
         {
             string rdl = Table(DetailRows(rows), bare), saved = SavedAs2008(rdl).OuterXml;
             for (int count = 0; count <= 12; count++)
@@ -143,8 +137,7 @@ namespace ReportTests
             }
         }
 
-        // A row that hides by itself is a member inside the details group, which has the sorting; so
-        // the table is no List, of one cell or not.
+        // A row that hides by itself is a member inside the details group, which has the sorting.
         [Test]
         public async Task ASavedTable_SortsRowsThatHideByThemselves([Values(1, 2)] int rows, [Values] bool bare)
         {
@@ -163,8 +156,7 @@ namespace ReportTests
             string saved = doc.OuterXml;
 
             Assert.That(Rdl2008Exporter.NormalizeForEditing(doc), Is.True);
-            var region = (XmlElement)doc.GetElementsByTagName(rows == 1 && bare ? "List" : "Table").Cast<XmlNode>().Single();
-            XmlElement sorting = (region.LocalName == "List" ? region : region["Details"])["Sorting"];
+            XmlElement sorting = doc.GetElementsByTagName("Table").Cast<XmlElement>().Single()["Details"]["Sorting"];
             Assert.That(sorting?.ChildNodes.Cast<XmlElement>().Select(s => (s["SortExpression"].InnerText, s["Direction"]?.InnerText)),
                 Is.EqualTo(new[] { ("=Fields!V.Value", "Descending"), ("=-Fields!N.Value", (string)null) }));
 
