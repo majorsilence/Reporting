@@ -87,11 +87,14 @@ namespace Majorsilence.Reporting.Rdl
 			// if no rows output or rows just leave
 			if (rs == null || rs.Data == null)
 				return;
-            if (this.Visibility != null && await Visibility.IsHidden(ip.Report(), rs.Data[start]).ConfigureAwait(false) && Visibility.ToggleItem == null)
-                return;                 // not visible
 
+			// Each record is hidden or shown by its own values. With a ToggleItem every one is run: what
+			// is written from here says itself how a collapsed record shows, or cannot expand one.
+			bool hides = this.Visibility != null && Visibility.ToggleItem == null;
 			for (int r=start; r <= end; r++)
 			{
+				if (hides && await Visibility.IsHidden(ip.Report(), rs.Data[r]).ConfigureAwait(false))
+					continue;
                 await _TableRows.Run(ip, rs.Data[r]).ConfigureAwait(false);
 			}
 			return;
@@ -120,9 +123,6 @@ namespace Majorsilence.Reporting.Rdl
 			if (rs == null || rs.Data == null)
 				return;
 
-            if (this.Visibility != null && await Visibility.IsHidden(pgs.Report, rs.Data[start]).ConfigureAwait(false))
-                return;                 // not visible
-
 			Page p;
 
 			// Body columns filled across then down: each record prints in the next column of the
@@ -136,19 +136,29 @@ namespace Majorsilence.Reporting.Rdl
 			float lineTop = linePage.YOffset, lineBottom = lineTop;
 
 			Row row;
+			int firstShown = -1;			// the first record not hidden
 			for (int r=start; r <= end; r++)
 			{
+				row = rs.Data[r];
+				// Each record is hidden or shown by its own values. A hidden one takes no room, and what
+				// is kept with a group's first or last record is kept with the first or last one shown.
+				if (this.Visibility != null && await Visibility.IsHidden(pgs.Report, row).ConfigureAwait(false))
+					continue;
+				if (firstShown < 0)
+					firstShown = r;
+
 				p = pgs.CurrentPage;			// this can change after running a row
 				Page recordPage = p;
 				float recordTop = p.YOffset;
-				row = rs.Data[r];
-				float hrows = await HeightOfRows(pgs, row).ConfigureAwait(false);	// height of all the rows in the details
+				float hrows = await _TableRows.HeightOfRows(pgs, row).ConfigureAwait(false);	// height of all the rows in the details
 				float height = p.YOffset + hrows;
 
                 // add the footerheight that must be on every page
                 height += await OwnerTable.GetPageFooterHeight(pgs, row).ConfigureAwait(false);
 
-				bool withFooter = r == end && OwnerTable.KeepsGroupFootersWithLastRow && footerHeight > 0;
+				bool withFooter = OwnerTable.KeepsGroupFootersWithLastRow && footerHeight > 0
+					&& height + footerHeight > pgs.BottomOfPage		// or it makes no difference
+					&& await IsLastShown(pgs.Report, rs, r, end).ConfigureAwait(false);
 				if (withFooter)
 					height += footerHeight;		// on last row; may need additional room for footer
 				// A page that holds nothing yet but the headers repeated at its top is not left:
@@ -156,7 +166,8 @@ namespace Majorsilence.Reporting.Rdl
 				// print the headers on it again. What does not fit runs past its bottom.
 				// The record's rows are kept together as they grow. One that has started the page with
 				// its group's header, and does not fit there either, stays under it.
-				bool underItsHeader = r == start && OwnerTable.StaysUnderHeader(pgs.Report, row);
+				// The table knows a group by its first record, shown or not.
+				bool underItsHeader = r == firstShown && OwnerTable.StaysUnderHeader(pgs.Report, rs.Data[start]);
 				bool keepsGrown = OwnerTable.KeepsGrownDetailRowsTogether && OwnerReport.Body.Columns <= 1
 					&& !underItsHeader && !p.IsEmpty();
 				if (height > pgs.BottomOfPage && !p.IsEmpty() && !withFooter
@@ -170,8 +181,8 @@ namespace Majorsilence.Reporting.Rdl
 				else if (height > pgs.BottomOfPage && !p.IsEmpty()
 					|| keepsGrown && await RunsPastPage(pgs, row).ConfigureAwait(false))
 				{
-					if (r == start && keepsGrown)
-						OwnerTable.FirstRecordMoved(pgs.Report, row, p);
+					if (r == firstShown && keepsGrown)
+						OwnerTable.FirstRecordMoved(pgs.Report, rs.Data[start], p);
 					if (across)
 					{	// the page's footer goes below the last line, from the left edge
 						p.XOffset = 0;
@@ -240,14 +251,15 @@ namespace Majorsilence.Reporting.Rdl
 			set {  _TableRows = value; }
 		}
 
-		internal async Task<float> HeightOfRows(Pages pgs, Row r)
+		// Whether the records after r, up to end, are all hidden.
+		private async Task<bool> IsLastShown(Report rpt, Rows rs, int r, int end)
 		{
-            if (this.Visibility != null && await Visibility.IsHidden(pgs.Report, r).ConfigureAwait(false))
-            {
-                return 0;
-            }
-
-			return await _TableRows.HeightOfRows(pgs, r).ConfigureAwait(false);
+			if (this.Visibility == null)
+				return r == end;
+			while (++r <= end)
+				if (!await Visibility.IsHidden(rpt, rs.Data[r]).ConfigureAwait(false))
+					return false;
+			return true;
 		}
 
 		internal Grouping Grouping
