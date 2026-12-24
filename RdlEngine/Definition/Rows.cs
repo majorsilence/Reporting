@@ -91,43 +91,32 @@ namespace Majorsilence.Reporting.Rdl
             return or;
         }
 
-		// s is the sort of the detail rows (or of g): Report.EffectiveSort's, with any interactive sort.
+		// The rows of a region that groups them, to be sorted so that the rows of each group instance
+		// follow each other: by the groups' expressions, outermost first. Within an instance they are
+		// in the order of the detail rows' sort s (Report.EffectiveSort's, with any interactive sort),
+		// else in data order.
+		//
+		// A group's own Sorting does not order rows. It can be by a field that varies within an
+		// instance, and would then pull the instance apart. It orders the instances once they are
+		// formed (GroupEntrySort, issue #579); those that compare equal stay in the order of the group's
+		// expressions. Where g is given s is its Sorting.
 		internal Rows(Report rpt, TableGroups tg, Grouping g, List<SortBy> s)
 		{
 			_Rpt = rpt;
             _SortBy = new List<RowsSortExpression>();
-			// Pull all the sort expressions together.  At each grouping level, that
-			// level's own <Sorting> expressions (if any) are added first so they decide
-			// the order its group instances appear in; the level's group-key expression(s)
-			// follow, so they only break ties between rows whose Sorting values compare
-			// equal -- which keeps each group instance's rows contiguous without letting
-			// the group key silently override an explicit Sorting order (issue #579).
 			if (tg != null)
 			{
 				foreach(TableGroup t in tg.Items)
 				{
-					AddSortExpressions(rpt != null ? rpt.EffectiveSort(t.Sorting, t.Grouping) : t.Sorting?.Items);
-					foreach(GroupExpression ge in t.Grouping.GroupExpressions.Items)
-					{
-						_SortBy.Add(new RowsSortExpression(ge.Expression));
-					}
+					AddGroupExpressions(t.Grouping);
+					if (t.Grouping.ParentGroup != null)
+						AddSortExpressions(rpt != null ? rpt.EffectiveSort(t.Sorting, t.Grouping) : t.Sorting?.Items);
 				}
 			}
 			if (g != null)
-			{
+				AddGroupExpressions(g);
+			if (g == null || g.ParentGroup != null)
 				AddSortExpressions(s);
-				s = null;	// already applied at this group's level
-				if (g.ParentGroup != null)
-					_SortBy.Add(new RowsSortExpression(g.ParentGroup));
-				else if (g.GroupExpressions != null)
-				{
-					foreach (GroupExpression ge in g.GroupExpressions.Items)
-					{
-						_SortBy.Add(new RowsSortExpression(ge.Expression));
-					}
-				}
-			}
-			AddSortExpressions(s);
             if (_SortBy.Count > 0)
             {
                 _SortBy.TrimExcess();
@@ -136,6 +125,23 @@ namespace Majorsilence.Reporting.Rdl
             {
                 _SortBy = null;
             }
+		}
+
+		// A recursive group's rows are found by their parent's value (Table.PrepRecursiveGroup), and
+		// each is an instance of its own: its Sorting then orders the rows under each parent.
+		void AddGroupExpressions(Grouping g)
+		{
+			if (g.ParentGroup != null)
+			{
+				_SortBy.Add(new RowsSortExpression(g.ParentGroup));
+				return;
+			}
+			if (g.GroupExpressions == null)
+				return;
+			foreach (GroupExpression ge in g.GroupExpressions.Items)
+			{
+				_SortBy.Add(new RowsSortExpression(ge.Expression));
+			}
 		}
 
 		void AddSortExpressions(List<SortBy> s)
