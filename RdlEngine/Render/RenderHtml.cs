@@ -975,7 +975,10 @@ namespace Majorsilence.Reporting.Rdl
 			{	// Formatting must be specified
 				string cssName = await CssAdd(tb.Style, tb, row).ConfigureAwait(false);	// get the style name for this item
 
-				tw.Write("<div class='{0}'>{1}</div>", cssName, t);
+				var toggle = await HtmlToggles.OfToggle(r, tb, row, tb.RunCount(r)).ConfigureAwait(false);
+				if (toggle != null)
+					bScriptToggle = true;
+				tw.Write("<div class='{0}'{1}>{2}</div>", cssName, toggle?.Attributes, toggle?.Picture + t);
 			}
 
 			if (bRectangleCell)
@@ -1224,15 +1227,13 @@ namespace Majorsilence.Reporting.Rdl
 				tb.IsToggle &&				//   and its a toggle
 				tb.Name != null)			//   and need name as well
 			{
-				int groupNestCount = t.OwnerTable.GetGroupNestCount(this.r);
-				if (groupNestCount > 0 || t.InTableHeader) // anything to toggle? (the table's header is above every group)
+				// a group's header with nothing below it has nothing to toggle
+				bool empty = t.OwnerTable.GetGroupNestCount(this.r) == 0 && t.InGroupHeader;
+				var toggle = empty ? null : await HtmlToggles.OfToggle(this.r, tb, row, tb.RunCount(this.r) + 1).ConfigureAwait(false);
+				if (toggle != null)
 				{
-					string name = HtmlToggles.NextId(this.r, tb);
 					bScriptToggle = true;
-
-					// need both hand and pointer because IE and Firefox use different names
-					tw.Write(" onClick=\"hideShow(this, '{0}')\" onMouseOver=\"style.cursor ='hand';style.cursor ='pointer'\">", name);
-                    tw.Write("<img class='toggle' src=\"{0}\" align=\"top\"/>", await tb.ToggleStartsHidden(this.r, row).ConfigureAwait(false) ? "plus.gif" : "minus.gif");
+					tw.Write(toggle.Value.Attributes + ">" + toggle.Value.Picture);
 				}
 				else
                     tw.Write("<img src=\"empty.gif\" align=\"top\"/>");
@@ -1386,19 +1387,15 @@ namespace Majorsilence.Reporting.Rdl
 			}
 			else
 				_SkipMatrixCols=0;
-			if (ri is Textbox)
+			string picture = null;
+			if (ri is Textbox tb && await HtmlToggles.OfToggle(this.r, tb, r, tb.RunCount(this.r) + 1).ConfigureAwait(false) is { } toggle)
 			{
-				Textbox tb = (Textbox) ri;
-				if (tb.IsToggle && tb.Name != null)		// name is required for this
-				{
-					string name = HtmlToggles.NextId(this.r, tb);
-
-					bScriptToggle = true;	// we need to generate JavaScript in header
-					tw.Write(" onClick=\"hideShow(this, '{0}')\" onMouseOver=\"style.cursor ='hand'\"", name);
-				}
+				bScriptToggle = true;	// we need to generate JavaScript in header
+				tw.Write(toggle.Attributes);
+				picture = toggle.Picture;
 			}
 
-			tw.Write(">");
+			tw.Write(">" + picture);
 		}
 
 		public Task MatrixCellEnd(Matrix m, ReportItem ri, int row, int column, Row r)

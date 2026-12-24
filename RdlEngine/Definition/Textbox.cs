@@ -1083,6 +1083,17 @@ namespace Majorsilence.Reporting.Rdl
 			set {  _IsToggle = value; }
 		}
 
+		// The Visibility of every item that names this textbox as its ToggleItem; null when none does.
+		internal List<Visibility> ToggleTargets
+		{
+			get { return  _ToggleTargets; }
+		}
+
+		internal bool HidesDuplicates
+		{
+			get { return  _HideDuplicates != null; }
+		}
+
 		internal void AddToggleTarget(Visibility v)
 		{
 			if (_ToggleTargets == null)
@@ -1179,15 +1190,12 @@ namespace Majorsilence.Reporting.Rdl
 					scope.Add(ge.Expression);
 		}
 
-		// Whether what this toggle textbox toggles is hidden before any click.
-		internal Task<bool> ToggleStartsHidden(Report rpt, Row row) => _ToggleTargets[0].IsInitiallyHidden(rpt, row);
-
 		// The toggle this instance is: its key, and whether what it toggles shows. Only the page
 		// item says so; its layout is the same, so output that ignores toggles is unchanged.
 		private async Task SetPageToggle(Report r, PageText pt, Row row)
 		{
 			string key = await ToggleKey(r, row).ConfigureAwait(false);
-			bool initiallyHidden = await ToggleStartsHidden(r, row).ConfigureAwait(false);
+			bool initiallyHidden = await _ToggleTargets[0].IsInitiallyHidden(r, row).ConfigureAwait(false);
 			pt.ToggleKey = key;
 			pt.ToggleExpanded = initiallyHidden == r.IsToggled(key);
 		}

@@ -66,6 +66,7 @@ namespace ReportTests
                 : Group("Outer", "O", outer) + Group("Inner", "G", inner);
             return Report("2005", $@"<Table Name=""T"">
               <DataSetName>Data</DataSetName>
+              <Top>20pt</Top>
               <TableColumns><TableColumn><Width>300pt</Width></TableColumn></TableColumns>
               <Header>{Rows("TableTog", "TITLE")}</Header>
               <TableGroups>{groups}</TableGroups>
@@ -106,7 +107,7 @@ namespace ReportTests
         private async Task<HtmlRow[]> Rows(string rdl, bool nativeTablix = true) => Parse((await Render(rdl, nativeTablix)).Html);
 
         private static HtmlRow[] Parse(string html) =>
-            Regex.Matches(html, @"<tr(?<attributes>[^>]*)>(?<cells>.*?)</tr>", RegexOptions.Singleline).Select(m =>
+            Regex.Matches(html, @"<tr(?<attributes>[^>]*)>(?<cells>((?!<tr).)*?)</tr>", RegexOptions.Singleline).Select(m =>
             {
                 string attributes = m.Groups["attributes"].Value, cells = m.Groups["cells"].Value;
                 static string Find(string text, string pattern) => Regex.Match(text, pattern) is { Success: true } f ? f.Groups[1].Value : null;
@@ -133,6 +134,12 @@ namespace ReportTests
             // HTML holds its script; ASPHTML leaves it to the page the report is put in.
             return (html, _type == OutputPresentationType.HTML ? html : report.JavaScript);
         }
+
+        // Everything on the page that a click opens or closes something with, in a table or not: its text,
+        // the instance it is, and its picture.
+        private static string[] Clickable(string html) =>
+            Regex.Matches(html, @"hideShow\(this, '(?<id>[^']*)'\)[^>]*><img class='toggle' src=""(?<picture>[a-z]+)\.gif""[^>]*/>(?<text>[^<]*)")
+                .Select(m => $"{m.Groups["text"].Value} {m.Groups["id"].Value} {m.Groups["picture"].Value}").ToArray();
 
         private static string[] Shown(IEnumerable<HtmlRow> rows) => rows.Where(r => !r.Hidden).Select(r => r.Text).ToArray();
 
@@ -248,6 +255,159 @@ namespace ReportTests
             Assert.That(Shown(rows), Is.EqualTo(Outer));
             Assert.That(Toggles(rows, "RED"), Is.EqualTo("-OuterTog_1"));
             Assert.That(Toggles(rows, "FOOT b1"), Is.EqualTo("-OuterTog_2"));
+        }
+
+        private static string Toggle(string name, string top = "0pt") =>
+            $@"<Textbox Name=""{name}""><Top>{top}</Top><Height>14pt</Height><Width>100pt</Width><Value>SHOW</Value></Textbox>";
+
+        private static string InRectangle(string item, string name = "R") =>
+            $@"<Rectangle Name=""{name}""><Height>16pt</Height><Width>200pt</Width><ReportItems>{item}</ReportItems></Rectangle>";
+
+        // The report with items above the table (or below, by their Top).
+        private static string With(string item, string table) => table.Replace("<Table Name", item + "<Table Name");
+
+        private static readonly string[] Records = { "RED", "PINK", "BLUE", "GREEN" };
+
+        // A textbox of the body, by itself or in a rectangle: written before the table, or after it.
+        [Test]
+        public async Task AToggleOutsideTheTable_OpensAndCloses(
+            [Values("above", "below", "in a rectangle above", "in a rectangle below")] string place, [Values] bool collapsed)
+        {
+            string top = place.EndsWith("above") ? "0pt" : "200pt";
+            string item = place.Contains("rectangle") ? InRectangle(Toggle("BodyTog")).Replace("<Height>16pt", $"<Top>{top}</Top><Height>16pt") : Toggle("BodyTog", top);
+
+            var (html, script) = await Render(With(item, Table(outer: Hides(collapsed ? "true" : "false", "BodyTog"))));
+
+            HtmlRow[] rows = Parse(html);
+            Assert.That(Clickable(html), Is.EqualTo(new[] { "SHOW BodyTog_1 " + (collapsed ? "plus" : "minus") }));
+            Assert.That(rows.Where(r => r.Hidden).Select(r => r.Text), Is.EqualTo(collapsed ? rows.Select(r => r.Text).Except(new[] { "TITLE", "TOTAL" }) : new string[0]));
+            Assert.That(rows.Where(r => r.Toggles != null).Select(r => r.Text), Is.EqualTo(rows.Select(r => r.Text).Except(new[] { "TITLE", "TOTAL" })));
+            Assert.That(rows.Select(r => r.Toggles).Where(t => t != null), Is.All.EqualTo((collapsed ? "-" : "+") + "BodyTog_1"));
+            Assert.That(script, Does.Contain("function hideShow(node, id)"));
+        }
+
+        // Where the table is a Tablix, run as one or rewritten into a table.
+        [Test]
+        public async Task AToggleOutsideATablix_OpensAndCloses([Values] bool nativeTablix, [Values] bool collapsed)
+        {
+            string rdl = Tablix(inner: Hides(collapsed ? "true" : "false", "BodyTog")).Replace("<Tablix Name=", Toggle("BodyTog") + "<Tablix Name=");
+            string html = (await Render(rdl.Replace("<Height>98pt", "<Top>20pt</Top><Height>98pt"), nativeTablix)).Html;
+
+            HtmlRow[] rows = Parse(html);
+            string picture = collapsed ? "plus" : "minus", sign = collapsed ? "-" : "+";
+            Assert.That(Clickable(html), Is.EqualTo(new[] { "SHOW BodyTog_1 " + picture }));
+            Assert.That(rows.Where(r => Records.Contains(r.Text)).Select(r => $"{r.Hidden} {r.Toggles}"), Is.All.EqualTo($"{collapsed} {sign}BodyTog_1"));
+        }
+
+        // In a cell of the group around it, but within a rectangle: each instance has its own.
+        [Test]
+        public async Task AToggleInARectangleInACell_OpensItsOwnInstance([Values] bool collapsed)
+        {
+            string table = Table(inner: Hides(collapsed ? "true" : "false", "OuterTog"));
+            string html = (await Render(Regex.Replace(table, @"<Textbox Name=""OuterTog"">.*?</Textbox>", m => InRectangle(m.Value), RegexOptions.Singleline))).Html;
+
+            HtmlRow[] rows = Parse(html);
+            string picture = collapsed ? "plus" : "minus", sign = collapsed ? "-" : "+";
+            Assert.That(Clickable(html), Is.EqualTo(new[] { "HEAD a OuterTog_1 " + picture, "HEAD b OuterTog_2 " + picture }));
+            Assert.That(rows.Single(r => r.Text == "RED").Hidden, Is.EqualTo(collapsed));
+            Assert.That(Toggles(rows, "RED"), Is.EqualTo(sign + "OuterTog_1"));
+            Assert.That(Toggles(rows, "GREEN"), Is.EqualTo(sign + "OuterTog_2"));
+        }
+
+        // A list has the toggle and the table in each entry, the toggle first or last.
+        [Test]
+        public async Task AToggleInAListAroundTheTable_OpensTheTableOfItsEntry([Values("0pt", "200pt")] string top, [Values] bool collapsed)
+        {
+            string rdl = With(Toggle("ListTog", top), Table(outer: Hides(collapsed ? "true" : "false", "ListTog")));
+            rdl = Regex.Replace(rdl, @"(?<=<Body>.*<ReportItems>)<Textbox Name=""ListTog"".*</Table>", m => $@"<List Name=""L"">
+                <DataSetName>Data</DataSetName><Height>230pt</Height><Width>300pt</Width>
+                <Grouping Name=""Entry""><GroupExpressions><GroupExpression>=Fields!O.Value</GroupExpression></GroupExpressions></Grouping>
+                <ReportItems>{m.Value}</ReportItems></List>", RegexOptions.Singleline);
+
+            string html = (await Render(rdl)).Html;
+
+            HtmlRow[] rows = Parse(html);
+            string picture = collapsed ? "plus" : "minus", sign = collapsed ? "-" : "+";
+            Assert.That(Clickable(html), Is.EqualTo(new[] { "SHOW ListTog_1 " + picture, "SHOW ListTog_2 " + picture }));
+            Assert.That(rows.Where(r => Records.Contains(r.Text)).Select(r => $"{r.Text} {r.Hidden} {r.Toggles}"), Is.EqualTo(new[]
+            {
+                $"RED {collapsed} {sign}ListTog_1", $"PINK {collapsed} {sign}ListTog_1", $"BLUE {collapsed} {sign}ListTog_1", $"GREEN {collapsed} {sign}ListTog_2",
+            }));
+        }
+
+        // The footers come after what they toggle.
+        [Test]
+        public async Task AToggleInAFooter_OpensWhatIsAboveIt([Values] bool collapsed)
+        {
+            string html = (await Render(Table(inner: Hides(collapsed ? "true" : "false", "OuterFoot"), outer: Hides(collapsed ? "true" : "false", "Total")))).Html;
+
+            HtmlRow[] rows = Parse(html);
+            string picture = collapsed ? "plus" : "minus", sign = collapsed ? "-" : "+";
+            Assert.That(Clickable(html), Is.EqualTo(new[] { "FOOT a OuterFoot_1 " + picture, "FOOT b OuterFoot_2 " + picture, "TOTAL Total_1 " + picture }));
+            Assert.That(Shown(rows), Is.EqualTo(collapsed ? new[] { "TITLE", "TOTAL" } : rows.Select(r => r.Text)));
+            Assert.That(Toggles(rows, "BLUE"), Is.EqualTo($"{sign}Total_1|{sign}OuterFoot_1"));
+            Assert.That(Toggles(rows, "GREEN"), Is.EqualTo($"{sign}Total_1|{sign}OuterFoot_2"));
+        }
+
+        // A table in each cell of a matrix, toggled by the heading of its row, or by the corner.
+        [Test]
+        public async Task AToggleInAMatrixHeading_OpensTheTablesInItsRows([Values("RowTog", "CornerTog")] string toggle, [Values] bool collapsed)
+        {
+            string html = (await Render(InMatrix(Table(outer: Hides(collapsed ? "true" : "false", toggle))))).Html;
+
+            HtmlRow[] rows = Parse(html);
+            string picture = collapsed ? "plus" : "minus", sign = collapsed ? "-" : "+";
+            string first = toggle + "_1", second = toggle == "RowTog" ? "RowTog_2" : first;
+            Assert.That(Clickable(html), Is.EqualTo(new[] { first, second }.Distinct().Select(id => $"SHOW {id} {picture}")));
+            Assert.That(rows.Where(r => Records.Contains(r.Text)).Select(r => $"{r.Text} {r.Hidden} {r.Toggles}"), Is.EqualTo(new[]
+            {
+                $"RED {collapsed} {sign}{first}", $"PINK {collapsed} {sign}{first}", $"BLUE {collapsed} {sign}{first}", $"GREEN {collapsed} {sign}{second}",
+            }));
+        }
+
+        private static string InMatrix(string table)
+        {
+            static string Heading(string name) => $"<ReportItems>{Box(name, "SHOW")}</ReportItems>";
+            static string Grouped(string name, string value) => $@"<Grouping Name=""{name}""><GroupExpressions><GroupExpression>{value}</GroupExpression></GroupExpressions></Grouping>";
+            return Regex.Replace(table, "<Table Name.*</Table>", m => $@"<Matrix Name=""M"">
+                <DataSetName>Data</DataSetName>
+                <Corner>{Heading("CornerTog")}</Corner>
+                <ColumnGroupings><ColumnGrouping><Height>14pt</Height><DynamicColumns>{Grouped("MC", "=1")}{Heading("ColumnTog")}</DynamicColumns></ColumnGrouping></ColumnGroupings>
+                <RowGroupings><RowGrouping><Width>60pt</Width><DynamicRows>{Grouped("MR", "=Fields!O.Value")}{Heading("RowTog")}</DynamicRows></RowGrouping></RowGroupings>
+                <MatrixColumns><MatrixColumn><Width>300pt</Width></MatrixColumn></MatrixColumns>
+                <MatrixRows><MatrixRow><Height>98pt</Height><MatrixCells><MatrixCell><ReportItems>{m.Value}</ReportItems></MatrixCell></MatrixCells></MatrixRow></MatrixRows>
+              </Matrix>", RegexOptions.Singleline);
+        }
+
+        // Where a click could not be told which instance it is for, or there is nothing to click, a collapsed
+        // group (or the records, when they have the toggle) is shown: there would be no way to it.
+        [Test]
+        public async Task WhereTheToggleCannotOpenThem_TheRecordsAreShown(
+            [Values("another list", "another table", "the page header", "the page footer", "a matrix column heading",
+                "a matrix subtotal", "a matrix static row", "the records themselves", "a list that leaves out duplicates")] string place, [Values] bool toggledRecords)
+        {
+            string Toggled(string name) => toggledRecords ? Table(details: Hides("true", name)) : Table(outer: Hides("true", name));
+            string table = Toggled("Tog");
+            string grouped = "<Grouping Name=\"LG\"><GroupExpressions><GroupExpression>=Fields!O.Value</GroupExpression></GroupExpressions></Grouping>";
+            string rdl = place switch
+            {
+                "another list" => With($@"<List Name=""L""><DataSetName>Data</DataSetName><Height>16pt</Height><Width>300pt</Width>{grouped}<ReportItems>{Toggle("Tog")}</ReportItems></List>", table),
+                "another table" => With(@"<Table Name=""T2""><DataSetName>Data</DataSetName><TableColumns><TableColumn><Width>300pt</Width></TableColumn></TableColumns><Header><TableRows><TableRow><Height>14pt</Height>"
+                    + $"<TableCells><TableCell><ReportItems>{Box("Tog", "SHOW")}</ReportItems></TableCell></TableCells></TableRow></TableRows></Header></Table>", table),
+                "the page header" => table.Replace("<Body>", $"<PageHeader><Height>20pt</Height><PrintOnFirstPage>true</PrintOnFirstPage><PrintOnLastPage>true</PrintOnLastPage><ReportItems>{Toggle("Tog")}</ReportItems></PageHeader><Body>"),
+                "the page footer" => table.Replace("</Body>", $"</Body><PageFooter><Height>20pt</Height><PrintOnFirstPage>true</PrintOnFirstPage><PrintOnLastPage>true</PrintOnLastPage><ReportItems>{Toggle("Tog")}</ReportItems></PageFooter>"),
+                "a matrix column heading" => InMatrix(Toggled("ColumnTog")),
+                "a matrix subtotal" => InMatrix(table).Replace("</DynamicRows>", $"<Subtotal><ReportItems>{Box("Tog", "SHOW")}</ReportItems></Subtotal></DynamicRows>"),
+                "a matrix static row" => InMatrix(table).Replace("</RowGroupings>", $"<RowGrouping><Width>60pt</Width><StaticRows><StaticRow><ReportItems>{Box("Tog", "SHOW")}</ReportItems></StaticRow></StaticRows></RowGrouping></RowGroupings>"),
+                "the records themselves" => Toggled("Line"),
+                _ => Regex.Replace(With(Toggle("Tog").Replace("<Value>", "<HideDuplicates>Data</HideDuplicates><Value>"), table), @"(?<=<Body>.*<ReportItems>)<Textbox Name=""Tog"".*</Table>",
+                    m => $@"<List Name=""L""><DataSetName>Data</DataSetName><Height>230pt</Height><Width>300pt</Width>{grouped}<ReportItems>{m.Value}</ReportItems></List>", RegexOptions.Singleline),
+            };
+
+            HtmlRow[] rows = await Rows(rdl);
+
+            Assert.That(Shown(rows).Intersect(Records), Is.EqualTo(Records));
+            Assert.That(rows.Where(r => r.Hidden || r.Toggles != null), Is.Empty);
         }
 
         [Test]

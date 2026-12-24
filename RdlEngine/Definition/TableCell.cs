@@ -238,5 +238,8 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			get { return  _InTableHeader; }
 		}
+
+		// In the header of one of the table's groups. (Parent: the cells, the row, the rows, the section.)
+		internal bool InGroupHeader => Parent.Parent.Parent.Parent is Header h && h.Parent is TableGroup;
 	}
 }
