@@ -359,6 +359,7 @@ namespace Majorsilence.Reporting.Rdl
 				return;                 //   nothing left to do
 
             await RunPrep(r, row, wc).ConfigureAwait(false);
+            await HideGroups(r, wc, false).ConfigureAwait(false);
 
 			if (!await ip.TableStart(this, row).ConfigureAwait(false))
 				return;						// render doesn't want to continue
@@ -380,7 +381,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (wc.RecursiveGroup != null)
                 await RunRecursiveGroups(ip, wc).ConfigureAwait(false);
 			else
-                await RunGroups(ip, wc.Groups, wc).ConfigureAwait(false);
+                await RunGroups(ip, wc.ShownGroups, wc).ConfigureAwait(false);
 			ip.TableBodyEnd(this, row);
 
 			// Footer
@@ -440,6 +441,7 @@ namespace Majorsilence.Reporting.Rdl
 			}
 
             await RunPrep(r, row, wc).ConfigureAwait(false);
+            await HideGroups(r, wc, true).ConfigureAwait(false);
 
 			await RunPageRegionBegin(pgs).ConfigureAwait(false);
 
@@ -467,7 +469,7 @@ namespace Majorsilence.Reporting.Rdl
                 float groupHeight = 0;
                 if (wc.Data.Data.Count > 0 && _Footer != null)
                     groupHeight = await _Footer.HeightOfRows(pgs, wc.Data.Data[0]).ConfigureAwait(false);
-                await RunGroupsPage(pgs, wc, wc.Groups, wc.Data.Data.Count - 1, groupHeight, null).ConfigureAwait(false);
+                await RunGroupsPage(pgs, wc, wc.ShownGroups, groupHeight, null).ConfigureAwait(false);
             }
 
 		    // Footer. RunPage always renders this table's whole content (header, every
@@ -663,11 +665,26 @@ namespace Majorsilence.Reporting.Rdl
 				{
 					if (stoptg != null && tg == stoptg)
 						break;
-					if (tg.Header != null && tg.Header.RepeatOnNewPage)
-						height += await tg.Header.HeightOfRows(pgs, row).ConfigureAwait(false);
+					if (tg.Header != null && tg.Header.RepeatOnNewPage && RepeatedHeaderRow(pgs.Report, tg, row, out Row headerRow))
+						height += await tg.Header.HeightOfRows(pgs, headerRow).ConfigureAwait(false);
 				}
 			}
 			return height;
+		}
+
+		// The record that the header tg repeats on a new page is run with: row, unless that is one of a
+		// hidden instance, as the first record of a group around it can be. Then it is the first of the
+		// instance that is shown. False where none is.
+		private bool RepeatedHeaderRow(Report rpt, TableGroup tg, Row row, out Row headerRow)
+		{
+			headerRow = row;
+			TableWorkClass wc = GetValue(rpt);
+			if (!wc.HidesGroups)
+				return true;
+			GroupEntry ge = wc.Data.CurrentGroups[tg.Grouping.GetIndex(rpt)];
+			if (wc.Data.Data.IndexOf(row, ge.StartRow, ge.EndRow - ge.StartRow + 1) < 0)
+				headerRow = wc.Data.Data[ge.StartRow];
+			return !ge.Hidden;
 		}
 
 		// A header or footer printed on each page holds back nothing it draws beneath: the
@@ -834,9 +851,9 @@ namespace Majorsilence.Reporting.Rdl
 					break;
 				if (tg.Header != null)
 				{
-					if (tg.Header.RepeatOnNewPage)
+					if (tg.Header.RepeatOnNewPage && RepeatedHeaderRow(pgs.Report, tg, frow, out Row headerRow))
 					{
-                        await tg.Header.RunPage(pgs, frow).ConfigureAwait(false);
+                        await tg.Header.RunPage(pgs, headerRow).ConfigureAwait(false);
 					}
 				}
 			}
@@ -908,12 +925,54 @@ namespace Majorsilence.Reporting.Rdl
 				GroupEntrySort.ArrangeRows(wc.Data, wc.Groups);
 		}
 
+		// A table group's Visibility hides an instance with everything in it: its header, the groups and
+		// records within it, its footer and its page breaks. The table is laid out as if the instance
+		// were not there: what comes before it is followed by what comes after it. Its records are still
+		// in the data, and count in the aggregates of the groups around it and of the table.
+		//
+		// Pages show a group with a ToggleItem as it stands: as its Hidden says until it is clicked.
+		// The flowing formats run it either way, as they do such records (see Details.Run).
+		private async Task HideGroups(Report rpt, TableWorkClass wc, bool paged)
+		{
+			wc.ShownGroups = wc.Groups;
+			if (_TableGroups == null || wc.RecursiveGroup != null
+				|| !_TableGroups.Items.Exists(tg => tg.Visibility?.Hidden != null))
+				return;
+			wc.ShownGroups = await ShownGroups(rpt, wc, wc.Groups, paged).ConfigureAwait(false);
+		}
+
+		private async Task<List<GroupEntry>> ShownGroups(Report rpt, TableWorkClass wc, List<GroupEntry> groupEntries, bool paged)
+		{
+			List<GroupEntry> shown = null;		// until one is hidden, all are
+			for (int i = 0; i < groupEntries.Count; i++)
+			{
+				GroupEntry ge = groupEntries[i];
+				// Hidden can hold an aggregate of the instance, or of one around it.
+				wc.Data.CurrentGroups[ge.Group.GetIndex(rpt)] = ge;
+				if (ge.NestedGroup.Count > 0)
+					RunGroupsSetGroups(rpt, wc, ge);
+
+				Visibility v = (ge.Group.Parent as TableGroup)?.Visibility;	// detail groups will result in null
+				if (v != null && (paged || v.ToggleItem == null)
+					&& await v.IsHidden(rpt, wc.Data.Data[ge.StartRow]).ConfigureAwait(false))
+				{
+					ge.Hidden = wc.HidesGroups = true;
+					shown ??= groupEntries.GetRange(0, i);
+					continue;
+				}
+				shown?.Add(ge);
+				if (ge.NestedGroup.Count > 0)
+					ge.ShownGroups = await ShownGroups(rpt, wc, ge.NestedGroup, paged).ConfigureAwait(false);
+			}
+			return shown ?? groupEntries;
+		}
+
 		private async Task SortGroups(Report rpt, List<GroupEntry> groupEntries, TableWorkClass wc)
 		{
 			GroupEntry fge = (GroupEntry) (groupEntries[0]);
 			if (fge.Sort != null)
 			{
-				RunGroupsSetGroups(rpt, wc, groupEntries);
+				FirstGroupsRow(rpt, wc, fge);
 				await GroupEntrySort.SortAsync(rpt, wc.Data, groupEntries).ConfigureAwait(false);
 			}
 
@@ -1180,6 +1239,8 @@ namespace Majorsilence.Reporting.Rdl
 
 		private async Task RunGroups(IPresent ip, List<GroupEntry> groupEntries, TableWorkClass wc)
 		{
+			if (groupEntries.Count == 0)		// all hidden
+				return;
 			Report rpt = ip.Report();
 			GroupEntry fge = (GroupEntry) (groupEntries[0]);
 			if (fge.Group != null)
@@ -1200,7 +1261,7 @@ namespace Majorsilence.Reporting.Rdl
 				wc.Data.CurrentGroups[index] = ge;
 
 				if (ge.NestedGroup.Count > 0)
-					RunGroupsSetGroups(rpt, wc, ge.NestedGroup);
+					RunGroupsSetGroups(rpt, wc, ge);
 
 				// Handle the group header
 				if (ge.Group != null && ge.Group.Parent != null)
@@ -1210,7 +1271,7 @@ namespace Majorsilence.Reporting.Rdl
 					{
 						// Calculate the number of table rows below this group; header, footer, details count
 						if (ge.NestedGroup.Count > 0)
-							wc.GroupNestCount = RunGroupsCount(ge.NestedGroup, 0);
+							wc.GroupNestCount = RunGroupsCount(ge.ShownGroups, 0);
 						else
 							wc.GroupNestCount = (ge.EndRow - ge.StartRow + 1) * DetailsCount;
                         await tg.Header.Run(ip, wc.Data.Data[ge.StartRow]).ConfigureAwait(false);
@@ -1219,7 +1280,7 @@ namespace Majorsilence.Reporting.Rdl
 				}
 				// Handle the nested groups if any
 				if (ge.NestedGroup.Count > 0)
-                    await RunGroups(ip, ge.NestedGroup, wc).ConfigureAwait(false);
+                    await RunGroups(ip, ge.ShownGroups, wc).ConfigureAwait(false);
 				// If no nested groups then handle the detail rows for the group
 				else if (_Details != null)
 				{
@@ -1251,9 +1312,12 @@ namespace Majorsilence.Reporting.Rdl
         // after is the group instance that prints next once the last of groupEntries has, an
         // instance of an enclosing group; null when an enclosing group's footer comes first, or
         // nothing does.
-        private async Task RunGroupsPage(Pages pgs, TableWorkClass wc, List<GroupEntry> groupEntries, int endRow, float groupHeight, GroupEntry after)
+        private async Task RunGroupsPage(Pages pgs, TableWorkClass wc, List<GroupEntry> groupEntries, float groupHeight, GroupEntry after)
 		{
+			if (groupEntries.Count == 0)		// all hidden
+				return;
 			Report rpt = pgs.Report;
+			int endRow = groupEntries[groupEntries.Count - 1].EndRow;
 			for (int i = 0; i < groupEntries.Count; i++)
 			{
 				GroupEntry ge = groupEntries[i];
@@ -1270,17 +1334,10 @@ namespace Majorsilence.Reporting.Rdl
 				wc.Data.CurrentGroups[index] = ge;
 
 				if (ge.NestedGroup.Count > 0)
-					RunGroupsSetGroups(rpt, wc, ge.NestedGroup);
+					RunGroupsSetGroups(rpt, wc, ge);
 
 				// Handle the group header
 				TableGroup tg = ge.Group?.Parent as TableGroup;	// detail groups will result in null
-
-				// In an interactive viewer a group collapsed by its toggle prints nothing: not its
-				// header, the groups and rows within it, nor its footer. Static output lays out
-				// every group, as it always has.
-				if (rpt.InteractiveToggles && tg?.Visibility?.ToggleTextbox != null
-					&& await tg.Visibility.IsHidden(rpt, wc.Data.Data[ge.StartRow]).ConfigureAwait(false))
-					continue;
 
 				if (ge.Group != null)
 				{
@@ -1359,7 +1416,7 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				// Calculate the number of table rows below this group; header, footer, details count
 				if (ge.NestedGroup.Count > 0)
-					wc.GroupNestCount = RunGroupsCount(ge.NestedGroup, 0);
+					wc.GroupNestCount = RunGroupsCount(ge.ShownGroups, 0);
 				else
 					wc.GroupNestCount = (ge.EndRow - ge.StartRow + 1) * DetailsCount;
 
@@ -1379,7 +1436,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (ge.NestedGroup.Count > 0)
 			{
 				bool footer = tg?.Footer != null && await PrintsAt(pgs.Report, tg.Footer, wc.Data.Data[ge.EndRow]).ConfigureAwait(false);
-                await RunGroupsPage(pgs, wc, ge.NestedGroup, ge.EndRow, footerHeight, footer ? null : next).ConfigureAwait(false);
+                await RunGroupsPage(pgs, wc, ge.ShownGroups, footerHeight, footer ? null : next).ConfigureAwait(false);
 			}
 			// If no nested groups then handle the detail rows for the group
 			else if (_Details != null)
@@ -1429,7 +1486,7 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			PageMark start = MarkPage(pgs);
 			Page page = start.Page;
-			Row first = wc.Data.Data[ge.StartRow];
+			Row first = FirstGroupsRow(pgs.Report, wc, ge);		// the first it prints, as Details knows it by
 			if (headerOnly)
 				wc.MovedFrom.Remove(first);
 
@@ -1466,17 +1523,17 @@ namespace Majorsilence.Reporting.Rdl
 			}
 		}
 
-		// Whether the table's Footer, run under a group kept together that ends on the table's last
-		// row, would leave the page (KeepsLastGroupWithFooter). Its rows count in turn up to the
+		// Whether the table's Footer, run under a group kept together that is the last thing the table
+		// prints before it, would leave the page (KeepsLastGroupWithFooter). Its rows count in turn up to the
 		// first that holds a subreport, and none from one that starts a new page on purpose: the
 		// rest of the footer prints where it fits, as before. The rows are run to find out, as
 		// they can grow, and taken off again: the footer prints in its own turn after the groups.
 		private async Task<bool> FooterOverflowsAfter(Pages pgs, TableWorkClass wc, GroupEntry ge)
 		{
 			if (!KeepsLastGroupWithFooter || _Footer == null || _Footer.RepeatOnNewPage
-				|| ge.EndRow != wc.Data.Data.Count - 1)
+				|| !IsLastShown(wc, ge))
 				return false;
-			Row last = wc.Data.Data[ge.EndRow];
+			Row last = wc.Data.Data[wc.Data.Data.Count - 1];
 			Page page = pgs.CurrentPage;
 			PageMark end = MarkPage(pgs);
 			bool overflowed = false;
@@ -1501,6 +1558,15 @@ namespace Majorsilence.Reporting.Rdl
 			}
 			TakeBackTo(pgs, end);
 			return overflowed;
+		}
+
+		// Whether no group prints after ge has: it is the last one shown, at its level and around it.
+		private static bool IsLastShown(TableWorkClass wc, GroupEntry ge)
+		{
+			for (List<GroupEntry> g = wc.ShownGroups; g.Count > 0; g = g[g.Count - 1].ShownGroups)
+				if (g[g.Count - 1] == ge)
+					return true;
+			return false;
 		}
 
 		// Where the table has come to on a page, to take back what it prints after that.
@@ -1601,7 +1667,7 @@ namespace Majorsilence.Reporting.Rdl
 						count += (tg.HeaderCount + tg.FooterCount);
 				}
 				if (ge.NestedGroup.Count > 0)
-					count = RunGroupsCount(ge.NestedGroup, count);
+					count = RunGroupsCount(ge.ShownGroups, count);
 				else
 					count += (ge.EndRow - ge.StartRow + 1) * DetailsCount;
 			}
@@ -1616,7 +1682,7 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			if (wc.RecursiveGroup != null || wc.Groups == null || wc.Groups.Count == 0)
 				return wc.Data.Data[0];
-			return FirstGroupsRow(rpt, wc, wc.Groups[0]);
+			return FirstGroupsRow(rpt, wc, wc.ShownGroups.Count > 0 ? wc.ShownGroups[0] : wc.Groups[0]);
 		}
 
 		// Makes a group instance, and the first instance within it at each level below, the
@@ -1624,21 +1690,19 @@ namespace Majorsilence.Reporting.Rdl
 		private Row FirstGroupsRow(Report rpt, TableWorkClass wc, GroupEntry ge)
 		{
 			wc.Data.CurrentGroups[ge.Group == null ? 0 : ge.Group.GetIndex(rpt)] = ge;
-			if (ge.NestedGroup.Count > 0)
-				RunGroupsSetGroups(rpt, wc, ge.NestedGroup);
-			while (ge.NestedGroup.Count > 0)
-				ge = ge.NestedGroup[0];
-			return wc.Data.Data[ge.StartRow];
+			return wc.Data.Data[RunGroupsSetGroups(rpt, wc, ge).StartRow];
 		}
 
-        internal void RunGroupsSetGroups(Report rpt, TableWorkClass wc, List<GroupEntry> groupEntries)
+		// Makes the first instance within ge at each level below the current one, and returns the
+		// innermost: the first that is shown, or just the first where all are hidden.
+        private static GroupEntry RunGroupsSetGroups(Report rpt, TableWorkClass wc, GroupEntry ge)
 		{
-			// set the group entry value
-			GroupEntry ge = groupEntries[0];
-			wc.Data.CurrentGroups[ge.Group.GetIndex(rpt)] = ge;
-
-			if (ge.NestedGroup.Count > 0)
-				RunGroupsSetGroups(rpt, wc, ge.NestedGroup);
+			while (ge.NestedGroup.Count > 0)
+			{
+				ge = ge.ShownGroups.Count > 0 ? ge.ShownGroups[0] : ge.NestedGroup[0];
+				wc.Data.CurrentGroups[ge.Group.GetIndex(rpt)] = ge;
+			}
+			return ge;
 		}
 
 		private async Task RunRecursiveGroups(IPresent ip, TableWorkClass wc)
@@ -1934,6 +1998,8 @@ namespace Majorsilence.Reporting.Rdl
 		internal Rows Data;	// Runtime data; either original query if no groups
 		// or sorting or a copied version that is grouped/sorted
 		internal List<GroupEntry> Groups;		// Runtime groups; array of GroupEntry
+		internal List<GroupEntry> ShownGroups;	// Runtime: those of Groups not hidden (see Table.HideGroups)
+		internal bool HidesGroups;		// Runtime: whether a group is hidden, at any level
 		internal int GroupNestCount;	// Runtime: calculated on fly for # of table rows that are part of a group
 		//    used to handle toggling of a group 
 		internal Grouping RecursiveGroup;	// Runtime: set with a recursive; currently on support a single recursive group

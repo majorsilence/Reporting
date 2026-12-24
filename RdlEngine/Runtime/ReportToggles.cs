@@ -17,10 +17,9 @@ namespace Majorsilence.Reporting.Rdl
 		volatile bool _HasToggles;
 
 		/// <summary>
-		/// Set by an interactive viewer: a table group toggled by a textbox is laid out hidden or
-		/// shown as its toggle says. Without it every table group is laid out, as paged output
-		/// always has. Detail rows, table rows and report items follow their toggles either way
-		/// (nothing is toggled unless <see cref="Toggle"/> is called).
+		/// Set by an interactive viewer. The pages are the same with it and without: table groups,
+		/// detail rows, table rows and report items are all laid out hidden or shown as their toggles
+		/// say (nothing is toggled unless <see cref="Toggle"/> is called).
 		/// </summary>
 		public bool InteractiveToggles { get; set; }
 

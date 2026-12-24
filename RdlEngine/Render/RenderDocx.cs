@@ -891,21 +891,35 @@ namespace Majorsilence.Reporting.Rdl
             ts.HeaderStart = -1;
         }
 
+        // Whether a group around a table's section, or the group whose header or footer it is, is hidden.
+        // The groups are nested in the order listed. Those without a ToggleItem are not run when hidden.
+        private async Task<bool> InHiddenGroup(Table t, ReportLink section, Row row)
+        {
+            TableGroup own = section.Parent as TableGroup;
+            if (t.TableGroups == null || (own == null && !(section is Details)))
+                return false;
+            foreach (TableGroup tg in t.TableGroups.Items)
+            {
+                if (tg.Visibility != null && await tg.Visibility.IsHidden(r, tg.FirstRow(r, row)).ConfigureAwait(false))
+                    return true;
+                if (tg == own)
+                    break;
+            }
+            return false;
+        }
+
         public async Task TableRowStart(TableRow tr, Row row)
         {
             TableState ts = _tables.Count > 0 ? _tables.Peek() : null;
             if (ts == null)
                 return;
 
-            // rows hidden by their group or detail visibility are left out
+            // rows hidden by their detail visibility, or by that of a group they are in, are left out
             ReportLink rl = tr.Parent.Parent;
-            Visibility v = null;
             Header head = rl as Header;
-            if (rl is Details)
-                v = ((Details)rl).Visibility;
-            else if (rl.Parent is TableGroup)
-                v = ((TableGroup)rl.Parent).Visibility;
-            ts.RowHidden = v != null && await v.IsHidden(r, row).ConfigureAwait(false);
+            Visibility v = (rl as Details)?.Visibility;
+            ts.RowHidden = v != null && await v.IsHidden(r, row).ConfigureAwait(false)
+                || await InHiddenGroup(ts.Table, rl, row).ConfigureAwait(false);
             if (ts.RowHidden)
             {
                 _suppress++;

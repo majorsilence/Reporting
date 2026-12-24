@@ -16,6 +16,7 @@ namespace Majorsilence.Reporting.Rdl
 		int _StartRow;			// Starting row of the group (inclusive)
 		int _EndRow;			// Endding row of the group (inclusive)
 		List<GroupEntry> _NestedGroup;	// group one hierarchy below
+		List<GroupEntry> _ShownGroups;	// those of _NestedGroup not hidden; null when none is
 	
 		internal GroupEntry(Grouping g, List<SortBy> s, int start)
 		{
@@ -73,6 +74,18 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			get { return  _NestedGroup; }
 			set {  _NestedGroup = value; }
+		}
+
+		/// <summary>
+		/// Whether the group's Visibility hides this instance (see Table.HideGroups).
+		/// </summary>
+		internal bool Hidden { get; set; }
+
+		/// <summary>The nested groups less the hidden ones.</summary>
+		internal List<GroupEntry> ShownGroups
+		{
+			get { return  _ShownGroups ?? _NestedGroup; }
+			set {  _ShownGroups = value; }
 		}
 
 		internal Grouping Group

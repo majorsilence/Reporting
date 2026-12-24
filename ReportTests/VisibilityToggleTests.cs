@@ -183,9 +183,8 @@ namespace ReportTests
             Assert.That(Lines(pages), Is.EqualTo(new[] { "a", "b", "V 10", "D 10", "V 20", "D 20", "V 30", "D 30" }));
         }
 
-        // Static output is unchanged: paged output (what PDF, TIF and the image renderers draw)
-        // with a ToggleItem is laid out exactly as without one, and a toggled table group is
-        // laid out as it always was, every instance shown.
+        // Paged output (what PDF, TIF and the image renderers draw) with a ToggleItem is laid out
+        // exactly as without one: what starts hidden, a table group as well as a detail row, is hidden.
         [Test]
         public async Task StaticOutput_IsLaidOutAsWithoutAToggle()
         {
@@ -200,7 +199,7 @@ namespace ReportTests
             var c = Texts(await groupWithToggle.BuildPages());
             var d = Texts(await groupWithout.BuildPages());
             Assert.That(c.Select(Layout), Is.EqualTo(d.Select(Layout)));
-            Assert.That(c.Select(t => t.Text), Does.Contain("V 10"));
+            Assert.That(c.Select(t => t.Text), Is.EqualTo(new[] { "a", "b" }));
         }
 
         // The renders that go through the report items rather than the pages print what they

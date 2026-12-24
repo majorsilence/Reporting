@@ -1165,6 +1165,10 @@ namespace Majorsilence.Reporting.Rdl
                 if (sort != null)
                     tableGroup.AppendChild (BuildSorting (doc, ns, sort));
 
+                var visibility = FindChild (l.GroupMember, "Visibility");
+                if (visibility != null)
+                    tableGroup.AppendChild (visibility.CloneNode (true));
+
                 // The group's own header and footer rows sit inside it, in the inner level.
                 var gh = Section ("Header", l.Inner, l.Inner.Header, Repeats (l.Inner));
                 if (gh != null)
