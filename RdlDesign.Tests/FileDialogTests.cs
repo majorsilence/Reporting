@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using Majorsilence.Forms;
@@ -185,6 +186,26 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
 
             FileDialogAnswers.EnqueueSave(null);
             Assert.That(await designer.FileSaveAsAsync(), Is.False, "cancelled");
+        }
+
+        // Save wrote the new report over the one that was open before it, without asking.
+        [Test]
+        public async Task TheEmbeddedDesigner_DoesNotSaveANewReport_OverTheOneThatWasOpen()
+        {
+            string open = FileNamed("open.rdl");
+            File.WriteAllText(open, Rdl);
+            using var designer = new RdlUserControl();
+            await designer.OpenFileAsync(new Uri(open));
+            Assert.That(designer.SourceFile, Is.Not.Null);
+
+            // what File, New does with the report its wizard made
+            var load = typeof(RdlUserControl).GetMethod("LoadReport", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.That(load.Invoke(designer, new object[] { null, Rdl.Replace("</Report>", "<Author>New</Author></Report>") }), Is.Null);
+            FileDialogAnswers.EnqueueSave(FileNamed("new.rdl"));
+
+            Assert.That(await designer.FileSaveAsync(), Is.True);
+            Assert.That(File.ReadAllText(open), Is.EqualTo(Rdl));
+            Assert.That(File.ReadAllText(FileNamed("new.rdl")), Does.Contain("<Author>New</Author>"));
         }
 
         [Test]

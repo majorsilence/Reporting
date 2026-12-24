@@ -294,8 +294,26 @@ namespace Majorsilence.Reporting.RdlDesign
 
         // ── What the commands do ─────────────────────────────────────────────────
 
-        // Whether the expression box has the keyboard: the clipboard and undo commands are its then.
+        // Whether the expression box has the keyboard: undo is its then.
         private bool ExpressionBoxFocused => ctlEditTextbox != null && ctlEditTextbox.Focused;
+
+        // The text field that has the keyboard, which the clipboard commands and Select All are for: the expression box,
+        // one of the properties panel or of the ribbon. Null when there is none; the RDL text is not one, but the report.
+        private TextBoxBase FocusedTextField => FocusedIn(_host.DialogOwner as Control);
+
+        private static TextBoxBase FocusedIn(Control parent)
+        {
+            if (parent == null || !parent.ContainsFocus || parent is RdlEditPreview)
+                return null;
+            if (parent is TextBoxBase box && box.Focused)
+                return box;
+            foreach (Control child in parent.Controls)
+            {
+                if (FocusedIn(child) is TextBoxBase found)
+                    return found;
+            }
+            return null;
+        }
 
         private void UndoEdit()
         {
@@ -330,9 +348,9 @@ namespace Majorsilence.Reporting.RdlDesign
 
         private void CutSelection()
         {
-            if (ExpressionBoxFocused)
+            if (FocusedTextField is TextBoxBase field)
             {
-                ctlEditTextbox.Cut();
+                field.Cut();
                 return;
             }
 
@@ -343,9 +361,9 @@ namespace Majorsilence.Reporting.RdlDesign
 
         private void CopySelection()
         {
-            if (ExpressionBoxFocused)
+            if (FocusedTextField is TextBoxBase field)
             {
-                ctlEditTextbox.Copy();
+                field.Copy();
                 return;
             }
 
@@ -357,9 +375,9 @@ namespace Majorsilence.Reporting.RdlDesign
 
         private void PasteClipboard()
         {
-            if (ExpressionBoxFocused)
+            if (FocusedTextField is TextBoxBase field)
             {
-                ctlEditTextbox.Paste();
+                field.Paste();
                 return;
             }
 
@@ -381,9 +399,9 @@ namespace Majorsilence.Reporting.RdlDesign
 
         private void SelectAllInEditor()
         {
-            if (ExpressionBoxFocused)
+            if (FocusedTextField is TextBoxBase field)
             {
-                ctlEditTextbox.SelectAll();
+                field.SelectAll();
                 return;
             }
             EditableEditor?.SelectAll();

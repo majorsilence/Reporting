@@ -40,6 +40,7 @@ namespace Majorsilence.Reporting.RdlDesign
             _Draw = dxDraw;
             // This call is required by the Windows.Forms Form Designer.
             InitializeComponent();
+            bCheckSyntax.Visible = !OperatingSystem.IsBrowser();        // which has no compiler
 
             // Initialize form using the style node values
             InitValues();			

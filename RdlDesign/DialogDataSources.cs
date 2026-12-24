@@ -29,6 +29,7 @@ namespace Majorsilence.Reporting.RdlDesign
             //
             InitializeComponent();
             LayOut();
+            chkSharedDataSource.Enabled = !OperatingSystem.IsBrowser();     // its file is encrypted, which a browser cannot read
 
             InitValues();
         }

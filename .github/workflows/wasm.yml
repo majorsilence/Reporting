@@ -81,8 +81,8 @@ jobs:
   viewers-wasm:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.trivial != 'true' }}
-    # The two browser viewer hosts (Avalonia report viewer, Majorsilence.Forms report viewer) must publish,
-    # and the Forms one must draw its sample report in the runner's Chrome.
+    # The browser hosts (Avalonia report viewer, Majorsilence.Forms report viewer and designer) must publish,
+    # and the Forms ones must work in the runner's Chrome.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -96,15 +96,15 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Install the wasm workloads, publish both viewers and open the Forms viewer in headless Chrome
+      - name: Install the wasm workloads, publish the viewers and the designer and use them in headless Chrome
         env:
           # The runner's kernel can refuse Chrome's sandbox; the page is our own, served from localhost.
           CHECK_CHROME_ARGS: --no-sandbox
         run: dotnet build/build.cs -- --target=WasmViewers
-      - name: Upload the screenshot
+      - name: Upload the screenshots
         if: ${{ always() }}
         uses: actions/upload-artifact@v6
         with:
-          name: browser-viewer-screenshot
-          path: Examples/Hosting/Browser/bin/browser-viewer.png
+          name: browser-screenshots
+          path: Examples/Hosting/Browser*/bin/browser-*.png
           if-no-files-found: ignore

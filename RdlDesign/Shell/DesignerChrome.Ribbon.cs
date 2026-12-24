@@ -386,7 +386,8 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             RibbonItemStack stack = Stack(group);
             AddRow(stack, SmallButton(Ids.DataDataSources), dataSetsDropDown);
-            AddRow(stack, SmallButton(Ids.DataCreateSharedDataSource));
+            if (!OperatingSystem.IsBrowser())       // it writes an encrypted file, which a browser cannot
+                AddRow(stack, SmallButton(Ids.DataCreateSharedDataSource));
 
             group = page.Groups.Add(ShellText("Ribbon.Group.Report"));
             stack = Stack(group);

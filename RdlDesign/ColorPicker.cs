@@ -15,6 +15,7 @@ namespace Majorsilence.Reporting.RdlDesign
         private const int RECTCOLOR_LEFT = 4;
         private const int RECTCOLOR_TOP = 2;
         private const int RECTCOLOR_WIDTH = 10;
+        // Made when it is first opened: in a browser the first window an application makes fills the page.
         ColorPickerPopup _DropListBox;
 
         public ColorPicker()
@@ -23,8 +24,6 @@ namespace Majorsilence.Reporting.RdlDesign
             DropDownStyle = ComboBoxStyle.DropDownList; // DropDownList
             DropDownHeight = 1;
             Font = new Font("Arial", 8, FontStyle.Bold | FontStyle.Italic);
-
-            _DropListBox = new ColorPickerPopup(this);
 
 			if (!DesignMode)
 			{
@@ -90,8 +89,16 @@ namespace Majorsilence.Reporting.RdlDesign
         protected override void OnDropDownOpened(System.EventArgs e)
         {
             base.OnDropDownOpened(e);
+            _DropListBox ??= new ColorPickerPopup(this);
             _DropListBox.Location = this.PointToScreen(new Point(0, this.Height));
             _DropListBox.Show();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                _DropListBox?.Dispose();
+            base.Dispose(disposing);
         }
     }
 }
