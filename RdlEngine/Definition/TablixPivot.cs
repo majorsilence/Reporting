@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
 
@@ -315,13 +314,16 @@ namespace Majorsilence.Reporting.Rdl
 			Rows full = GetFullData(rpt);
 			int n = full.Data.Count;
 			var all = new BitArray(n, true);
+			var instances = new Dictionary<Grouping, int[]>();	// which rows are in one instance of each group
+			foreach (Grouping g in AllGroupings())
+				instances[g] = await GroupInstances.NumberAsync(rpt, full.Data, g).ConfigureAwait(false);
 
 			var columns = new List<Instance>();
 			var columnHeaders = new List<Instance>();
-			await Expand(rpt, full, _Columns.Members, all, null, columns, columnHeaders).ConfigureAwait(false);
+			await Expand(rpt, full, instances, _Columns.Members, all, null, columns, columnHeaders).ConfigureAwait(false);
 			var rows = new List<Instance>();
 			var rowHeaders = new List<Instance>();
-			await Expand(rpt, full, _Rows.Members, all, null, rows, rowHeaders).ConfigureAwait(false);
+			await Expand(rpt, full, instances, _Rows.Members, all, null, rows, rowHeaders).ConfigureAwait(false);
 
 			int C = _Columns.HeaderLevels, R = _Rows.HeaderLevels;
 			int maxRows = C + rows.Count, maxColumns = R + columns.Count;
@@ -384,7 +386,7 @@ namespace Majorsilence.Reporting.Rdl
 		/// Expands members over the rows in bits: a static member once, a group once per value, the
 		/// details once per row. Leaves go to leaves; a member with a header, once it has any, to headers.
 		/// </summary>
-		private async Task Expand(Report rpt, Rows full, List<Member> members, BitArray bits, Chain chain,
+		private async Task Expand(Report rpt, Rows full, Dictionary<Grouping, int[]> instances, List<Member> members, BitArray bits, Chain chain,
 			List<Instance> leaves, List<Instance> headers)
 		{
 			foreach (Member m in members)
@@ -392,7 +394,7 @@ namespace Majorsilence.Reporting.Rdl
 				var parts = new List<(BitArray Bits, Chain Chain)>();
 				if (m.Grouping != null)
 				{
-					foreach (BitArray part in await Partition(rpt, full, m, bits).ConfigureAwait(false))
+					foreach (BitArray part in await Partition(rpt, full, m, instances[m.Grouping], bits).ConfigureAwait(false))
 						parts.Add((part, new Chain { Grouping = m.Grouping, Bits = part, Parent = chain }));
 				}
 				else if (m.IsDetails)
@@ -413,7 +415,7 @@ namespace Majorsilence.Reporting.Rdl
 						continue;
 					int first = leaves.Count;
 					if (m.Children != null)
-						await Expand(rpt, full, m.Children, part, partChain, leaves, headers).ConfigureAwait(false);
+						await Expand(rpt, full, instances, m.Children, part, partChain, leaves, headers).ConfigureAwait(false);
 					else
 						leaves.Add(new Instance { Member = m, Bits = part, Chain = partChain });
 					if (m.Header != null && leaves.Count > first)
@@ -451,59 +453,48 @@ namespace Majorsilence.Reporting.Rdl
 		}
 
 		/// <summary>The group's instances among bits, ordered by its sort expressions, else by value.</summary>
-		private async Task<List<BitArray>> Partition(Report rpt, Rows full, Member m, BitArray bits)
+		private async Task<List<BitArray>> Partition(Report rpt, Rows full, Member m, int[] instances, BitArray bits)
 		{
-			var keys = new List<string>();
-			var byKey = new Dictionary<string, BitArray>();
-			var sb = new StringBuilder();
+			var parts = new List<BitArray>();
+			var byInstance = new Dictionary<int, BitArray>();
 			for (int i = 0; i < bits.Length; i++)
 			{
 				if (!bits[i])
 					continue;
-				sb.Clear();
-				foreach (GroupExpression ge in m.Grouping.GroupExpressions.Items)
+				if (!byInstance.TryGetValue(instances[i], out BitArray part))
 				{
-					string v = await ge.Expression.EvaluateString(rpt, full.Data[i]).ConfigureAwait(false);
-					sb.Append(string.IsNullOrEmpty(v) ? "￾" : v).Append('￿');	// as Matrix keys its groups
-				}
-				string key = sb.ToString();
-				if (!byKey.TryGetValue(key, out BitArray part))
-				{
-					byKey[key] = part = new BitArray(bits.Length);
-					keys.Add(key);
+					byInstance[instances[i]] = part = new BitArray(bits.Length);
+					parts.Add(part);
 				}
 				part[i] = true;
 			}
 
-			if (keys.Count > 1)
-				await GroupValueOrder.SortAsync(rpt, keys, m.Grouping, k => full.Data[FirstSet(byKey[k])]).ConfigureAwait(false);
+			if (parts.Count > 1)
+				await GroupValueOrder.SortAsync(rpt, parts, m.Grouping, p => full.Data[FirstSet(p)]).ConfigureAwait(false);
 			List<SortBy> sortBy = rpt.EffectiveSort(m.Sorting, m.Grouping);	// with any interactive sort
-			if (sortBy == null || sortBy.Count == 0 || keys.Count < 2)
-				return keys.ConvertAll(k => byKey[k]);
+			if (sortBy == null || sortBy.Count == 0 || parts.Count < 2)
+				return parts;
 
-			var sortKeys = new Dictionary<string, object[]>();
-			var byValue = new Dictionary<string, int>();
-			foreach (string key in keys)
+			var sortKeys = new Dictionary<BitArray, (int ByValue, object[] Values)>();
+			foreach (BitArray part in parts)
 			{
-				byValue[key] = byValue.Count;
-				BitArray part = byKey[key];
 				Row row = Enter(rpt, full, part, new Chain { Grouping = m.Grouping, Bits = part });
 				var values = new object[sortBy.Count];
 				for (int k = 0; k < sortBy.Count; k++)
 					values[k] = await sortBy[k].SortExpression.Evaluate(rpt, row).ConfigureAwait(false);
-				sortKeys[key] = values;
+				sortKeys[part] = (sortKeys.Count, values);
 			}
-			keys.Sort((a, b) =>
+			parts.Sort((a, b) =>
 			{
 				for (int k = 0; k < sortBy.Count; k++)
 				{
-					int rc = Filter.ApplyCompare(sortBy[k].SortExpression.Expr.GetTypeCode(), sortKeys[a][k], sortKeys[b][k]);
+					int rc = Filter.ApplyCompare(sortBy[k].SortExpression.Expr.GetTypeCode(), sortKeys[a].Values[k], sortKeys[b].Values[k]);
 					if (rc != 0)
 						return sortBy[k].Direction == SortDirectionEnum.Ascending ? rc : -rc;
 				}
-				return byValue[a] - byValue[b];
+				return sortKeys[a].ByValue - sortKeys[b].ByValue;
 			});
-			return keys.ConvertAll(k => byKey[k]);
+			return parts;
 		}
 
 		/// <summary>

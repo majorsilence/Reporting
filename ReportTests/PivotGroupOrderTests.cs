@@ -31,7 +31,7 @@ namespace ReportTests
 
         #region RDL
 
-        private static string Report(string year, string typeA, string typeB, string item) => $@"<?xml version=""1.0"" encoding=""utf-8""?>
+        internal static string Report(string year, string typeA, string typeB, string item) => $@"<?xml version=""1.0"" encoding=""utf-8""?>
 <Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/{year}/01/reportdefinition"">
   <Width>1000pt</Width>
   <PageHeight>1000pt</PageHeight><PageWidth>1000pt</PageWidth>
@@ -48,13 +48,13 @@ namespace ReportTests
   <Body><Height>100pt</Height><ReportItems>{item}</ReportItems></Body>
 </Report>";
 
-        private static string Text(string name, string value) => $@"<Textbox Name=""{name}""><Value>{value}</Value></Textbox>";
+        internal static string Text(string name, string value) => $@"<Textbox Name=""{name}""><Value>{value}</Value></Textbox>";
 
         private static string Group(string element, string name, string[] by) =>
             $@"<{element} Name=""{name}""><GroupExpressions>{string.Concat(by.Select(e => $"<GroupExpression>{e}</GroupExpression>"))}</GroupExpressions></{element}>";
 
         // Each group is labelled with its first record's Id; the cells and the other axis are labelled "-".
-        private static string Matrix(Axis axis, string sort, params string[][] groups)
+        internal static string Matrix(Axis axis, string sort, params string[][] groups)
         {
             string Groupings(Axis a, string grouping, string dynamic, string size)
             {
@@ -71,7 +71,7 @@ namespace ReportTests
               </Matrix>";
         }
 
-        private static string Tablix(Axis axis, string sort, params string[][] groups)
+        internal static string Tablix(Axis axis, string sort, params string[][] groups)
         {
             string Members(Axis a, int level)
             {
@@ -94,7 +94,7 @@ namespace ReportTests
               </Tablix>";
         }
 
-        private static string Table(string[] by) => $@"<Table Name=""M"">
+        internal static string Table(string[] by) => $@"<Table Name=""M"">
               <DataSetName>Data</DataSetName><Top>0pt</Top><Left>0pt</Left><Width>40pt</Width><Height>20pt</Height>
               <TableColumns><TableColumn><Width>40pt</Width></TableColumn></TableColumns>
               <TableGroups><TableGroup>{Group("Grouping", "G", by)}
@@ -108,7 +108,7 @@ namespace ReportTests
         private const string B = "=Fields!B.Value";
 
         // A record's Id names it: "10" for the value 10.
-        private sealed record Record(object A, object B, string Id);
+        internal sealed record Record(object A, object B, string Id);
 
         private static Record[] Of(params object[] values) =>
             values.Select(v => new Record(v, null, v == null ? "null" : FormattableString.Invariant($"{v}"))).ToArray();
@@ -117,7 +117,7 @@ namespace ReportTests
             _pivot == Pivot.Matrix ? Report("2005", typeA, typeB, Matrix(axis, sort, groups)) : Report("2008", typeA, typeB, Tablix(axis, sort, groups));
 
         /// <summary>The labels of the groups in the order they print in, each led by the level of its group.</summary>
-        private static async Task<string[]> Labels(string rdl, bool native, Type region, Axis axis, IEnumerable<Record> records)
+        internal static async Task<string[]> Labels(string rdl, bool native, Type region, Axis axis, IEnumerable<Record> records)
         {
             using var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true, NativeTablix = native }.Parse();
             Assert.That(report.ErrorMaxSeverity, Is.LessThan(4));
