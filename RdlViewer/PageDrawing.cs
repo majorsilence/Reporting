@@ -486,13 +486,14 @@ namespace Majorsilence.Reporting.RdlViewer
                 return;
             }
 
-            if (hle.pi.HyperLink != null)
+            string link = hle.pi.HyperLink ?? hle.pi.DrillthroughLink;
+            if (link != null)
             {
                 RdlViewer rv = this.Parent as RdlViewer;
                 bool bInvoke = true;
                 if (rv != null)
                 {
-                    HyperlinkEventArgs hlea = new HyperlinkEventArgs(hle.pi.HyperLink);
+                    HyperlinkEventArgs hlea = new HyperlinkEventArgs(link);
                     rv.InvokeHyperlink(hlea);     // reset any mousemove
                     bInvoke = !hlea.Cancel;
                 }
@@ -500,15 +501,22 @@ namespace Majorsilence.Reporting.RdlViewer
                 {
                     if (!bInvoke)
                         return;
-                    if (OperatingSystem.IsBrowser())
-                        await BrowserPage.OpenLinkAsync(hle.pi.HyperLink);
+                    if (hle.pi.HyperLink == null)
+                    {
+                        if (rv != null)
+                            await rv.OpenDrillthrough(link);
+                    }
+                    else if (OperatingSystem.IsBrowser())
+                        await BrowserPage.OpenLinkAsync(link);
+                    else if (ViewerLinks.IsWebLink(link))   // the system's browser or mail program opens it
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link) { UseShellExecute = true });
                     else
-                        System.Diagnostics.Process.Start(hle.pi.HyperLink);
+                        System.Diagnostics.Process.Start(link);
                 }
                 catch (Exception ex)
                 {
                     await MessageBox.ShowAsync(string.Format("{3} {0}{1}{2}",
-                        hle.pi.HyperLink, Environment.NewLine, ex.Message, Strings.PageDrawing_OnMouseDown_UnableLink), Strings.PageDrawing_OnMouseDown_HyperLinkError);
+                        link, Environment.NewLine, ex.Message, Strings.PageDrawing_OnMouseDown_UnableLink), Strings.PageDrawing_OnMouseDown_HyperLinkError);
                 }
             }
         }
@@ -701,7 +709,7 @@ namespace Majorsilence.Reporting.RdlViewer
             Cursor c = Cursors.Default;
             if (hle == null)
             { }
-            else if (hle.pi.HyperLink != null || hle.pi.BookmarkLink != null || hle.pi.ToggleKey != null
+            else if (hle.pi.HyperLink != null || hle.pi.DrillthroughLink != null || hle.pi.BookmarkLink != null || hle.pi.ToggleKey != null
                 || hle.pi.UserSortKey != null)
                 c = Cursors.Hand;
 
@@ -798,7 +806,7 @@ namespace Majorsilence.Reporting.RdlViewer
                         }
                     }
                     // Only care about items with links and tips
-                    else if (pi.HyperLink != null || pi.BookmarkLink != null || pi.Tooltip != null || pi.ToggleKey != null
+                    else if (pi.HyperLink != null || pi.DrillthroughLink != null || pi.BookmarkLink != null || pi.Tooltip != null || pi.ToggleKey != null
                         || pi.UserSortKey != null)
                     {
                         HitListEntry hle;
