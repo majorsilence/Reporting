@@ -571,6 +571,36 @@ namespace Majorsilence.Reporting.Rdl
             lbl.InnerText = label.Source;
         }
 
+		// A category's or series' group keeps its Filters in the matrix that groups the chart's data.
+		static void CopyFilters(XmlDocument mDoc, XmlElement grouping, Filters filters)
+		{
+			if (filters == null)
+				return;
+			XmlElement fs = mDoc.CreateElement("Filters");
+			grouping.AppendChild(fs);
+			foreach (Filter filter in filters.Items)
+			{
+				if (filter.FilterExpression == null || filter.FilterValues == null)
+					continue;		// already reported as an error
+				XmlElement f = mDoc.CreateElement("Filter");
+				fs.AppendChild(f);
+				XmlElement fe = mDoc.CreateElement("FilterExpression");
+				fe.InnerText = filter.FilterExpression.Source;
+				f.AppendChild(fe);
+				XmlElement op = mDoc.CreateElement("Operator");
+				op.InnerText = filter.FilterOperator.ToString();
+				f.AppendChild(op);
+				XmlElement values = mDoc.CreateElement("FilterValues");
+				f.AppendChild(values);
+				foreach (FilterValue fv in filter.FilterValues.Items)
+				{
+					XmlElement v = mDoc.CreateElement("FilterValue");
+					v.InnerText = fv.Expression.Source;
+					values.AppendChild(v);
+				}
+			}
+		}
+
 		void GenerateMatrixCategories(XmlDocument mDoc, XmlNode m)
 		{
 			XmlElement rgs = mDoc.CreateElement("RowGroupings");
@@ -650,6 +680,7 @@ namespace Majorsilence.Reporting.Rdl
                         drges.AppendChild(drge);
                         drge.InnerText = ge.Expression.Source;
                     }
+                    CopyFilters(mDoc, drgrp, catGrp.DynamicCategories.Grouping.Filters);
                     // A group on several expressions is still one category: DynamicRows takes exactly one
                     // display item, so it shows the first expression, as it does for a one-expression group.
                     XmlElement drri = mDoc.CreateElement("ChartExpression");
@@ -779,6 +810,7 @@ namespace Majorsilence.Reporting.Rdl
                             dcges.AppendChild(dcge);
                             dcge.InnerText = ge.Expression.Source;
                         }
+                        CopyFilters(mDoc, dcgrp, serGrp.DynamicSeries.Grouping.Filters);
                         // One series per group however many expressions it groups on: DynamicColumns takes
                         // exactly one display item and one Sorting.
                         XmlElement dcri = mDoc.CreateElement("ChartExpression");

@@ -933,18 +933,21 @@ namespace Majorsilence.Reporting.Rdl
 		//
 		// Pages show a group with a ToggleItem as it stands: as its Hidden says until it is clicked.
 		// The flowing formats run it either way, as they do such records (see Details.Run).
+		//
+		// A group's Filters leave out instances in the same way, whatever the format.
 		private async Task HideGroups(Report rpt, TableWorkClass wc, bool paged)
 		{
 			wc.ShownGroups = wc.Groups;
-			if (wc.RecursiveGroup != null
-				|| (_Details?.Grouping == null || _Details.Visibility?.Hidden == null)
-				&& _TableGroups?.Items.Exists(tg => tg.Visibility?.Hidden != null) != true)
+			bool leavesOut = _TableGroups?.Items.Exists(tg => tg.Visibility?.Hidden != null || tg.Grouping.Filters != null) == true
+				|| _Details?.Grouping != null && (_Details.Visibility?.Hidden != null || _Details.Grouping.Filters != null);
+			if (wc.RecursiveGroup != null || !leavesOut)
 				return;
 			wc.ShownGroups = await ShownGroups(rpt, wc, wc.Groups, paged).ConfigureAwait(false);
 		}
 
 		private async Task<List<GroupEntry>> ShownGroups(Report rpt, TableWorkClass wc, List<GroupEntry> groupEntries, bool paged)
 		{
+			groupEntries = await FilterGroups(rpt, wc, groupEntries).ConfigureAwait(false);
 			List<GroupEntry> shown = null;		// until one is hidden, all are
 			for (int i = 0; i < groupEntries.Count; i++)
 			{
@@ -967,6 +970,28 @@ namespace Majorsilence.Reporting.Rdl
 					ge.ShownGroups = await ShownGroups(rpt, wc, ge.NestedGroup, paged).ConfigureAwait(false);
 			}
 			return shown ?? groupEntries;
+		}
+
+		// The instances that their group's Filters keep.
+		private static async Task<List<GroupEntry>> FilterGroups(Report rpt, TableWorkClass wc, List<GroupEntry> groupEntries)
+		{
+			Filters filters = groupEntries.Count > 0 ? groupEntries[0].Group?.Filters : null;
+			if (filters == null)
+				return groupEntries;
+
+			List<GroupEntry> kept = await filters.ApplyToGroups(rpt, groupEntries, ge =>
+			{
+				wc.Data.CurrentGroups[ge.Group.GetIndex(rpt)] = ge;
+				return wc.Data.Data[ge.StartRow];
+			}).ConfigureAwait(false);
+			if (kept.Count < groupEntries.Count)
+			{
+				wc.HidesGroups = true;
+				var keptSet = new HashSet<GroupEntry>(kept);
+				foreach (GroupEntry ge in groupEntries)
+					ge.Hidden = !keptSet.Contains(ge);
+			}
+			return kept;
 		}
 
 		private async Task SortGroups(Report rpt, List<GroupEntry> groupEntries, TableWorkClass wc)

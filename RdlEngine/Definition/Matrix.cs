@@ -830,6 +830,9 @@ namespace Majorsilence.Reporting.Rdl
             await mcg.PrepareSortedDataAsync(rpt, this, _Data).ConfigureAwait(false);
             await mrg.PrepareSortedDataAsync(rpt, this, _Data).ConfigureAwait(false);
 
+            maxColumns -= await FilterEntries(rpt, _Data, mcg).ConfigureAwait(false);
+            maxRows -= await FilterEntries(rpt, _Data, mrg).ConfigureAwait(false);
+
             // Determine how many subtotal columns are needed
             maxColumns += RunCountSubtotalColumns(rpt, wc, mcg, 0);
 
@@ -861,6 +864,28 @@ namespace Majorsilence.Reporting.Rdl
             numRows = maxRows;
             numCols = maxColumns;
             return (matrix, numRows, numCols);
+        }
+
+        // Applies the groups' Filters to one axis. While an instance is compared its rows are the
+        // matrix's data (an aggregate with no scope) and its group's, as when its header is run. The
+        // records of one left out still count in the subtotals. Returns the rows or columns that went.
+        async Task<int> FilterEntries(Report rpt, Rows data, MatrixEntry top)
+        {
+            Rows saved = GetMyData(rpt);
+            try
+            {
+                return await top.FilterSortedDataAsync(rpt, me =>
+                {
+                    SetGroupingValuesMe(rpt, data, me);
+                    me.Data ??= new Rows(rpt, data, me.FirstRow, me.LastRow, me.Rows);
+                    SetMyData(rpt, me.Data);
+                    return me.R;
+                }).ConfigureAwait(false);
+            }
+            finally
+            {
+                SetMyData(rpt, saved);
+            }
         }
 
         int CountMatrixCells

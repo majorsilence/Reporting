@@ -91,6 +91,57 @@ namespace Majorsilence.Reporting.Rdl
             }
         }
 
+        /// <summary>
+        /// Takes out the entries, below this one, that their groups' Filters leave out, and those
+        /// left with nothing below them. Returns how many rows or columns of the matrix went.
+        /// </summary>
+        internal async Task<int> FilterSortedDataAsync(Report rpt, Func<MatrixEntry, Row> enter)
+        {
+            if (_SortedData == null || _SortedData.Count == 0)
+                return 0;
+
+            MatrixEntry first = _SortedData[0];     // the entries are all of one group
+            Filters filters = (first.RowGroup?.DynamicRows?.Grouping ?? first.ColumnGroup?.DynamicColumns?.Grouping)?.Filters;
+            List<MatrixEntry> kept = filters == null
+                ? _SortedData
+                : await filters.ApplyToGroups(rpt, _SortedData, enter).ConfigureAwait(false);
+
+            int removed = 0;
+            if (kept.Count < _SortedData.Count)
+            {
+                var keptSet = new HashSet<MatrixEntry>(kept);
+                foreach (MatrixEntry me in _SortedData)
+                {
+                    if (!keptSet.Contains(me))
+                        removed += me.LeafCount;
+                }
+            }
+
+            var left = new List<MatrixEntry>(kept.Count);
+            foreach (MatrixEntry me in kept)
+            {
+                removed += await me.FilterSortedDataAsync(rpt, enter).ConfigureAwait(false);
+                if (me._SortedData == null || me._SortedData.Count > 0)
+                    left.Add(me);
+            }
+            _SortedData = left;
+            return removed;
+        }
+
+        // The rows or columns of the matrix, less any subtotals, that the entry has.
+        private int LeafCount
+        {
+            get
+            {
+                if (_SortedData == null)
+                    return 1;
+                int count = 0;
+                foreach (MatrixEntry me in _SortedData)
+                    count += me.LeafCount;
+                return count;
+            }
+        }
+
         internal MatrixEntry Parent
         {
             get { return _Parent; }

@@ -79,15 +79,26 @@ namespace Majorsilence.Reporting.Rdl
             }
 
             try {
+                var instances = new List<Rows> (groups.Count);
                 foreach (var members in groups) {
                     var rows = new Rows (rpt);
                     var copies = new List<Row> (members.Count);
                     foreach (var member in members)
                         copies.Add (new Row (rows, member) { RowNumber = member.RowNumber });
                     rows.Data = copies;
-                    Grouping?.SetRows (rpt, rows);
-                    await action (copies[0]).ConfigureAwait (false);
+                    instances.Add (rows);
                 }
+
+                Row Enter (Rows rows)
+                {
+                    Grouping?.SetRows (rpt, rows);
+                    return rows.Data[0];
+                }
+
+                if (Grouping?.Filters != null)
+                    instances = await Grouping.Filters.ApplyToGroups (rpt, instances, Enter).ConfigureAwait (false);
+                foreach (var rows in instances)
+                    await action (Enter (rows)).ConfigureAwait (false);
             } finally {
                 Grouping?.SetRows (rpt, null);
             }
