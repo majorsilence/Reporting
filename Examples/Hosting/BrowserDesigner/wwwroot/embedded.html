@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>A page with the report designer in it</title>
+  <style>
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; font-family: sans-serif; }
+    header { padding: 8px; }
+    majorsilence-report-designer { flex: 1; min-height: 0; }
+  </style>
+</head>
+<body>
+  <header>This page keeps the report. <output id="status">Not saved yet.</output></header>
+  <majorsilence-report-designer id="designer"></majorsilence-report-designer>
+  <script type="module">
+    import './report-designer.js';
+
+    const designer = document.getElementById('designer');
+    const status = document.getElementById('status');
+
+    // A real page would send it to its server.
+    designer.saveReport = async rdl => {
+      sessionStorage.setItem('report', rdl);
+      status.value = `Saved, ${rdl.length} characters.`;
+    };
+    designer.addEventListener('change', () => { status.value = 'Changed.'; });
+
+    const items = [{ Product: 'Chai', Units: 120 }, { Product: 'Tofu', Units: 200 }];
+    await designer.addDataFile('stock.json', JSON.stringify({ Items: items }));
+    await designer.loadRdl(sessionStorage.getItem('report') ?? await (await fetch('./data/stock.rdl')).text());
+  </script>
+</body>
+</html>

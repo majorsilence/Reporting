@@ -49,6 +49,8 @@ export interface ReportDesignerProps
 /**
  * React wrapper around the `<report-designer>` Web Component.
  *
+ * @deprecated Use the `<majorsilence-report-designer>` Web Component: see WebDesigner/MIGRATION.md.
+ *
  * @example
  * ```tsx
  * const ref = React.useRef<ReportDesignerHandle>(null);

@@ -40,6 +40,8 @@ interface ReportDesignerElement extends HTMLElement {
 /**
  * Angular standalone wrapper around the `<report-designer>` Web Component.
  *
+ * @deprecated Use the `<majorsilence-report-designer>` Web Component: see WebDesigner/MIGRATION.md.
+ *
  * Usage (Angular 14+):
  * ```ts
  * // app.module.ts  (or standalone component imports)

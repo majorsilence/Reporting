@@ -126,7 +126,8 @@ async function connect(chrome, problems, profile) {
         socket.send(JSON.stringify({ id, method, params }));
     });
 
-    const page = { send, onLog: () => { }, fileInput: null, dialog: null };
+    // frame: JavaScript that gives the <iframe> the app is in, when another page embeds it
+    const page = { send, onLog: () => { }, fileInput: null, dialog: null, frame: "null" };
     socket.onmessage = event => {
         const message = JSON.parse(event.data);
         if (message.id) {
@@ -201,11 +202,12 @@ async function connect(chrome, problems, profile) {
      * A role ("textbox") tells it from others with the same name.
      */
     page.find = (name, role) => page.evaluate(`(() => {
-        const all = [...document.querySelectorAll(".mf-a11y-root [id]")]${role ? `.filter(e => e.getAttribute("role") === "${role}")` : ""};
+        const frame = ${page.frame};
+        const all = [...(frame?.contentDocument ?? document).querySelectorAll(".mf-a11y-root [id]")]${role ? `.filter(e => e.getAttribute("role") === "${role}")` : ""};
         const text = e => e.getAttribute("aria-label") || e.querySelector(":scope > .mf-a11y-text")?.textContent;
         const e = all.find(e => e.dataset.mfAutomationId === ${JSON.stringify(name)}) ?? all.findLast(e => text(e) === ${JSON.stringify(name)});
-        const r = e?.getBoundingClientRect();
-        return r?.width > 0 && e.getAttribute("aria-disabled") !== "true" ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+        const r = e?.getBoundingClientRect(), at = frame?.getBoundingClientRect() ?? { x: 0, y: 0 };
+        return r?.width > 0 && e.getAttribute("aria-disabled") !== "true" ? { x: at.x + r.x, y: at.y + r.y, width: r.width, height: r.height } : null;
     })()`);
     page.click = async (name, atEnd = false, limitMs = undefined, role = undefined) => {
         const r = await page.until(`"${name}" to be on screen`, () => page.find(name, role), limitMs);

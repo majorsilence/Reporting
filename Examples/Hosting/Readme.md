@@ -47,6 +47,9 @@ with pictures take more than one file and cannot be saved there. Encrypted repor
   that was not saved are kept in the browser's `localStorage`. Closing the tab with unsaved changes asks first.
 - **Left out, because a browser cannot do it:** every data provider but XML, Text, WebLog, Json and those you register
   yourself; shared data sources (encrypted files); **Check Syntax** for a report's code.
+- **In a page of yours:** `wwwroot/report-designer.js` defines `<majorsilence-report-designer>`, with `loadRdl`, `getRdl`,
+  `isModified`, `addDataFile` and `saveReport`. `wwwroot/embedded.html` is a small page that uses it. The app's files have to be on
+  the same site as the page. [`WebDesigner/MIGRATION.md`](../../WebDesigner/MIGRATION.md) helps to move from the JavaScript designer.
 - **Project settings:** publishing trims code that seems unused. The designer finds properties and resources by name, so
   your app needs the `CustomResourceTypesSupport`, `UseSystemResourceKeys` and `TrimmerRootAssembly` lines of
   `HostingBrowserDesigner.csproj`.
@@ -228,6 +231,16 @@ if (await designer.FileSaveAsync())
 ```
 
 `FileSave()` and `FileSaveAs()` still work on the desktop but block while a dialog is up, and are marked obsolete.
+
+To save somewhere other than a file, set `SaveReportHandler`. File, Save, Ctrl+S and `FileSaveAsync()` then call it:
+
+```csharp
+designer.SaveReportHandler = async rdl =>
+{
+    await myDatabase.SaveReportAsync(reportId, rdl);    // the message of an exception is shown to the user
+    return true;                                        // false: not saved, say nothing
+};
+```
 
 ## Data Sources and Dataset dialogs on the embeddable designer (issue #469/#470)
 

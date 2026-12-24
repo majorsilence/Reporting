@@ -1,5 +1,6 @@
 namespace Majorsilence.Reporting.WebDesigner;
 
+[Obsolete("Use the designer that runs in the browser: see WebDesigner/MIGRATION.md.")]
 public sealed class RdlDesignerOptions
 {
     /// <summary>URL prefix for the designer API endpoints (default: "rdl-designer").</summary>

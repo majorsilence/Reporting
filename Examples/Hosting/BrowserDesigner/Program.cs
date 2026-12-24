@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices.JavaScript;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 using HostingBrowser;
 using Majorsilence.Forms;
 using Majorsilence.Reporting.Rdl;
@@ -12,27 +13,31 @@ internal static class Program
 {
     // The browser starts the app asynchronously and drives it from the page's own event loop, so there is
     // no Application.Run here. The form fills the page element with the id "out".
-    // main.js passes what it kept from the last visit: see Page.GetState.
+    // main.js passes what it kept from the last visit (see Page.GetState), or that another page embeds the app.
     private static async Task Main(string[] args)
     {
         try
         {
             RdlEngineConfig.RdlEngineConfigInit();
-            await Application.RunBrowserAsync(() => new DesignerForm(args.FirstOrDefault()));
+            await Application.RunBrowserAsync(() => args.Contains("--embedded") ? new EmbeddedDesignerForm() : new DesignerForm(args.FirstOrDefault()));
         }
         catch (Exception e)
         {
+            if (args.Contains("--embedded"))
+                Page.Failed(e.Message);
             Console.Error.WriteLine("HOSTING-STARTUP-FAILED: " + e);
         }
     }
 }
 
-/// <summary>What main.js calls.</summary>
+/// <summary>What main.js calls, and what it is called with when another page embeds the app (report-designer.js).</summary>
 internal static partial class Page
 {
     internal const string DataFolder = "/data";
 
     internal static DesignerForm? Designer { get; set; }
+
+    internal static RdlUserControl? Control { get; set; }
 
     /// <summary>Gives reports a data file, which their connection string names: "file=/data/items.json".</summary>
     [JSExport]
@@ -43,14 +48,71 @@ internal static partial class Page
     }
 
     [JSExport]
-    internal static bool HasUnsavedChanges() => Designer?.HasUnsavedChanges ?? false;
+    internal static bool HasUnsavedChanges() => Control?.Modified ?? false;
+
+    [JSExport]
+    internal static string GetRdl() => Control?.GetRdlText() ?? "";
+
+    /// <summary>Shows a report in place of the one that is open, whose unsaved changes are lost.</summary>
+    [JSExport]
+    internal static void LoadRdl(string rdl)
+    {
+        if (Control == null)
+            throw new InvalidOperationException("The designer has not started.");
+        if (XDocument.Parse(rdl).Root?.Name.LocalName != "Report")
+            throw new ArgumentException("This is not a report: its root element is not <Report>.");
+        Control.SourceFile = null;
+        Control.SourceRdl = rdl;
+        Control.Modified = false;
+    }
+
+    [JSImport("started", "embedder")]
+    internal static partial void Started();
+
+    [JSImport("failed", "embedder")]
+    internal static partial void Failed(string message);
+
+    [JSImport("changed", "embedder")]
+    internal static partial void Changed();
+
+    [JSImport("canSave", "embedder")]
+    internal static partial bool CanSave();
+
+    /// <summary>Has the embedding page save the report. Returns why it could not, or an empty text.</summary>
+    [JSImport("save", "embedder")]
+    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+    internal static partial Task<string> Save(string rdl);
 
     /// <summary>What to give the app at the next visit, as JSON.</summary>
     [JSExport]
     internal static string GetState() => Designer?.GetState() ?? "";
 }
 
-// The embeddable designer, with a list of recent reports above it.
+// The designer alone, in a page that loads and saves its reports: see wwwroot/report-designer.js.
+internal sealed class EmbeddedDesignerForm : Form
+{
+    public EmbeddedDesignerForm()
+    {
+        Text = "Report designer";
+        var designer = new RdlUserControl { Dock = DockStyle.Fill };
+        designer.RdlChanged += (sender, e) => Page.Changed();
+        designer.SaveReportHandler = async rdl =>
+        {
+            if (!Page.CanSave())
+                return await SaveToFileAsync(designer);
+            string problem = await Page.Save(rdl);
+            return problem.Length == 0 ? true : throw new InvalidOperationException(problem);     // the control shows it
+        };
+        Controls.Add(designer);
+        Page.Control = designer;
+        Shown += (sender, e) => Page.Started();
+    }
+
+    // The page has no way to save: the user gets a file, as without a page around the designer.
+    private static Task<bool> SaveToFileAsync(RdlUserControl designer) => designer.FileSaveAsAsync();
+}
+
+// The designer as a page of its own, with a list of recent reports above it.
 internal sealed class DesignerForm : Form
 {
     private const int RecentReports = 5;
@@ -82,10 +144,9 @@ internal sealed class DesignerForm : Form
         };
         _designer.SavedFileEvent += (sender, e) => Remember();
         Page.Designer = this;
+        Page.Control = _designer;
         Shown += (sender, e) => ShowFirstReport();
     }
-
-    internal bool HasUnsavedChanges => _designer.Modified;
 
     private void ShowFirstReport()
     {

@@ -1,5 +1,6 @@
 // Opens the published designer in headless Chrome and designs with it as a person would: edits a report, previews,
-// saves and reopens it, uses its dialogs, makes a new report with the wizard, and leaves the page with unsaved work.
+// saves and reopens it, uses its dialogs, makes a new report with the wizard, and leaves the page with unsaved work. Then it does the
+// same in a page that embeds the designer.
 //
 //   dotnet publish -c Release
 //   node check.mjs [wwwroot folder] [--screenshot=<file.png>]
@@ -49,7 +50,7 @@ await check("BROWSER-DESIGNER-CHECK", join(dirname(fileURLToPath(import.meta.url
         await page.type(text);
         await key("Enter", 13);
     };
-    const text = name => evaluate(`[...document.querySelectorAll(".mf-a11y-root [id]")].findLast(e => e.dataset.mfAutomationId === ${JSON.stringify(name)} && e.getAttribute("role"))?.querySelector(":scope > .mf-a11y-text")?.textContent ?? ""`);
+    const text = name => evaluate(`[...((${page.frame})?.contentDocument ?? document).querySelectorAll(".mf-a11y-root [id]")].findLast(e => e.dataset.mfAutomationId === ${JSON.stringify(name)} && e.getAttribute("role"))?.querySelector(":scope > .mf-a11y-text")?.textContent ?? ""`);
 
     // The design surface is one picture, and the tabs have no names yet: these go by place. The tabs of the
     // three views are at the top of "tcEHP"; the ribbon's own are beside "File".
@@ -169,7 +170,7 @@ await check("BROWSER-DESIGNER-CHECK", join(dirname(fileURLToPath(import.meta.url
         expect(/items\.json/.test(made) && /Fields!Units\.Value/.test(made), `unexpected content: ${made.slice(0, 200)}`);
         await view("Preview");
         await until("its preview", () => page.look(`let n = 0;     // ink where the rows are
-            for (let y = 340; y < 600; y++) for (let x = 20; x < 800; x++) if (pixels[(y * image.width + x) * 4] < 60) n++;
+            for (let y = 340; y < 600; y++) for (let x = 20; x < 800; x++) if (pixels[(y * width + x) * 4] < 60) n++;
             return n > 300;`));
         await view("Designer");
     });
@@ -190,5 +191,42 @@ await check("BROWSER-DESIGNER-CHECK", join(dirname(fileURLToPath(import.meta.url
         await click("reopened.rdl");
         await click("Yes");
         await until("the recent report", () => titleIs("Opened again"));
+    });
+    await step("in a page that embeds it", async () => {
+        const inPage = body => evaluate(`(async () => { const designer = document.querySelector("majorsilence-report-designer"); ${body} })()`);
+        const status = () => evaluate(`document.getElementById("status")?.value ?? ""`);
+        await send("Page.navigate", { url: url + "embedded.html" });
+        page.frame = `document.querySelector("majorsilence-report-designer")?.shadowRoot?.querySelector("iframe")`;
+        await until("the ribbon", () => find("Edit.Paste"), timeoutMs);
+        await until("the page's report", () => titleIs("Stock"));
+        expect(!await inPage("return designer.isModified()"), "a report that was only loaded counts as changed");
+
+        await enter("ctlEditTextbox", "Kept by the page");
+        await until("the page to be told of the change", async () => await status() === "Changed.");
+        expect(await inPage("return designer.isModified()"), "the change does not count");
+        await key("s", 83, ctrl);
+        await until("the page to save", async () => /^Saved/.test(await status()));
+        expect(/Kept by the page/.test(await evaluate(`sessionStorage.getItem("report")`)), "the page did not get the report");
+        await until("the report to count as saved", async () => !await inPage("return designer.isModified()"));
+
+        await inPage(`await designer.loadRdl((await designer.getRdl()).replace("Kept by the page", "Loaded by the page"))`);
+        await until("the report the page loads", () => titleIs("Loaded by the page"));
+        const refusal = await inPage(`try { await designer.loadRdl("<html/>"); return ""; } catch (e) { return e.message; }`);
+        expect(/not a report/.test(refusal), `it did not refuse what is not a report: ${refusal}`);
+
+        await view("Preview");
+        await until("the preview with the page's data", () => page.look(`let n = 0;     // ink where the rows are
+            for (let y = 400; y < 520; y++) for (let x = 20; x < 700; x++) if (pixels[(y * width + x) * 4] < 60) n++;
+            return n > 100;`));
+        await view("Designer");
+
+        await inPage(`designer.saveReport = async () => { throw new Error("The server said no."); }`);
+        await titleIs("");
+        await enter("ctlEditTextbox", "Not kept");
+        await key("s", 83, ctrl);
+        await until("the reason it was not saved", () => find("The server said no."));
+        await click("OK");
+        expect(await inPage("return designer.isModified()"), "it counts as saved although the page could not save it");
+        if (page.screenshotFile) await page.saveScreenshot(page.screenshotFile.replace(/(\.png)?$/, "-embedded.png"));
     });
 });
