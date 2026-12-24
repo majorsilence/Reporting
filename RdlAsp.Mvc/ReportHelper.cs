@@ -81,6 +81,21 @@ namespace Majorsilence.Reporting.RdlAsp
             return;
         }
         
+        /// <summary>
+        /// The query string values that are report parameters, as strings: the engine and the
+        /// parameter form can't use the StringValues they arrive as.
+        /// </summary>
+        static internal ListDictionary GetParameters(Microsoft.AspNetCore.Http.IQueryCollection query)
+        {
+            ListDictionary ld = new ListDictionary();
+            foreach (var kvp in query)
+            {
+                if (!kvp.Key.StartsWith("rs:", StringComparison.Ordinal))
+                    ld.Add(kvp.Key, kvp.Value.ToString());
+            }
+            return ld;
+        }
+
         static internal ListDictionary GetParameters(string parms)
         {
             ListDictionary ld = new ListDictionary();

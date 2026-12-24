@@ -74,6 +74,10 @@ namespace Majorsilence.Reporting.RdlAsp
             {
                 return File(_Object, contentType);
             }
+            else if (_Xml != null || _Csv != null)
+            {
+                return Content(_Xml ?? _Csv, contentType);
+            }
             else // we never generated anything!
             {
                 if (_Errors != null)
@@ -269,15 +273,9 @@ namespace Majorsilence.Reporting.RdlAsp
             string source;
             Report report = null;
 
-            var nvc = this.HttpContext.Request.Query; // parameters
-            ListDictionary ld = new ListDictionary();
+            ListDictionary ld = ReportHelper.GetParameters(this.HttpContext.Request.Query);
             try
             {
-                foreach (var kvp in nvc)
-                {
-                    ld.Add(kvp.Key, kvp.Value);
-                }
-                
                 report = ReportHelper.GetCachedReport(file, _cache);
 
                 if (report == null) // couldn't obtain report definition from cache
@@ -404,6 +402,8 @@ namespace Majorsilence.Reporting.RdlAsp
                         _Csv = sg.GetText();
                         break;
                     case OutputPresentationType.PDF:
+                    case OutputPresentationType.ExcelTableOnly:
+                    case OutputPresentationType.RTF:
                         {
                             MemoryStream ms = sg.MemoryList[0] as MemoryStream;
                             _Object = ms.ToArray();
