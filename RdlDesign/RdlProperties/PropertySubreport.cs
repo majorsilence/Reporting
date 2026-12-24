@@ -1,6 +1,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.ComponentModel;            // need this for the properties metadata
 using Majorsilence.Forms;
 using Majorsilence.Forms.Design;
@@ -75,92 +76,78 @@ namespace Majorsilence.Reporting.RdlDesign
 
     }
 
-    internal class PropertySubreportUIEditor : UITypeEditor
+    internal class PropertySubreportUIEditor : DialogPropertyEditor
     {
         public PropertySubreportUIEditor()
         {
         }
 
-        public override UITypeEditorEditStyle GetEditStyle(ITypeDescriptorContext context)
-        {
-            return UITypeEditorEditStyle.Modal;
-        }
-
-        public override object EditValue(ITypeDescriptorContext context,
-                                        IServiceProvider provider,
-                                        object value)
+        public override async Task<object> EditValueAsync(ITypeDescriptorContext context, IServiceProvider provider, object value)
         {
 
             if ((context == null) || (provider == null))
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Access the Property Browser's UI display service
-            IWindowsFormsEditorService editorService =
-                (IWindowsFormsEditorService)provider.GetService(typeof(IWindowsFormsEditorService));
+            IDialogEditorService editorService =
+                (IDialogEditorService)provider.GetService(typeof(IDialogEditorService));
 
             if (editorService == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Create an instance of the UI editor form
             PropertySubreport pr = context.Instance as PropertySubreport;
             if (pr == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             using (SingleCtlDialog scd = new SingleCtlDialog(pr.DesignCtl, pr.Draw, pr.Nodes, SingleCtlTypeEnum.SubreportCtl, null))
             {
                 // Display the UI editor dialog
-                if (editorService.ShowDialog(scd) == DialogResult.OK)
+                if (await editorService.ShowDialogAsync(scd) == DialogResult.OK)
                 {
                     // Return the new property value from the UI editor form
                     return pr.ReportName;
                 }
 
-                return base.EditValue(context, provider, value);
+                return value;
             }
         }
     }
 
-    internal class PropertySubreportParametersUIEditor : UITypeEditor
+    internal class PropertySubreportParametersUIEditor : DialogPropertyEditor
     {
         public PropertySubreportParametersUIEditor()
         {
         }
 
-        public override UITypeEditorEditStyle GetEditStyle(ITypeDescriptorContext context)
-        {
-            return UITypeEditorEditStyle.Modal;
-        }
-
-        public override object EditValue(ITypeDescriptorContext context,
-                                        IServiceProvider provider,
-                                        object value)
+        public override async Task<object> EditValueAsync(ITypeDescriptorContext context, IServiceProvider provider, object value)
         {
 
             if ((context == null) || (provider == null))
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Access the Property Browser's UI display service
-            IWindowsFormsEditorService editorService =
-                (IWindowsFormsEditorService)provider.GetService(typeof(IWindowsFormsEditorService));
+            IDialogEditorService editorService =
+                (IDialogEditorService)provider.GetService(typeof(IDialogEditorService));
 
             if (editorService == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Create an instance of the UI editor form
             PropertySubreport pr = context.Instance as PropertySubreport;
             if (pr == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             using (SingleCtlDialog scd = new SingleCtlDialog(pr.DesignCtl, pr.Draw, pr.Nodes, SingleCtlTypeEnum.SubreportCtl, null))
             {
                 // Display the UI editor dialog
-                if (editorService.ShowDialog(scd) == DialogResult.OK)
+                if (await editorService.ShowDialogAsync(scd) == DialogResult.OK)
                 {
                     // Return the new property value from the UI editor form
                     return pr.Parameters;
                 }
 
-                return base.EditValue(context, provider, value);
+                return value;
             }
         }
     }

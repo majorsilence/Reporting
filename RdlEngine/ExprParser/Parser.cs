@@ -471,8 +471,9 @@ namespace Majorsilence.Reporting.Rdl
 				return (false, result);
 
 			// Disentangle method calls from collection references
-			method = fullname = curToken.Value;
+			Token nameToken = curToken;
 			curToken = tokens.Extract();
+			method = fullname = SplitOffToString(nameToken);
 
 			// Break the name into parts
 			char[] breakChars = new char[] {'!', '.'};
@@ -1528,6 +1529,28 @@ namespace Majorsilence.Reporting.Rdl
 			}
 
 			return conversion == null ? value : ResolveMethodCall(conversion, new IExpr[] { value });
+		}
+
+		/// <summary>
+		/// The lexer reads Fields!X.Value.ToString() as the one name "Fields!X.Value.ToString" and
+		/// a "(", which looks like a method of a class called "Fields!X.Value". When a reference to
+		/// a collection ends that way, this returns the reference on its own and puts the suffix
+		/// back in the stream for <see cref="MatchPostfixToString"/>; any other name is returned as
+		/// it is. ToString with a format argument is left alone, as it is there.
+		/// </summary>
+		private string SplitOffToString(Token name)
+		{
+			const string suffix = ".ToString";
+			string value = name.Value;
+
+			if (curToken.Type != TokenTypes.LPAREN || tokens.Count == 0 || tokens.Peek().Type != TokenTypes.RPAREN
+				|| value.IndexOf('!') <= 0 || !value.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+				return value;
+
+			tokens.Push(curToken);		// the "("
+			tokens.Push(new Token(value.Substring(value.Length - suffix.Length + 1), name.StartLine, name.StartCol, name.EndLine, name.EndCol, TokenTypes.IDENTIFIER));
+			curToken = new Token(".", name.StartLine, name.StartCol, name.EndLine, name.EndCol, TokenTypes.DOT);
+			return value.Substring(0, value.Length - suffix.Length);
 		}
 
 		/// <summary>

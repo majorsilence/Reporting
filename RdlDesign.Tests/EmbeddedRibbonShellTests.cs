@@ -374,5 +374,57 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             AssertDrawnIn((Bitmap)cut.Image, darkText, "a ribbon item in the dark theme");
             AssertDrawnIn((Bitmap)open.Image, darkText, "a File menu entry in the dark theme");
         }
+
+        // ── Submenus ─────────────────────────────────────────────────────────────
+
+        // In a browser the toolkit closes only the submenu, and the File menu stayed open over the report.
+        [Test]
+        public void AnEntryOfASubmenu_ClosesTheMenuItIsIn()
+        {
+            _designer.SourceRdl = DialogOutputTests.Report;
+            Show();
+            Editor.DrawCtl.SetSelection(DialogOutputTests.Named(Editor.DrawCtl, "Title"), false);
+            Chrome.SelectionChanged();
+            var padding = (ToolStripDropDownButton)DesignerShell.TabItems(_designer, "Home").First(i => i.Name == "Ribbon.Group.Padding" || i.Name == "Ribbon.Menu.Padding");
+            var entry = padding.DropDownItems.OfType<ToolStripMenuItem>().First().DropDownItems.OfType<ToolStripMenuItem>().First();
+            padding.ShowDropDown();
+            Assert.That(padding.IsDropDownOpened, Is.True);
+
+            entry.PerformClick();
+
+            Assert.That(padding.IsDropDownOpened, Is.False);
+        }
+
+        // ── The keyboard in a text field ─────────────────────────────────────────
+
+        // Cut in a property's field took the selected items out of the report, and Select All selected all of them.
+        [Test]
+        public void TheClipboardAndSelectAllKeys_AreTheFocusedTextFields()
+        {
+            _designer.SourceRdl = DialogOutputTests.Report;
+            Show();
+            var draw = Editor.DrawCtl;
+            draw.SetSelection(DialogOutputTests.Named(draw, "Title"), false);
+            Chrome.SelectionChanged();
+            string report = _designer.GetRdlText();
+            var panel = DesignerShell.Field<PropertyCtl>(_designer, "mainProperties");
+            TextBox field = panel.CommonView.TextFieldFor("Value").Box;
+            string value = field.Text;
+            Assert.That(value, Is.Not.Empty);
+            field.Focus();
+
+            HeadlessRenderer.KeyDown(_host, Keys.Control | Keys.A);
+            Assert.That(field.SelectionLength, Is.EqualTo(value.Length));
+            Assert.That(draw.SelectedCount, Is.EqualTo(1), "the report's selection is left alone");
+
+            HeadlessRenderer.KeyDown(_host, Keys.Control | Keys.X);
+            Assert.That(field.Text, Is.Empty);
+            Assert.That(Clipboard.GetText(), Is.EqualTo(value));
+            Assert.That(_designer.GetRdlText(), Is.EqualTo(report), "nothing is taken out of the report");
+
+            HeadlessRenderer.KeyDown(_host, Keys.Control | Keys.V);
+            Assert.That(field.Text, Is.EqualTo(value));
+            Assert.That(_designer.GetRdlText(), Is.EqualTo(report));
+        }
     }
 }

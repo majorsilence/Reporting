@@ -236,7 +236,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				}
 				catch (Exception ex)
 				{
-					MessageBox.Show(this, ex.Message, Strings.DesignCtl_Show_UnableCreateRDL);
+					_ = MessageBox.ShowAsync(this, ex.Message, Strings.DesignCtl_Show_UnableCreateRDL);
 				}
 				return result;
 			}
@@ -863,21 +863,21 @@ namespace Majorsilence.Reporting.RdlDesign
 			_DrawPanel.Invalidate();   
 		}
 
-		public void Cut()
+		public async void Cut()
 		{
 			if (_DrawPanel.SelectedCount <= 0)
 				return;
 
-			Clipboard.SetDataObject(GetCopy(), true);
+			Clipboard.SetDataObject(await GetCopyAsync(), true);
 			_Undo.StartUndoGroup(Strings.DesignCtl_Undo_Cut);
 			_DrawPanel.DeleteSelected();
 			_Undo.EndUndoGroup();
 			SelectionChanged(this, new EventArgs());
 		}
 
-		public void Copy()
+		public async void Copy()
 		{
-			Clipboard.SetDataObject(GetCopy(), true);
+			Clipboard.SetDataObject(await GetCopyAsync(), true);
 		}
 
 		public void Clear()
@@ -920,7 +920,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			{
 				if (_DrawPanel.SelectedCount == 0)
 					return "";
-				return GetCopy();
+				return SelectedItemsXml();
 			}
 		}
 		
@@ -1023,7 +1023,9 @@ namespace Majorsilence.Reporting.RdlDesign
 		[Obsolete("Blocks the calling thread. Use GetSelectedStyleAsync().")]
 		public StyleInfo SelectedStyle
 		{
+#pragma warning disable MFB002 // for applications that cannot wait: not for a browser
 			get { return Task.Run(async () => await GetSelectedStyleAsync()).GetAwaiter().GetResult(); }   // compatibility only
+#pragma warning restore MFB002
 		}
 
 		/// <summary>The style of the first selected item, or null when nothing is selected.</summary>
@@ -1104,7 +1106,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, string.Format(Strings.DesignCtl_ShowB_CustomReportItemError, ex.Message), Strings.DesignCtl_Show_Insert, MessageBoxButtons.OK);
+                _ = MessageBox.ShowAsync(this, string.Format(Strings.DesignCtl_ShowB_CustomReportItemError, ex.Message), Strings.DesignCtl_Show_Insert, MessageBoxButtons.OK);
             }   
         }
 
@@ -1891,10 +1893,34 @@ namespace Majorsilence.Reporting.RdlDesign
 						hl.HitContainer == null || (!(hl.HitContainer.Name == "Table" || hl.HitContainer.Name=="fyi:Grid")))
 				   return false;
 				
-				if (MessageBox.Show(this, Strings.DesignCtl_ShowB_WantReplaceCell, Strings.DesignCtl_Show_Insert, MessageBoxButtons.YesNo) != DialogResult.Yes)
-					return false;
+				InsertInCell(_CurrentInsert, sender, e);
+				return true;
 			}
-			switch (_CurrentInsert)
+			Insert(_CurrentInsert, sender, e);
+			return true;
+		}
+
+		// An item inserted in a table takes the place of what is in the cell: ask first. When it may not, the click selects
+		// what is there.
+		private async void InsertInCell(string type, object sender, MouseEventArgsE e)
+		{
+			Point clicked = _MousePosition;
+			XmlNode inCell = _MouseDownNode;
+			if (await MessageBox.ShowAsync(this, Strings.DesignCtl_ShowB_WantReplaceCell, Strings.DesignCtl_Show_Insert, MessageBoxButtons.YesNo) == DialogResult.Yes)
+			{
+				_MousePosition = clicked;		// the mouse has moved to the answer since
+				Insert(type, sender, e);
+			}
+			else if (inCell != null)
+			{
+				_DrawPanel.SetSelection(inCell, true);
+				SelectionChanged(this, new EventArgs());
+			}
+		}
+
+		private void Insert(string type, object sender, EventArgs e)
+		{
+			switch (type)
 			{
 				case "Textbox":
 					menuInsertTextbox_Click(sender, e);
@@ -1926,13 +1952,12 @@ namespace Majorsilence.Reporting.RdlDesign
 					break;
 				default:
 					var types = RdlEngineConfig.GetCustomReportTypes();
-					if (types.Contains(_CurrentInsert))
+					if (types.Contains(type))
 					{
-						menuInsertCustomReportItem(sender, e, _CurrentInsert);
+						menuInsertCustomReportItem(sender, e, type);
 					}
 					break;
 			}
-			return true;
 		}
 
 		private async void DrawPanelDoubleClick(object sender, EventArgs e)
@@ -2220,10 +2245,11 @@ namespace Majorsilence.Reporting.RdlDesign
 		
 		private void menuCopy_Click(object sender, EventArgs e)
 		{
-			Clipboard.SetDataObject(GetCopy(), true);
+			Copy();
 		}
 		
-		private string GetCopy()
+		// What Cut and Copy put on the clipboard.
+		private async Task<string> GetCopyAsync()
 		{
             // When copying multiple report items that are in the same table/matrix 
             //   ask if you want to instead copy the table/matrix
@@ -2239,7 +2265,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 }
                 if (bTorM)
                 {   // all selected items are in the same table or matrix
-                    if (MessageBox.Show(this, string.Format(Strings.DesignCtl_ShowB_WantSelect, tn.Name),
+                    if (await MessageBox.ShowAsync(this, string.Format(Strings.DesignCtl_ShowB_WantSelect, tn.Name),
                         Strings.DesignCtl_ShowB_Copy, MessageBoxButtons.YesNo) == DialogResult.Yes)
                     {
                         StringBuilder tb = new StringBuilder();
@@ -2252,7 +2278,11 @@ namespace Majorsilence.Reporting.RdlDesign
                 }
             }
 
+			return SelectedItemsXml();
+		}
 
+		private string SelectedItemsXml()
+		{
 			StringBuilder sb = new StringBuilder();
 			// Build XML representing the selected objects
 			sb.Append("<ReportItems>");		// surround by ReportItems element
@@ -2333,7 +2363,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				}
 				catch (Exception e)
 				{
-					MessageBox.Show(this, e.Message, Strings.DesignCtl_Show_Paste);
+					_ = MessageBox.ShowAsync(this, e.Message, Strings.DesignCtl_Show_Paste);
 				}
 			}
 			else
@@ -2355,7 +2385,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			Delete();
 		}
 	
-		private void menuInsertChart_Click(object sender, EventArgs e)
+		private async void menuInsertChart_Click(object sender, EventArgs e)
 		{
 			HitLocation hl = _DrawPanel.HitContainer(_MousePosition, 
 				PointsX(_hScroll.Value), PointsY(_vScroll.Value));
@@ -2365,7 +2395,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			// Charts aren't allowed in PageHeader or PageFooter
 			if (_DrawPanel.InPageHeaderOrFooter(hl.HitContainer))
 			{
-				MessageBox.Show(this, Strings.DesignCtl_Show_ChartsInsert, Strings.DesignCtl_Show_Insert);
+				_ = MessageBox.ShowAsync(this, Strings.DesignCtl_Show_ChartsInsert, Strings.DesignCtl_Show_Insert);
 				return;
 			}
 
@@ -2373,7 +2403,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			DialogNewChart dnc = new DialogNewChart(this._DrawPanel, hl.HitContainer);
             try
             {
-                DialogResult dr = dnc.ShowDialog(this);
+                DialogResult dr = await dnc.ShowDialogAsync(this);
                 if (dr != DialogResult.OK)
                 {
                     _Undo.EndUndoGroup(false);
@@ -2441,7 +2471,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
 				if (!(criXml.StartsWith("<CustomReportItem>") && criXml.EndsWith("</CustomReportItem>")))
 				{
-					MessageBox.Show(
+					_ = MessageBox.ShowAsync(
 						this, string.Format(Strings.DesignCtl_Show_CustomReportItem, customName, criXml), Strings.DesignCtl_Show_Insert);
 					return;
 				}
@@ -2452,7 +2482,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(this, string.Format(Strings.DesignCtl_Show_CustomReportItemException, ex.Message), Strings.DesignCtl_Show_Insert);
+				_ = MessageBox.ShowAsync(this, string.Format(Strings.DesignCtl_Show_CustomReportItemException, ex.Message), Strings.DesignCtl_Show_Insert);
 				return;
 			}
 			finally
@@ -2699,7 +2729,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				return;
 			if (_DrawPanel.InPageHeaderOrFooter(hl.HitContainer))
 			{
-				MessageBox.Show(this, Strings.DesignCtl_Show_ListsInBody, Strings.DesignCtl_Show_Insert);
+				_ = MessageBox.ShowAsync(this, Strings.DesignCtl_Show_ListsInBody, Strings.DesignCtl_Show_Insert);
 				return;
 			}
 			menuInsertReportItem(hl, ri);
@@ -2711,7 +2741,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			menuInsertReportItem(sender, e, ri);
 		}
 			
-		private void menuInsertMatrix_Click(object sender, EventArgs e)
+		private async void menuInsertMatrix_Click(object sender, EventArgs e)
 		{
 			HitLocation hl = _DrawPanel.HitContainer(_MousePosition, 
 				PointsX(_hScroll.Value), PointsY(_vScroll.Value));
@@ -2721,7 +2751,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			// Matrixs aren't allowed in PageHeader or PageFooter
 			if (_DrawPanel.InPageHeaderOrFooter(hl.HitContainer))
 			{
-				MessageBox.Show(this, Strings.DesignCtl_Show_MatrixsInBody, Strings.DesignCtl_Show_Insert);
+				_ = MessageBox.ShowAsync(this, Strings.DesignCtl_Show_MatrixsInBody, Strings.DesignCtl_Show_Insert);
 				return;
 			}
 
@@ -2729,7 +2759,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			DialogNewMatrix dnm = new DialogNewMatrix(this._DrawPanel, hl.HitContainer);
             try
             {
-                DialogResult dr = dnm.ShowDialog(this);
+                DialogResult dr = await dnm.ShowDialogAsync(this);
                 if (dr != DialogResult.OK)
                 {
                     _Undo.EndUndoGroup(false);
@@ -2803,7 +2833,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, Strings.DesignCtl_ShowC_IllegalInsertSyntax + Environment.NewLine + 
+                _ = MessageBox.ShowAsync(this, Strings.DesignCtl_ShowC_IllegalInsertSyntax + Environment.NewLine +
                     reportItem + Environment.NewLine + ex.Message);
                 return;
             }
@@ -2829,7 +2859,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				return;
 			if (_DrawPanel.InPageHeaderOrFooter(hl.HitContainer))
 			{
-				MessageBox.Show(this, Strings.DesignCtl_Show_SubreportsInBody, Strings.DesignCtl_Show_Insert);
+				_ = MessageBox.ShowAsync(this, Strings.DesignCtl_Show_SubreportsInBody, Strings.DesignCtl_Show_Insert);
 				return;
 			}
 
@@ -2837,7 +2867,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			menuInsertReportItem(hl, ri);
 		}
 
-		private void menuInsertTable_Click(object sender, EventArgs e)
+		private async void menuInsertTable_Click(object sender, EventArgs e)
 		{
 			HitLocation hl = _DrawPanel.HitContainer(_MousePosition, 
 				PointsX(_hScroll.Value), PointsY(_vScroll.Value));
@@ -2847,7 +2877,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			// Tables aren't allowed in PageHeader or PageFooter
 			if (_DrawPanel.InPageHeaderOrFooter(hl.HitContainer))
 			{
-				MessageBox.Show(this, Strings.DesignCtl_Show_TablesInBody, Strings.DesignCtl_Show_Insert);
+				_ = MessageBox.ShowAsync(this, Strings.DesignCtl_Show_TablesInBody, Strings.DesignCtl_Show_Insert);
 				return;
 			}
 
@@ -2855,7 +2885,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			DialogNewTable dnt = new DialogNewTable(this._DrawPanel, hl.HitContainer);
             try
             {
-                DialogResult dr = dnt.ShowDialog(this);
+                DialogResult dr = await dnt.ShowDialogAsync(this);
                 if (dr != DialogResult.OK)
                 {
                     _Undo.EndUndoGroup(false);

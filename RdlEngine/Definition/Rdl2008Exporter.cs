@@ -766,6 +766,8 @@ namespace Majorsilence.Reporting.Rdl
 
             var details = Child (table, "Details");
             var groups = Kids (Child (table, "TableGroups"), "TableGroup");
+            var onlyCell = tableColumns.Count == 1 && groups.Count == 0
+                && new[] { "Header", "Details", "Footer" }.Sum (s => Kids (Child (Child (table, s), "TableRows"), "TableRow").Count) == 1;
 
             List<XmlElement> Level (int index)
             {
@@ -783,18 +785,22 @@ namespace Majorsilence.Reporting.Rdl
                     var sorting = Child (details, "Sorting");
                     if (sorting != null)
                         member.AppendChild (BuildSortExpressions (doc, ns, sorting));
-                    // A single row is the group's member itself. One that hides by itself is a member
-                    // inside it instead: that keeps its Visibility apart from the Details' own, and a
-                    // one-cell table from reading back as a List, which has neither. Not in a group
-                    // with expressions, where a static member is a heading: the row is the group's only
-                    // one, so hiding the group hides it.
+                    // A single row is the group's member itself, with two exceptions, which are members
+                    // inside it. One that hides by itself, which keeps its Visibility apart from the
+                    // Details' own; but not in a group with expressions, where the row is the group's
+                    // only one, so hiding the group hides it. And the table's only cell, which tells the
+                    // table from a List: that is one cell too, but as tall as the region, not the row,
+                    // and it cannot hide a record. Not a group's cell that holds a data region, which
+                    // Details cannot: read back as a List, that is laid out.
                     var visibility = Child (details, "Visibility");
                     var rowVisibility = rowMembers.Count == 1 ? Child (rowMembers[0], "Visibility") : null;
-                    if (detailsGrouping != null)
+                    var nest = rowMembers.Count > 1 || (detailsGrouping == null ? onlyCell || rowVisibility != null
+                        : onlyCell && !Rdl2008Normalizer.HoldsDataRegion (details));
+                    if (!nest)
                         visibility ??= rowVisibility;
                     if (visibility != null)
                         member.AppendChild (visibility.CloneNode (true));
-                    if (rowMembers.Count > 1 || (rowVisibility != null && detailsGrouping == null)) {
+                    if (nest) {
                         var nested = El (doc, ns, "TablixMembers");
                         rowMembers.ForEach (m => nested.AppendChild (m));
                         member.AppendChild (nested);

@@ -1132,3 +1132,9 @@ project references `Majorsilence.Forms.WinFormsShims.Compat` any more (D11/D12 a
 - **The whole family is pinned at `26.12.1`.** On .NET 8 on x64, 26.12.0 treated a `MeasureString` width of
   `int.MaxValue` (no limit) as no width at all, so text wrapped at every character and rows came out too tall.
   Do not use 26.12.0 with the report engine on .NET 8.
+
+## JavaScript report designer deprecated (2026-12)
+
+- **`<report-designer>`, its Blazor, React and Angular wrappers and `AddRdlDesigner` / `MapRdlDesigner` are deprecated**, in favour
+  of the designer that runs in the browser as WebAssembly. See [`WebDesigner/MIGRATION.md`](WebDesigner/MIGRATION.md).
+- **New `RdlUserControl.SaveReportHandler`** lets a host save a report in its own place instead of a file.

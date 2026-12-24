@@ -13,6 +13,7 @@ package turns it into a native element for that framework. See the wiki page
 | `Gtk4` | GTK 4 (gir.core) | `Majorsilence.Forms.Gtk4` | `ToGtkWidget()` |
 | `Terminal` | Terminal | `Majorsilence.Forms.Terminal` | `TerminalApplication.Use()` |
 | `Browser` | WebAssembly | `Majorsilence.Forms.Avalonia` | `Application.RunBrowserAsync()` |
+| `BrowserDesigner` | WebAssembly, with the designer | `Majorsilence.Forms.Avalonia` | `Application.RunBrowserAsync()` |
 
 `Shared/ReportContent.cs` builds the viewer and toolstrip once; each host only embeds it. Keep a reference to
 the viewer and call its normal API (`SetSourceFile`, `Rebuild`, `SaveAs`); the native element is only a container.
@@ -35,6 +36,23 @@ node Examples/Hosting/Browser/check.mjs      # draws and uses the sample report 
 In the browser, saving goes through the browser's file window or a download, printing makes a PDF and opens the browser's
 print window, and a report's links open in a new tab (`http`, `https` and `mailto` only). SVG with several pages and HTML
 with pictures take more than one file and cannot be saved there. Encrypted reports cannot be opened: the browser has no AES.
+
+### The designer in the browser
+
+`BrowserDesigner` hosts `RdlUserControl`. Publish and check it as above, with its own folder name.
+
+- **Preview data:** the page puts files in the app's memory (`Page.AddDataFile`, called from `wwwroot/main.js`), and a report
+  names them in its connection string: `file=/data/items.json`.
+- **Between visits:** the recent reports (their content, since a browser does not tell where a file is), the units and work
+  that was not saved are kept in the browser's `localStorage`. Closing the tab with unsaved changes asks first.
+- **Left out, because a browser cannot do it:** every data provider but XML, Text, WebLog, Json and those you register
+  yourself; shared data sources (encrypted files); **Check Syntax** for a report's code.
+- **In a page of yours:** `wwwroot/report-designer.js` defines `<majorsilence-report-designer>`, with `loadRdl`, `getRdl`,
+  `isModified`, `addDataFile` and `saveReport`. `wwwroot/embedded.html` is a small page that uses it. The app's files have to be on
+  the same site as the page. [`WebDesigner/MIGRATION.md`](../../WebDesigner/MIGRATION.md) helps to move from the JavaScript designer.
+- **Project settings:** publishing trims code that seems unused. The designer finds properties and resources by name, so
+  your app needs the `CustomResourceTypesSupport`, `UseSystemResourceKeys` and `TrimmerRootAssembly` lines of
+  `HostingBrowserDesigner.csproj`.
 
 The packages need Majorsilence.Forms 26.12.1 or later. Version 26.12.0 moved its SkiaSharp-typed members
 (`Graphics.FromCanvas`, `SkiaGraphics`, `SkiaConversions`) to the package `Majorsilence.Forms.Skia`, which comes with
@@ -213,6 +231,16 @@ if (await designer.FileSaveAsync())
 ```
 
 `FileSave()` and `FileSaveAs()` still work on the desktop but block while a dialog is up, and are marked obsolete.
+
+To save somewhere other than a file, set `SaveReportHandler`. File, Save, Ctrl+S and `FileSaveAsync()` then call it:
+
+```csharp
+designer.SaveReportHandler = async rdl =>
+{
+    await myDatabase.SaveReportAsync(reportId, rdl);    // the message of an exception is shown to the user
+    return true;                                        // false: not saved, say nothing
+};
+```
 
 ## Data Sources and Dataset dialogs on the embeddable designer (issue #469/#470)
 

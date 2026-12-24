@@ -241,7 +241,7 @@ namespace Majorsilence.Reporting.Rdl
     static class MatrixEntrySort
     {
         /// <summary>
-        /// Sorts the entries by the matrix's sort expressions (or by their hash text when there are none),
+        /// Sorts the entries by the matrix's sort expressions (or by their groups' values when there are none),
         /// each entry's expressions evaluated once, awaited. A comparer is synchronous, so sorting with one
         /// meant two Task.Run(...).GetResult() hops per comparison.
         /// </summary>
@@ -253,9 +253,15 @@ namespace Majorsilence.Reporting.Rdl
         /// </remarks>
         internal static async Task SortAsync(Report rpt, List<MatrixEntry> list, List<SortBy> sorting, Matrix m, Rows data)
         {
-            if (sorting == null || sorting.Count == 0 || list.Count < 2)
+            if (list.Count < 2)
+                return;
+            if (sorting == null || sorting.Count == 0)
             {
-                list.Sort((a, b) => a.HashItem.CompareTo(b.HashItem));
+                Grouping grouping = list[0].RowGroup?.DynamicRows?.Grouping ?? list[0].ColumnGroup?.DynamicColumns?.Grouping;
+                if (grouping == null)   // static rows or columns: their hash text numbers them
+                    list.Sort((a, b) => a.HashItem.CompareTo(b.HashItem));
+                else
+                    await GroupValueOrder.SortAsync(rpt, list, grouping, me => me.R).ConfigureAwait(false);
                 return;
             }
 
@@ -336,6 +342,71 @@ namespace Majorsilence.Reporting.Rdl
             internal MatrixEntry Entry;
             internal object[] Keys;
             internal bool Failed;
+        }
+    }
+
+    /// <summary>
+    /// The order a matrix or pivot prints the instances of a group in when nothing sorts them: by the values
+    /// of the group's expressions, the first expression first and nulls before all else, as a table orders its
+    /// groups. Not by the text an instance is keyed by, which puts 10 before 9 and "g10" before "g1".
+    /// </summary>
+    static class GroupValueOrder
+    {
+        /// <param name="firstRow">The first row of an instance, which the expressions are evaluated on.</param>
+        internal static async Task SortAsync<T>(Report rpt, List<T> instances, Grouping grouping, Func<T, Row> firstRow)
+        {
+            List<GroupExpression> by = grouping.GroupExpressions.Items;
+            var items = new (T Instance, object[] Values, int Index)[instances.Count];
+            for (int i = 0; i < items.Length; i++)
+            {
+                Row row = firstRow(instances[i]);
+                var values = new object[by.Count];
+                for (int k = 0; k < values.Length; k++)
+                    values[k] = await by[k].Expression.Evaluate(rpt, row).ConfigureAwait(false);
+                items[i] = (instances[i], values, i);
+            }
+            for (int k = 0; k < by.Count; k++)
+                MakeComparable(items, k);
+
+            Array.Sort(items, (a, b) =>
+            {
+                for (int k = 0; k < a.Values.Length; k++)
+                {
+                    int rc = Comparer<object>.Default.Compare(a.Values[k], b.Values[k]);
+                    if (rc != 0)
+                        return rc;
+                }
+                return a.Index - b.Index;   // equal values: the instance met first
+            });
+
+            for (int i = 0; i < items.Length; i++)
+                instances[i] = items[i].Instance;
+        }
+
+        // The values of an expression are nearly always of one type and compare as they are. Numbers of several
+        // types (JSON has longs and doubles in one column) compare as doubles, any other mixture as text.
+        private static void MakeComparable<T>((T Instance, object[] Values, int Index)[] items, int k)
+        {
+            Type type = null;
+            bool same = true, numbers = true;
+            foreach (var item in items)
+            {
+                object v = item.Values[k];
+                if (v is double d && double.IsNaN(d))
+                    item.Values[k] = v = null;      // a null number
+                if (v == null)
+                    continue;
+                type ??= v.GetType();
+                same &= v.GetType() == type && v is IComparable;
+                numbers &= v is sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal;
+            }
+            if (same)
+                return;
+            foreach (var item in items)
+            {
+                if (item.Values[k] != null)
+                    item.Values[k] = numbers ? Convert.ToDouble(item.Values[k]) : Convert.ToString(item.Values[k]);
+            }
         }
     }
 }

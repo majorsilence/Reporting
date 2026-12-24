@@ -149,6 +149,9 @@ namespace Majorsilence.Reporting.RdlViewer.Shell
             var sub = new ToolStripMenuItem(ShellText(textKey)) { Name = textKey };
             UseIcon(sub, textKey);
             AddEntries(sub, menu, commandIds);
+            // The toolkit closes the submenu alone where its pop-ups are not windows of their own (a browser).
+            foreach (ToolStripItem entry in sub.DropDownItems)
+                entry.Click += (sender, e) => menu.HideDropDown();
             return sub;
         }
 

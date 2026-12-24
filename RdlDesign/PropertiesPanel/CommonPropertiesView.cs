@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading.Tasks;
 using Majorsilence.Forms;
 using Majorsilence.Reporting.RdlDesign.Commands;
 using Majorsilence.Reporting.RdlDesign.Icons;
@@ -52,14 +53,14 @@ namespace Majorsilence.Reporting.RdlDesign
             AutoScroll = true;
             DoubleBuffered = true;
             TabStop = false;
-            ShowDialog = dialog => dialog.ShowDialog((IWin32Window)FindForm() ?? this);
+            ShowDialogAsync = dialog => dialog.ShowDialogAsync((IWin32Window)FindForm() ?? this);
         }
 
         /// <summary>
         /// Shows a dialog a field opens (the expression editor, the border dialog) and returns how it
         /// was closed. Modal by default; a test puts a stand-in here.
         /// </summary>
-        internal Func<Form, DialogResult> ShowDialog { get; set; }
+        internal Func<Form, Task<DialogResult>> ShowDialogAsync { get; set; }
 
         /// <summary>Raised after a field changed the report.</summary>
         internal event EventHandler ValueCommitted;
@@ -321,15 +322,15 @@ namespace Majorsilence.Reporting.RdlDesign
         /// <summary>Why the last value was refused (null when it was taken): for a test, as nothing shows it.</summary>
         internal Exception LastRefusal { get; private set; }
 
-        /// <summary>Opens a property's dialog (its <see cref="UITypeEditor"/>), and shows what it changed.</summary>
-        internal void OpenEditor(string path)
+        /// <summary>Opens a property's dialog (its <see cref="DialogPropertyEditor"/>), and shows what it changed.</summary>
+        internal async Task OpenEditorAsync(string path)
         {
             if (_wrapper == null)
                 return;
             bool changed;
             try
             {
-                changed = PathOf(path).Edit(_wrapper, ShowDialog);
+                changed = await PathOf(path).EditAsync(_wrapper, ShowDialogAsync);
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
@@ -667,7 +668,7 @@ namespace Majorsilence.Reporting.RdlDesign
             _view.TryWrite(Path, value);
         }
 
-        private void OpenEditor() => _view.OpenEditor(Path);
+        private async void OpenEditor() => await _view.OpenEditorAsync(Path);
 
         // The list of values under the field, or the dialog for a summary or a string with one.
         private void OpenList()

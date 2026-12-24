@@ -157,84 +157,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			if (bScriptToggle)
 			{
-				ftw.WriteLine("var dname='';");
-				ftw.WriteLine(@"function hideShow(node, hideCount, showID) {
-if (navigator.appName.toLowerCase().indexOf('netscape') > -1) 
-	dname = 'table-row';
-else
-	dname = 'block';
-
- var tNode;
- for (var ci=0;ci<node.childNodes.length;ci++) {
-     if (node.childNodes[ci].tagName && node.childNodes[ci].tagName.toLowerCase() == 'img') tNode = node.childNodes[ci];
- }
-	var rows = findObject(showID);
-	if (rows[0].style.display == dname) {hideRows(rows, hideCount); tNode.src='plus.gif';}
-	else {
-	   tNode.src='minus.gif';
-	   for (var i = 0; i < rows.length; i++) {
-		  rows[i].style.display = dname;
-	   }
-	}
-}
-function hideRows(rows, count) {
-    var row;
-	if (navigator.appName.toLowerCase().indexOf('netscape') > -1) 
-	{
-		for (var r=0; r < rows.length; r++) {
-			row = rows[r];
-			row.style.display = 'none';
-			var imgs = row.getElementsByTagName('img');
-			for (var ci=0;ci<imgs.length;ci++) {
-				if (imgs[ci].className == 'toggle') {
-					imgs[ci].src='plus.gif';
-				}
-			}
-		}
-	return;
-	}
- if (rows.tagName == 'TR')
-    row = rows;
- else
-    row = rows[0];   	
- while (count > 0) {
-   row.style.display = 'none';
-   var imgs = row.getElementsByTagName('img');
-   for (var ci=0;ci<imgs.length;ci++) {
-      if (imgs[ci].className == 'toggle') {
-		     imgs[ci].src='plus.gif';
-      }
-   }
-   row = row.nextSibling;
-   count--;
- }
-}
-function findObject(id) {
-	if (navigator.appName.toLowerCase().indexOf('netscape') > -1) 
-	{
-	   var a = new Array();
-	   var count=0;
-	   for (var i=0; i < document.all.length; i++)
-	   {
-	      if (document.all[i].id == id)
-			a[count++] = document.all[i];
-	   }
-		return a;
-	} 
-	else 
-	{
-	    var o = document.all[id];
-		if (o.tagName == 'TR')
-		{
-		   var a = new Array();
-		   a[0] = o;
-		   return a;
-		}
-		return o;
-	} 
-}
-");
- 
+				ftw.WriteLine(HtmlToggles.Script);
 			}
 
 			if (bScriptTableSort)
@@ -380,40 +303,11 @@ function findObject(id) {
 			}
 			else if (a.Drill != null)
 			{	// Handle a drill through
-				StringBuilder args= new StringBuilder("<a target=\"_top\" href=\"");
-				if (_Asp)	// for ASP we go thru the default page and pass it as an argument
-					args.Append("Default.aspx?rs:url=");
-				args.Append(a.Drill.ReportName);
-				args.Append(".rdl");
-				if (a.Drill.DrillthroughParameters != null)
-				{
-					bool bFirst = !_Asp;		// ASP already have an argument
-					foreach (DrillthroughParameter dtp in a.Drill.DrillthroughParameters.Items)
-					{
-						if (!await dtp.OmitValue(this.r, r).ConfigureAwait(false))
-						{
-							if (bFirst)
-							{	// First parameter - prefixed by '?'
-								args.Append('?');
-								bFirst = false;
-							}
-							else
-							{	// Subsequant parameters - prefixed by '&'
-								args.Append('&');
-							}
-							args.Append(dtp.Name.Nm);
-							args.Append('=');
-							args.Append(dtp.ValueValue(this.r, r));
-						}
-					}
-				}
-				args.Append('"');
-				if (tooltip != null)
-					args.Append(String.Format(" title=\"{0}\"", tooltip));
-				args.Append(">");
-				args.Append(t);
-				args.Append("</a>");
-				result = args.ToString();
+				string link = System.Net.WebUtility.HtmlEncode(await a.Drill.LinkValue(this.r, r, _Asp).ConfigureAwait(false));
+				if (tooltip == null)
+					result = String.Format("<a target=\"_top\" href=\"{0}\">{1}</a>", link, t);
+				else
+					result = String.Format("<a target=\"_top\" href=\"{0}\" title=\"{1}\">{2}</a>", link, tooltip, t);
 			}
 			else if (a.BookmarkLink != null)
 			{	// Handle a bookmark
@@ -1052,7 +946,10 @@ function findObject(id) {
 			{	// Formatting must be specified
 				string cssName = await CssAdd(tb.Style, tb, row).ConfigureAwait(false);	// get the style name for this item
 
-				tw.Write("<div class='{0}'>{1}</div>", cssName, t);
+				var toggle = await HtmlToggles.OfToggle(r, tb, row, tb.RunCount(r)).ConfigureAwait(false);
+				if (toggle != null)
+					bScriptToggle = true;
+				tw.Write("<div class='{0}'{1}>{2}</div>", cssName, toggle?.Attributes, toggle?.Picture + t);
 			}
 
 			if (bRectangleCell)
@@ -1245,46 +1142,19 @@ function findObject(id) {
 			if (_map != null)	// the groups begun since the last row take their labels from this one
 				await _map.ResolveGroups(r, row).ConfigureAwait(false);
 			tw.Write("\t<tr");
-			ReportLink rl = tr.Parent.Parent;
-			Visibility v=null;
-			Row visibilityRow = row;	// the record Hidden is evaluated on
-			Textbox togText=null;		// holds the toggle text box if any
-			if (rl is Details)
-			{
-				Details d = (Details) rl;
-				v = d.Visibility;
-				togText = d.ToggleTextbox;
-			}
-			else if (rl.Parent is TableGroup)
-			{
-				TableGroup tg = (TableGroup) rl.Parent;
-				v = tg.Visibility;
-				togText = tg.ToggleTextbox;
-				if (v != null)
-					visibilityRow = tg.FirstRow(this.r, row);
-			}
+			(bool hidden, string toggles) = await HtmlToggles.OfRow(r, tr, row).ConfigureAwait(false);
 
 			StringBuilder rowStyle = new StringBuilder();
 			if (tr.Height != null)
 				rowStyle.AppendFormat(NumberFormatInfo.InvariantInfo, "height: {0};", tr.Height.CSS);
 
-			if (v != null &&
-				v.Hidden != null)
-			{
-				bool bHide = await v.Hidden.EvaluateBoolean(r, visibilityRow).ConfigureAwait(false);
-				if (bHide)
-					rowStyle.Append("display:none;");
-			}
+			if (hidden)
+				rowStyle.Append("display:none;");
 
 			if (rowStyle.Length > 0)
 				tw.Write(" style=\"{0}\"", rowStyle.ToString());
 
-			if (togText != null && togText.Name != null)
-			{
-				string name = togText.Name.Nm + "_" + togText.RunCount(this.r).ToString();
-				tw.Write(" id='{0}'", name);
-			}
-
+			tw.Write(toggles);
 			tw.Write(">");
 		}
 
@@ -1328,15 +1198,13 @@ function findObject(id) {
 				tb.IsToggle &&				//   and its a toggle
 				tb.Name != null)			//   and need name as well
 			{
-				int groupNestCount = t.OwnerTable.GetGroupNestCount(this.r);
-				if (groupNestCount > 0) // anything to toggle?
+				// a group's header with nothing below it has nothing to toggle
+				bool empty = t.OwnerTable.GetGroupNestCount(this.r) == 0 && t.InGroupHeader;
+				var toggle = empty ? null : await HtmlToggles.OfToggle(this.r, tb, row, tb.RunCount(this.r) + 1).ConfigureAwait(false);
+				if (toggle != null)
 				{
-					string name = tb.Name.Nm + "_" + (tb.RunCount(this.r)+1).ToString();
 					bScriptToggle = true;
-
-					// need both hand and pointer because IE and Firefox use different names
-					tw.Write(" onClick=\"hideShow(this, {0}, '{1}')\" onMouseOver=\"style.cursor ='hand';style.cursor ='pointer'\">", groupNestCount, name);
-                    tw.Write("<img class='toggle' src=\"plus.gif\" align=\"top\"/>");
+					tw.Write(toggle.Value.Attributes + ">" + toggle.Value.Picture);
 				}
 				else
                     tw.Write("<img src=\"empty.gif\" align=\"top\"/>");
@@ -1490,20 +1358,15 @@ function findObject(id) {
 			}
 			else
 				_SkipMatrixCols=0;
-			if (ri is Textbox)
+			string picture = null;
+			if (ri is Textbox tb && await HtmlToggles.OfToggle(this.r, tb, r, tb.RunCount(this.r) + 1).ConfigureAwait(false) is { } toggle)
 			{
-				Textbox tb = (Textbox) ri;
-				if (tb.IsToggle && tb.Name != null)		// name is required for this
-				{
-					string name = tb.Name.Nm + "_" + (tb.RunCount(this.r)+1).ToString();
-
-					bScriptToggle = true;	// we need to generate JavaScript in header
-					// TODO -- need to calculate the hide count correctly
-					tw.Write(" onClick=\"hideShow(this, {0}, '{1}')\" onMouseOver=\"style.cursor ='hand'\"", 0, name);
-				}
+				bScriptToggle = true;	// we need to generate JavaScript in header
+				tw.Write(toggle.Attributes);
+				picture = toggle.Picture;
 			}
 
-			tw.Write(">");
+			tw.Write(">" + picture);
 		}
 
 		public Task MatrixCellEnd(Matrix m, ReportItem ri, int row, int column, Row r)

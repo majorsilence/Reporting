@@ -5,6 +5,7 @@ using System.Text;
 using System.ComponentModel;            // need this for the properties metadata
 using System.Xml;
 using System.Globalization;
+using System.Threading.Tasks;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Design;
 
@@ -99,52 +100,45 @@ namespace Majorsilence.Reporting.RdlDesign
 
     }
 
-    internal class PropertyBorderUIEditor : UITypeEditor
+    internal class PropertyBorderUIEditor : DialogPropertyEditor
     {
         public PropertyBorderUIEditor()
         {
         }
 
-        public override UITypeEditorEditStyle GetEditStyle(ITypeDescriptorContext context)
-        {
-            return UITypeEditorEditStyle.Modal;
-        }
-
-        public override object EditValue(ITypeDescriptorContext context,
-                                        IServiceProvider provider,
-                                        object value)
+        public override async Task<object> EditValueAsync(ITypeDescriptorContext context, IServiceProvider provider, object value)
         {
 
             if ((context == null) || (provider == null))
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Access the Property Browser's UI display service
-            IWindowsFormsEditorService editorService =
-                (IWindowsFormsEditorService)provider.GetService(typeof(IWindowsFormsEditorService));
+            IDialogEditorService editorService =
+                (IDialogEditorService)provider.GetService(typeof(IDialogEditorService));
 
             if (editorService == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Create an instance of the UI editor form
             IReportItem iri = context.Instance as IReportItem;
             if (iri == null)
-                return base.EditValue(context, provider, value);
+                return value;
             PropertyReportItem pri = iri.GetPRI();
 
             PropertyBorder pb = value as PropertyBorder;
             if (pb == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             using (SingleCtlDialog scd = new SingleCtlDialog(pri.DesignCtl, pri.Draw, pri.Nodes, SingleCtlTypeEnum.BorderCtl, pb.Names))
             {
                 // Display the UI editor dialog
-                if (editorService.ShowDialog(scd) == DialogResult.OK)
+                if (await editorService.ShowDialogAsync(scd) == DialogResult.OK)
                 {
                     // Return the new property value from the UI editor form
                     return new PropertyBorder(pri, pb.Names);
                 }
 
-                return base.EditValue(context, provider, value);
+                return value;
             }
 
         }

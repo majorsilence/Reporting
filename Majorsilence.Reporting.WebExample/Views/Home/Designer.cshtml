@@ -1,6 +1,10 @@
+@inject IWebHostEnvironment Environment
+@inject IConfiguration Configuration
 @{
     ViewData["Title"] = "Report Designer";
     Layout = null;
+    string folder = System.IO.Path.GetFullPath(System.IO.Path.Combine(Environment.ContentRootPath, Configuration["DesignerFolder"] ?? "designer"));
+    bool published = System.IO.File.Exists(System.IO.Path.Combine(folder, "report-designer.js"));
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -9,19 +13,56 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Report Designer</title>
   <style>
-    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
-    report-designer { display: block; width: 100%; height: 100vh; }
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; font-family: sans-serif; }
+    header { padding: 8px; }
+    majorsilence-report-designer { flex: 1; min-height: 0; }
   </style>
 </head>
 <body>
-  <report-designer
-    preview-endpoint="/rdl-designer/preview"
-    save-endpoint="/rdl-designer/save"
-    load-endpoint="/rdl-designer/load">
-  </report-designer>
+@if (!published)
+{
+  <header>
+    <p>The designer has not been published. It needs the workload <code>wasm-tools</code>:</p>
+    <pre>dotnet publish -c Release Examples/Hosting/BrowserDesigner</pre>
+    <p>Then start this example again. It looks in <code>@folder</code> (<code>DesignerFolder</code> in appsettings.json).</p>
+  </header>
+}
+else
+{
+  <header>
+    <label>Report <input id="name" value="SimpleSalesReport"></label>
+    <button id="open">Open</button>
+    <output id="status"></output>
+  </header>
+  <majorsilence-report-designer id="designer"></majorsilence-report-designer>
 
-  <script type="module"
-    src="/_content/Majorsilence.Reporting.WebDesigner/rdl-designer/designer.js">
+  <script type="module">
+    import '/designer/report-designer.js';
+
+    const designer = document.getElementById('designer');
+    const name = document.getElementById('name');
+    const status = document.getElementById('status');
+    const url = () => '/reports/' + encodeURIComponent(name.value);
+
+    // File > Save and Ctrl+S in the designer
+    designer.saveReport = async rdl => {
+      const response = await fetch(url(), { method: 'PUT', headers: { 'Content-Type': 'application/xml' }, body: rdl });
+      if (!response.ok) throw new Error(`The report was not saved: ${await response.text() || response.statusText}`);
+      status.value = `Saved as ${name.value}.`;
+    };
+    designer.addEventListener('change', () => { status.value = 'Not saved.'; });
+
+    async function open() {
+      const response = await fetch(url());
+      if (!response.ok) { status.value = `There is no report ${name.value}.`; return; }
+      await designer.loadRdl(await response.text());
+      status.value = '';
+    }
+    document.getElementById('open').addEventListener('click', async () => {
+      if (!await designer.isModified() || confirm('The report has changes that are not saved. Open another one anyway?')) await open();
+    });
+    await open();
   </script>
+}
 </body>
 </html>

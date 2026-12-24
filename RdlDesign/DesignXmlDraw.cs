@@ -4100,7 +4100,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (Exception e)
 			{
-				MessageBox.Show(this, e.Message, Strings.DesignXmlDraw_Show_XMLInvalid);
+				_ = MessageBox.ShowAsync(this, e.Message, Strings.DesignXmlDraw_Show_XMLInvalid);
 				return null;
 			}
 

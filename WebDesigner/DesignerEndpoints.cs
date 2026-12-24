@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Majorsilence.Reporting.WebDesigner;
 
+[Obsolete("Use the designer that runs in the browser: see WebDesigner/MIGRATION.md.")]
 public static class DesignerEndpoints
 {
     /// <summary>

@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Xml;
 using Majorsilence.Forms;
 using Majorsilence.Reporting.Rdl;
@@ -385,7 +386,8 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             RibbonItemStack stack = Stack(group);
             AddRow(stack, SmallButton(Ids.DataDataSources), dataSetsDropDown);
-            AddRow(stack, SmallButton(Ids.DataCreateSharedDataSource));
+            if (!OperatingSystem.IsBrowser())       // it writes an encrypted file, which a browser cannot
+                AddRow(stack, SmallButton(Ids.DataCreateSharedDataSource));
 
             group = page.Groups.Add(ShellText("Ribbon.Group.Report"));
             stack = Stack(group);
@@ -541,7 +543,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch (Exception ex)
             {
-                MessageBox.Show(_host.DialogOwner, string.Format(Strings.DesignCtl_ShowB_CustomReportItemError, ex.Message), Strings.DesignCtl_Show_Insert, MessageBoxButtons.OK);
+                _ = MessageBox.ShowAsync(_host.DialogOwner, string.Format(Strings.DesignCtl_ShowB_CustomReportItemError, ex.Message), Strings.DesignCtl_Show_Insert, MessageBoxButtons.OK);
             }
         }
 

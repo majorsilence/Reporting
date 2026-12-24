@@ -1,7 +1,7 @@
 {
   "name": "@majorsilence/report-designer-react",
   "version": "1.0.0",
-  "description": "React wrapper for the Majorsilence RDL report designer Web Component",
+  "description": "Deprecated, use the <majorsilence-report-designer> Web Component. React wrapper for the Majorsilence RDL report designer Web Component",
   "main": "index.js",
   "module": "index.mjs",
   "types": "index.d.ts",

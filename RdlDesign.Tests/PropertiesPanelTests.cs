@@ -433,12 +433,12 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             Open();
             Select("Subtitle");
             var opened = new List<Form>();
-            Common.ShowDialog = dialog =>
+            Common.ShowDialogAsync = dialog =>
             {
                 opened.Add(dialog);
                 // as if the expression were typed in the editor and OK pressed
                 dialog.GetType().GetField("resultExpression", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(dialog, "=Globals!PageNumber");
-                return DialogResult.OK;
+                return Task.FromResult(DialogResult.OK);
             };
 
             TextField value = Common.TextFieldFor("Value");
@@ -454,7 +454,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             Assert.That(UndoSteps, Is.EqualTo(steps + 1));
 
             // Cancel leaves it as it is
-            Common.ShowDialog = dialog => DialogResult.Cancel;
+            Common.ShowDialogAsync = dialog => Task.FromResult(DialogResult.Cancel);
             Common.TextFieldFor("Value").ExpressionButton.PerformClick();
             Assert.That(Child("Subtitle", "Value"), Is.EqualTo("=Globals!PageNumber"));
         }

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;            // need this for the properties metadata
 using System.Globalization;
+using System.Threading.Tasks;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Design;
 
@@ -164,36 +165,29 @@ namespace Majorsilence.Reporting.RdlDesign
 
     }
 
-    internal class PropertyBackgroundUIEditor : UITypeEditor
+    internal class PropertyBackgroundUIEditor : DialogPropertyEditor
     {
         public PropertyBackgroundUIEditor()
         {
         }
 
-        public override UITypeEditorEditStyle GetEditStyle(ITypeDescriptorContext context)
-        {
-            return UITypeEditorEditStyle.Modal;
-        }
-
-        public override object EditValue(ITypeDescriptorContext context,
-                                        IServiceProvider provider,
-                                        object value)
+        public override async Task<object> EditValueAsync(ITypeDescriptorContext context, IServiceProvider provider, object value)
         {
 
             if ((context == null) || (provider == null))
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Access the Property Browser's UI display service
-            IWindowsFormsEditorService editorService =
-                (IWindowsFormsEditorService)provider.GetService(typeof(IWindowsFormsEditorService));
+            IDialogEditorService editorService =
+                (IDialogEditorService)provider.GetService(typeof(IDialogEditorService));
 
             if (editorService == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Create an instance of the UI editor form
             IReportItem iri = context.Instance as IReportItem;
             if (iri == null)
-                return base.EditValue(context, provider, value);
+                return value;
             PropertyReportItem pre = iri.GetPRI();
 
             string[] names;
@@ -204,7 +198,7 @@ namespace Majorsilence.Reporting.RdlDesign
             {
                 PropertyBackgroundImage pbi = value as PropertyBackgroundImage;
                 if (pbi == null)
-                    return base.EditValue(context, provider, value);
+                    return value;
                 names = pbi.Names;
             }
 
@@ -213,13 +207,13 @@ namespace Majorsilence.Reporting.RdlDesign
             {
 
                 // Display the UI editor dialog
-                if (editorService.ShowDialog(scd) == DialogResult.OK)
+                if (await editorService.ShowDialogAsync(scd) == DialogResult.OK)
                 {
                     // Return the new property value from the UI editor form
                     return new PropertyBackground(pre);
                 }
 
-                return base.EditValue(context, provider, value);
+                return value;
             }
         }
     }

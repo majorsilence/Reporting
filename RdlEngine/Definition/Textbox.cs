@@ -1083,6 +1083,17 @@ namespace Majorsilence.Reporting.Rdl
 			set {  _IsToggle = value; }
 		}
 
+		// The Visibility of every item that names this textbox as its ToggleItem; null when none does.
+		internal List<Visibility> ToggleTargets
+		{
+			get { return  _ToggleTargets; }
+		}
+
+		internal bool HidesDuplicates
+		{
+			get { return  _HideDuplicates != null; }
+		}
+
 		internal void AddToggleTarget(Visibility v)
 		{
 			if (_ToggleTargets == null)

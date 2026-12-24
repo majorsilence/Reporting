@@ -7,6 +7,7 @@ using System.ComponentModel;            // need this for the properties metadata
 using System.Xml;
 using System.Text.RegularExpressions;
 using System.Globalization;
+using System.Threading.Tasks;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Design;
 using Majorsilence.Reporting.Rdl;
@@ -72,51 +73,44 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
     }
-    internal class PropertyTableUIEditor : UITypeEditor
+    internal class PropertyTableUIEditor : DialogPropertyEditor
     {
         public PropertyTableUIEditor()
         {
         }
 
-        public override UITypeEditorEditStyle GetEditStyle(ITypeDescriptorContext context)
-        {
-            return UITypeEditorEditStyle.Modal;
-        }
-
-        public override object EditValue(ITypeDescriptorContext context,
-                                        IServiceProvider provider,
-                                        object value)
+        public override async Task<object> EditValueAsync(ITypeDescriptorContext context, IServiceProvider provider, object value)
         {
 
             if ((context == null) || (provider == null))
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Access the Property Browser's UI display service
-            IWindowsFormsEditorService editorService =
-                (IWindowsFormsEditorService)provider.GetService(typeof(IWindowsFormsEditorService));
+            IDialogEditorService editorService =
+                (IDialogEditorService)provider.GetService(typeof(IDialogEditorService));
 
             if (editorService == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Create an instance of the UI editor form
             IReportItem iri = context.Instance as IReportItem;
             if (iri == null)
-                return base.EditValue(context, provider, value);
+                return value;
             PropertyReportItem pri = iri.GetPRI();
 
             PropertyTable pt = value as PropertyTable;
             if (pt == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             //SingleCtlDialog scd = new SingleCtlDialog(pri.DesignCtl, pri.Draw, pri.Nodes, SingleCtlTypeEnum.BorderCtl, pb.Names);
             DesignCtl dc = pri.DesignCtl;
             DesignXmlDraw dp = dc.DrawCtl;
             if (dp.SelectedCount != 1)
-                return base.EditValue(context, provider, value); 
+                return value;
             XmlNode riNode = dp.SelectedList[0];
             XmlNode table = dp.GetTableFromReportItem(riNode);
             if (table == null)
-                return base.EditValue(context, provider, value);
+                return value;
             XmlNode tc = dp.GetTableColumn(riNode);
             XmlNode tr = dp.GetTableRow(riNode);
 
@@ -126,7 +120,7 @@ namespace Majorsilence.Reporting.RdlDesign
             using (PropertyDialog pd = new PropertyDialog(dp, ar, PropertyTypeEnum.ReportItems, tc, tr))
             {
                 // Display the UI editor dialog
-                DialogResult dr = editorService.ShowDialog(pd);
+                DialogResult dr = await editorService.ShowDialogAsync(pd);
                 dc.UndoObject.EndUndoGroup(pd.Changed || dr == DialogResult.OK);
                 if (pd.Changed || dr == DialogResult.OK)
                 {
@@ -134,7 +128,7 @@ namespace Majorsilence.Reporting.RdlDesign
                     return new PropertyTable(dp, dc, pt.Nodes);
                 }
 
-                return base.EditValue(context, provider, value);
+                return value;
             }
         }
 

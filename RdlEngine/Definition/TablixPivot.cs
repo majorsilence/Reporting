@@ -475,16 +475,17 @@ namespace Majorsilence.Reporting.Rdl
 				part[i] = true;
 			}
 
+			if (keys.Count > 1)
+				await GroupValueOrder.SortAsync(rpt, keys, m.Grouping, k => full.Data[FirstSet(byKey[k])]).ConfigureAwait(false);
 			List<SortBy> sortBy = rpt.EffectiveSort(m.Sorting, m.Grouping);	// with any interactive sort
 			if (sortBy == null || sortBy.Count == 0 || keys.Count < 2)
-			{
-				keys.Sort((a, b) => a.CompareTo(b));
 				return keys.ConvertAll(k => byKey[k]);
-			}
 
 			var sortKeys = new Dictionary<string, object[]>();
+			var byValue = new Dictionary<string, int>();
 			foreach (string key in keys)
 			{
+				byValue[key] = byValue.Count;
 				BitArray part = byKey[key];
 				Row row = Enter(rpt, full, part, new Chain { Grouping = m.Grouping, Bits = part });
 				var values = new object[sortBy.Count];
@@ -500,7 +501,7 @@ namespace Majorsilence.Reporting.Rdl
 					if (rc != 0)
 						return sortBy[k].Direction == SortDirectionEnum.Ascending ? rc : -rc;
 				}
-				return a.CompareTo(b);
+				return byValue[a] - byValue[b];
 			});
 			return keys.ConvertAll(k => byKey[k]);
 		}

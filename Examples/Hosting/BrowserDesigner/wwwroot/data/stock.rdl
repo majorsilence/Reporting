@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition">
+  <Width>6.5in</Width>
+  <DataSources><DataSource Name="DS1"><ConnectionProperties><DataProvider>Json</DataProvider><ConnectString>file=/data/stock.json</ConnectString></ConnectionProperties></DataSource></DataSources>
+  <DataSets><DataSet Name="Data"><Query><DataSourceName>DS1</DataSourceName><CommandText>columns=Product,Units;table=root_Items</CommandText></Query><Fields>
+    <Field Name="Product"><DataField>Product</DataField><TypeName>System.String</TypeName></Field>
+    <Field Name="Units"><DataField>Units</DataField><TypeName>System.Int32</TypeName></Field>
+  </Fields></DataSet></DataSets>
+  <Body><Height>2in</Height><ReportItems>
+    <Textbox Name="Title"><Left>0in</Left><Top>0in</Top><Width>6in</Width><Height>0.4in</Height><Value>Stock</Value><Style><FontSize>14pt</FontSize><FontWeight>Bold</FontWeight></Style></Textbox>
+    <Table Name="Items"><Left>0in</Left><Top>0.7in</Top><DataSetName>Data</DataSetName>
+      <TableColumns><TableColumn><Width>2in</Width></TableColumn><TableColumn><Width>2in</Width></TableColumn></TableColumns>
+      <Details><TableRows><TableRow><Height>0.25in</Height><TableCells>
+        <TableCell><ReportItems><Textbox Name="Product"><Value>=Fields!Product.Value</Value></Textbox></ReportItems></TableCell>
+        <TableCell><ReportItems><Textbox Name="Units"><Value>=Fields!Units.Value</Value></Textbox></ReportItems></TableCell>
+      </TableCells></TableRow></TableRows></Details>
+    </Table>
+  </ReportItems></Body>
+</Report>

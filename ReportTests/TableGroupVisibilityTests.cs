@@ -50,10 +50,10 @@ namespace ReportTests
             public bool Repeat { get; init; }           // the table's header and the inner group's, on each page
             public bool Details { get; init; } = true;
             public string Total { get; init; } = "TOTAL";
-            // Only a 2005 Table has these. (A Tablix group of several rows and no details is not read as one.)
+            // Only a 2005 Table has these.
             public bool KeepTogether { get; init; }
             public string TableCustom { get; init; }
-            public bool TableOnly => KeepTogether || TableCustom != null || !Details;
+            public bool TableOnly => KeepTogether || TableCustom != null;
             public override string ToString() => Name;
         }
 
@@ -136,15 +136,18 @@ namespace ReportTests
 
         private static string Tablix(Setup s)
         {
-            string heading = s.Repeat ? "<TablixMember><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember>" : "<TablixMember />";
+            string repeat = s.Repeat ? "<RepeatOnNewPage>true</RepeatOnNewPage>" : "";
             string details = s.Details ? "<TablixMember><Group Name=\"Details\" /></TablixMember>" : "";
-            string inner = GroupMember("Inner", "G", s.InnerBreak, Visibility(s.InnerHidden, s.InnerToggle), $"{heading}{details}<TablixMember />");
+            // With no details between them, the group's rows say which is its header and which its footer.
+            string Kept(string side) => s.Details ? "" : $"<KeepWithGroup>{side}</KeepWithGroup>";
+            string inner = GroupMember("Inner", "G", s.InnerBreak, Visibility(s.InnerHidden, s.InnerToggle),
+                $"<TablixMember>{Kept("After")}{repeat}</TablixMember>{details}<TablixMember>{Kept("Before")}</TablixMember>");
             string outer = GroupMember("Outer", "O", s.OuterBreak, Visibility(s.OuterHidden), $"<TablixMember />{inner}<TablixMember />");
             return TablixItem(TablixRow("Title", Title)
                 + TablixRow("OuterHead", "=\"HEAD \" &amp; Fields!O.Value") + TablixRow("InnerHead", "=\"HEAD \" &amp; Fields!G.Value")
                 + (s.Details ? TablixRow("Line", "=Fields!V.Value") : "")
                 + TablixRow("InnerFoot", "=\"FOOT \" &amp; Fields!G.Value") + TablixRow("OuterFoot", "=\"FOOT \" &amp; Fields!O.Value")
-                + TablixRow("Total", s.Total), $"{heading}{outer}<TablixMember />");
+                + TablixRow("Total", s.Total), $"<TablixMember>{repeat}</TablixMember>{outer}<TablixMember />");
         }
 
         private sealed record Record(string Outer, string Inner, string Name, bool OuterOff = false, bool InnerOff = false, int Lines = 1, int Number = 1)
@@ -336,10 +339,7 @@ namespace ReportTests
         [Test]
         public async Task WithEveryInnerGroupHidden_TheOuterGroupIsItsHeaderAndFooter([Values] bool details)
         {
-            var setup = new Setup("plain") { Details = details };
-            if (setup.TableOnly && _form != Form.Table)
-                Assert.Ignore("a Tablix has no such table");
-            using var report = await Load(setup, new[]
+            using var report = await Load(new Setup("plain") { Details = details }, new[]
             {
                 new Record("a", "a1", "RED", InnerOff: true), new Record("a", "a2", "BLUE", InnerOff: true), new Record("b", "b1", "GREEN"),
             });

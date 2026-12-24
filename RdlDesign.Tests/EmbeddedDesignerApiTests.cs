@@ -128,6 +128,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
         // switches are for hosts; the overrides route the shell's keys and redraw its icons.
         private static readonly string[] Added =
         {
+            "property System.Func<System.String, System.Threading.Tasks.Task<System.Boolean>> SaveReportHandler get:public set:public",
             "property System.Boolean ShowFileButton get:public set:public",
             "property System.Boolean ShowThemeSwitch get:public set:public",
             "method protected System.Boolean ProcessCmdKey(ref Majorsilence.Forms.Message, Majorsilence.Forms.Keys)",

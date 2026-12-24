@@ -928,7 +928,8 @@ namespace Majorsilence.Reporting.Rdl
 		// A table group's Visibility hides an instance with everything in it: its header, the groups and
 		// records within it, its footer and its page breaks. The table is laid out as if the instance
 		// were not there: what comes before it is followed by what comes after it. Its records are still
-		// in the data, and count in the aggregates of the groups around it and of the table.
+		// in the data, and count in the aggregates of the groups around it and of the table. The
+		// Visibility of Details with a Grouping hides an instance of that in the same way.
 		//
 		// Pages show a group with a ToggleItem as it stands: as its Hidden says until it is clicked.
 		// The flowing formats run it either way, as they do such records (see Details.Run).
@@ -937,11 +938,9 @@ namespace Majorsilence.Reporting.Rdl
 		private async Task HideGroups(Report rpt, TableWorkClass wc, bool paged)
 		{
 			wc.ShownGroups = wc.Groups;
-			if (wc.RecursiveGroup != null)
-				return;
-			bool hides = _TableGroups != null
-				&& _TableGroups.Items.Exists(tg => tg.Visibility?.Hidden != null || tg.Grouping.Filters != null);
-			if (!hides && _Details?.Grouping?.Filters == null)
+			bool leavesOut = _TableGroups?.Items.Exists(tg => tg.Visibility?.Hidden != null || tg.Grouping.Filters != null) == true
+				|| _Details?.Grouping != null && (_Details.Visibility?.Hidden != null || _Details.Grouping.Filters != null);
+			if (wc.RecursiveGroup != null || !leavesOut)
 				return;
 			wc.ShownGroups = await ShownGroups(rpt, wc, wc.Groups, paged).ConfigureAwait(false);
 		}
@@ -958,7 +957,7 @@ namespace Majorsilence.Reporting.Rdl
 				if (ge.NestedGroup.Count > 0)
 					RunGroupsSetGroups(rpt, wc, ge);
 
-				Visibility v = (ge.Group.Parent as TableGroup)?.Visibility;	// detail groups will result in null
+				Visibility v = ge.Group.Parent is TableGroup tg ? tg.Visibility : _Details?.Visibility;
 				if (v != null && (paged || v.ToggleItem == null)
 					&& await v.IsHidden(rpt, wc.Data.Data[ge.StartRow]).ConfigureAwait(false))
 				{
@@ -1004,11 +1003,15 @@ namespace Majorsilence.Reporting.Rdl
 				await GroupEntrySort.SortAsync(rpt, wc.Data, groupEntries).ConfigureAwait(false);
 			}
 
-			// drill down into nested groups
+			// drill down into nested groups, whose sorts can hold an aggregate of the instance around them
 			foreach (GroupEntry ge in groupEntries)
 			{
 				if (ge.NestedGroup.Count > 0)
+				{
+					if (ge.Group != null)	// the top of a recursive group's hierarchy has none
+						wc.Data.CurrentGroups[ge.Group.GetIndex(rpt)] = ge;
 					await SortGroups(rpt, ge.NestedGroup, wc).ConfigureAwait(false);
+				}
 			}
 		}
 
@@ -2097,7 +2100,9 @@ namespace Majorsilence.Reporting.Rdl
 	{
 		// Evaluates each entry's sort expressions once, awaited,
 		// instead of two Task.Run(...).GetResult() hops per comparison. An entry's key depends only on
-		// the entry: the expression is evaluated with that entry as its group's current group, on its first row.
+		// the entry: the expression is evaluated with that entry as its group's current group, on its first
+		// record in data order. A field that varies within the group has that record's value, whatever
+		// order the records inside are printed in; TablixPivot sorts its instances by the same record.
 		internal static async Task SortAsync(Report rpt, Rows data, List<GroupEntry> groupEntries)
 		{
 			var items = new KeyedGroup[groupEntries.Count];
@@ -2106,11 +2111,12 @@ namespace Majorsilence.Reporting.Rdl
 				GroupEntry ge = groupEntries[i];
 				var sortItems = ge.Sort;
 				var keys = new object[sortItems.Count];
+				Row first = FirstInDataOrder(data.Data, ge);
 				for (int k = 0; k < keys.Length; k++)
 				{
 					SortBy sb = (SortBy) sortItems[k];
 					data.CurrentGroups[ge.Group.GetIndex(rpt)] = ge;
-					keys[k] = await sb.SortExpression.Evaluate(rpt, data.Data[ge.StartRow]).ConfigureAwait(false);
+					keys[k] = await sb.SortExpression.Evaluate(rpt, first).ConfigureAwait(false);
 				}
 				items[i] = new KeyedGroup { Entry = ge, Keys = keys, Index = i };
 			}
@@ -2135,6 +2141,17 @@ namespace Majorsilence.Reporting.Rdl
 
 			for (int i = 0; i < items.Length; i++)
 				groupEntries[i] = items[i].Entry;
+		}
+
+		private static Row FirstInDataOrder(List<Row> rows, GroupEntry ge)
+		{
+			Row first = rows[ge.StartRow];
+			for (int i = ge.StartRow + 1; i <= ge.EndRow; i++)
+			{
+				if (rows[i].RowNumber < first.RowNumber)
+					first = rows[i];
+			}
+			return first;
 		}
 
 		// Puts the rows in the order their sorted groups print in. RowNumber, RunningValue and the
