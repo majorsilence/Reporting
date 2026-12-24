@@ -19,6 +19,9 @@ namespace Majorsilence.Reporting.RdlViewer
     {
         private static readonly string s_root = Path.Combine(Path.GetTempPath(), "majorsilence-reporting-" + Guid.NewGuid().ToString("N"));
 
+        // Copies still in use when the application ends.
+        static PickedFiles() => AppDomain.CurrentDomain.ProcessExit += (sender, e) => DeleteFolder(s_root);
+
         /// <summary>Whether a file is a copy this class made, and so not a place to save the user's work.</summary>
         internal static bool IsCopy(Uri file) =>
             file != null && file.IsFile && file.LocalPath.StartsWith(s_root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
@@ -27,28 +30,76 @@ namespace Majorsilence.Reporting.RdlViewer
         internal static string NewCopyPath(string name)
         {
             string folder = Path.Combine(s_root, Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(folder);
+            CreatePrivateFolder(folder);
             return Path.Combine(folder, Path.GetFileName(name));
+        }
+
+        /// <summary>Creates a folder for temporary files, which on Unix only the current user can read.</summary>
+        internal static void CreatePrivateFolder(string folder)
+        {
+            if (OperatingSystem.IsWindows())    // the user's temporary folder is their own there
+                Directory.CreateDirectory(folder);
+            else
+                Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        /// <summary>Deletes a copy this class made, once nothing needs it. Any other file is left alone.</summary>
+        internal static void Release(Uri file)
+        {
+            if (IsCopy(file))
+                DeleteFolder(Path.GetDirectoryName(file.LocalPath));
+        }
+
+        private static void DeleteFolder(string folder)
+        {
+            try
+            {
+                if (Directory.Exists(folder))
+                    Directory.Delete(folder, true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // still open somewhere: it goes when the application ends, or with the temporary files
+            }
         }
 
         /// <summary>The paths of the files chosen in a dialog: their own, or those of the copies made here.</summary>
         internal static async Task<IReadOnlyList<string>> LocalPathsAsync(OpenFileDialog dialog)
         {
             var paths = new List<string>();
-            foreach (PickedFile file in dialog.SelectedFiles)
+            try
             {
-                if (Path.IsPathRooted(file.Path))
-                {
-                    paths.Add(file.Path);
-                    continue;
-                }
-                string path = NewCopyPath(file.Name);
+                foreach (PickedFile file in dialog.SelectedFiles)
+                    paths.Add(await LocalPathAsync(file));
+            }
+            catch
+            {
+                foreach (string path in paths)
+                    Release(new Uri(path));
+                throw;
+            }
+            return paths;
+        }
+
+        /// <summary>The path of a file chosen in a dialog: its own, or that of the copy made here (see <see cref="Release"/>).</summary>
+        internal static async Task<string> LocalPathAsync(PickedFile file)
+        {
+            if (Path.IsPathRooted(file.Path))
+                return file.Path;
+
+            string path = NewCopyPath(file.Name);
+            try
+            {
                 await using Stream chosen = await file.OpenReadAsync();
                 await using FileStream copy = File.Create(path);
                 await chosen.CopyToAsync(copy);
-                paths.Add(path);
+                return path;
             }
-            return paths;
+            catch
+            {
+                Release(new Uri(path));
+                throw;
+            }
         }
 
         /// <summary>Saves to the file chosen in a dialog: by its path, or through the dialog when it has none.</summary>

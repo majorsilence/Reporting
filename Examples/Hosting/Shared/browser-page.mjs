@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { extname, join, normalize, sep } from "node:path";
+import { extname, join, normalize, resolve, sep } from "node:path";
 
 export const sleep = ms => new Promise(done => setTimeout(done, ms));
 export const expect = (condition, message) => { if (!condition) throw new Error(message); };
@@ -23,7 +23,7 @@ export const expect = (condition, message) => { if (!condition) throw new Error(
 export async function check(name, defaultRoot, work) {
     const args = process.argv.slice(2);
     const screenshotFile = args.find(a => a.startsWith("--screenshot="))?.slice("--screenshot=".length);
-    const root = defaultRoot === null ? null : normalize(args.find(a => !a.startsWith("--")) ?? defaultRoot);
+    const root = defaultRoot === null ? null : resolve(args.find(a => !a.startsWith("--")) ?? defaultRoot);
     if (root !== null && !existsSync(join(root, "index.html"))) {
         console.error(`No index.html in ${root}; publish the app first.`);
         process.exit(2);

@@ -183,13 +183,15 @@ namespace Majorsilence.Reporting.RdlDesign
 
                 // need to create a new embedded image(s)
                 int cur = 0;
-                foreach (string filename in await PickedFiles.LocalPathsAsync(ofd))
+                foreach (Majorsilence.Forms.Backends.PickedFile picked in ofd.SelectedFiles)
                 {
+                    string filename = null;
                     Stream strm = null;
                     Majorsilence.Forms.Drawing.Image im = null;
                     string imagedata = null;
                     try
                     {
+                        filename = await PickedFiles.LocalPathAsync(picked);
                         strm = new FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.Read);
                         im = Majorsilence.Forms.Drawing.Image.FromStream(strm);
                         imagedata = await this.GetBase64ImageAsync(im);
@@ -204,6 +206,8 @@ namespace Majorsilence.Reporting.RdlDesign
                             strm.Close();
                         if (im != null)
                             im.Dispose();
+                        if (filename != null)
+                            PickedFiles.Release(new Uri(filename));
                     }
 
                     if (imagedata != null)

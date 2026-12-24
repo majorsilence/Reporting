@@ -610,7 +610,7 @@ Task ("WasmViewers")
         ("Majorsilence.Reporting.WebExample", "example"),
     })
     {
-        var log = RunCapture ("node", $"{folder}/check.mjs --screenshot={folder}/bin/browser-{name}.png");
+        var log = RunCapture ("node", $"{folder}/check.mjs {folder}/bin/{configuration}/net10.0-browser/publish/wwwroot --screenshot={folder}/bin/browser-{name}.png");
         var ok = $"BROWSER-{name.ToUpperInvariant ()}-CHECK-OK";
         if (!log.Contains (ok)) throw new CakeException ($"The browser {name} check did not report {ok}.");
     }

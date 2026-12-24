@@ -279,7 +279,6 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             File.WriteAllText(copy, Rdl);
             Assert.That(PickedFiles.IsCopy(new Uri(copy)), Is.True);
             Assert.That(PickedFiles.IsCopy(new Uri(FileNamed("picked.rdl"))), Is.False);
-            DateTime written = File.GetLastWriteTimeUtc(copy);
 
             DesignerDocument report = await _designer.OpenDocumentAsync(new Uri(copy), null, false);
             FileDialogAnswers.EnqueueSave(FileNamed("mine.rdl"));
@@ -287,8 +286,60 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
 
             Assert.That(FileDialogAnswers.PendingSave, Is.Zero, "it asked where to");
             Assert.That(File.Exists(FileNamed("mine.rdl")), Is.True);
-            Assert.That(File.GetLastWriteTimeUtc(copy), Is.EqualTo(written));
             Assert.That(report.SourceFile.LocalPath, Is.EqualTo(FileNamed("mine.rdl")));
+            Assert.That(File.Exists(copy), Is.False, "nothing needs it any more");
+        }
+
+        [Test]
+        public void OnlyCopiesAreReleased_AndOnlyTheUserCanReadThem()
+        {
+            string copy = PickedFiles.NewCopyPath("picked.rdl");
+            File.WriteAllText(copy, Rdl);
+            File.WriteAllText(FileNamed("own.rdl"), Rdl);
+            if (!OperatingSystem.IsWindows())
+                Assert.That(File.GetUnixFileMode(Path.GetDirectoryName(copy)),
+                    Is.EqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute));
+
+            PickedFiles.Release(null);
+            PickedFiles.Release(new Uri(FileNamed("own.rdl")));
+            PickedFiles.Release(new Uri(copy));
+
+            Assert.That(File.Exists(FileNamed("own.rdl")), Is.True);
+            Assert.That(File.Exists(copy), Is.False);
+        }
+
+        [Test]
+        public async Task AReportOpenedWhileAnotherWaitsForItsPasskey_IsTheOneThatStays()
+        {
+            DesignerDocument report = await OpenAsync("plain.rdl");
+            File.WriteAllText(FileNamed("secret.encrypted"), new EncryptionProvider.String.StringEncryption(Passkey).Encrypt(Rdl));
+            File.WriteAllText(FileNamed("later.rdl"), Rdl.Replace("8in", "5in"));
+
+            Task first = report.SetSourceFileAsync(new Uri(FileNamed("secret.encrypted")));
+            Shown<Form>(first);
+            Assert.That(report.SourceFile.LocalPath, Is.EqualTo(FileNamed("plain.rdl")), "still the report it shows");
+            await report.SetSourceFileAsync(new Uri(FileNamed("later.rdl")));
+            Type(first, Passkey);
+            await Finish(first);
+
+            Assert.That(report.SourceFile.LocalPath, Is.EqualTo(FileNamed("later.rdl")));
+            Assert.That(report.GetRdlText(), Does.Contain("5in"));
+        }
+
+        [Test]
+        public async Task TheEmbeddedDesigner_SaysWhenAFileIsNoReport_WithoutBlocking()
+        {
+            using var host = new Form { ClientSize = new System.Drawing.Size(1000, 700) };
+            var designer = new RdlUserControl { Dock = DockStyle.Fill, SourceRdl = Rdl };
+            host.Controls.Add(designer);
+            host.Show();
+            File.WriteAllText(FileNamed("broken.rdl"), "<Report>");
+
+            Task open = designer.OpenFileAsync(new Uri(FileNamed("broken.rdl")));
+            CloseMessage(open);
+            await Finish(open);
+
+            Assert.That(designer.GetRdlText(), Is.EqualTo("<Report>"), "shown as text, to be put right");
         }
     }
 }

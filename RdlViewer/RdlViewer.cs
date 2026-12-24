@@ -1217,7 +1217,7 @@ namespace Majorsilence.Reporting.RdlViewer
             ArgumentNullException.ThrowIfNull(stream);
             // By way of a folder of its own, which shows whether the renderer needed more than the one file.
             string folder = Path.Combine(Path.GetTempPath(), "rdlviewer-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(folder);
+            PickedFiles.CreatePrivateFolder(folder);
             try
             {
                 string file = Path.Combine(folder, "report." + type.ToString().ToLowerInvariant());
