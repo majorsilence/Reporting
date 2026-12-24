@@ -675,8 +675,8 @@ namespace Majorsilence.Reporting.Rdl
         /// The Table this makes would lose row groups: they are not one chain, so the flat mapping
         /// puts their rows in the details, once per record. The pivot lays them out instead. So it
         /// does a group of only rows where the Table falls short of it: under labels, which the Table
-        /// repeats for each instance inside the one they name; under a group's Visibility, which it
-        /// does not have; and around a data region, which its rows do not grow for.
+        /// repeats for each instance inside the one they name; and around a data region, which its rows
+        /// do not grow for.
         /// </summary>
         private static bool FlattensGroups (XmlElement tablix)
         {
@@ -688,10 +688,9 @@ namespace Majorsilence.Reporting.Rdl
             var plan = PlanGroupedRows (hierarchy, rows);
             if (plan == null)
                 return true;
-            var hides = false;
-            for (; plan.Inner != null; plan = plan.Inner)
-                hides |= FindChild (plan.GroupMember, "Visibility") != null;
-            return plan.OnlyRows && (hides || FindFirstDescendant (hierarchy, "TablixHeader") != null || rows.Exists (HoldsDataRegion));
+            while (plan.Inner != null)
+                plan = plan.Inner;
+            return plan.OnlyRows && (FindFirstDescendant (hierarchy, "TablixHeader") != null || rows.Exists (HoldsDataRegion));
         }
 
         private static bool HierarchiesMatchBody (XmlElement tablix)

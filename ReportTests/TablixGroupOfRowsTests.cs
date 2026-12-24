@@ -277,10 +277,10 @@ namespace ReportTests
             Assert.That(Region(report), _native ? Is.TypeOf<TablixPivot>() : Is.TypeOf<Table>());
         }
 
-        // What a Table does not lay out as the Tablix asks still runs as a pivot: a label that spans the
-        // instances inside its group, and a group that is hidden with all of them.
+        // A label that spans the instances inside its group still runs as a pivot: a Table does not lay it
+        // out as the Tablix asks. A group that is hidden with all of them does not need to.
         [Test]
-        public async Task AnOuterGroupsLabelOrVisibility_KeepsThePivot([Values] bool label)
+        public async Task AnOuterGroupsLabel_KeepsThePivot_AndItsVisibilityDoesNot([Values] bool label)
         {
             string rows = Member("ByName", "V", "<TablixMember /><TablixMember />");
             string rdl = Tablix(Member("G", "K", rows, label ? Label("Group", "=\"group \" &amp; Fields!K.Value")
@@ -289,13 +289,12 @@ namespace ReportTests
             var printed = await Printed(rdl, Colours);
 
             Assert.That(printed.Count(t => t == "BLUE"), Is.EqualTo(1));
-            if (!_native)
-                return;
-            Assert.That(printed, Is.EqualTo(label
-                ? new[] { "group a", "BLUE", "2", "PINK", "1", "RED", "1", "group b", "GREEN", "1" }
-                : new[] { "BLUE", "2", "PINK", "1", "RED", "1" }));
+            if (_native || !label)
+                Assert.That(printed, Is.EqualTo(label
+                    ? new[] { "group a", "BLUE", "2", "PINK", "1", "RED", "1", "group b", "GREEN", "1" }
+                    : new[] { "BLUE", "2", "PINK", "1", "RED", "1" }));
             using var report = await Load(rdl, Colours);
-            Assert.That(Region(report), Is.TypeOf<TablixPivot>());
+            Assert.That(Region(report), !_native ? Is.TypeOf<Table>() : label ? Is.TypeOf<TablixPivot>() : Is.TypeOf<Tablix>());
         }
     }
 }
