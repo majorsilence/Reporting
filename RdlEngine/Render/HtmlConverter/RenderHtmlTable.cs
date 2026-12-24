@@ -916,6 +916,7 @@ function findObject(id) {
             tw.Write("\t<tr");
             ReportLink rl = tr.Parent.Parent;
             Visibility v = null;
+            Row visibilityRow = row;    // the record Hidden is evaluated on
             Textbox togText = null;     // holds the toggle text box if any
             if (rl is Details)
             {
@@ -928,12 +929,14 @@ function findObject(id) {
                 TableGroup tg = (TableGroup)rl.Parent;
                 v = tg.Visibility;
                 togText = tg.ToggleTextbox;
+                if (v != null)
+                    visibilityRow = tg.FirstRow(this.r, row);
             }
 
             if (v != null &&
                 v.Hidden != null)
             {
-                bool bHide = await v.Hidden.EvaluateBoolean(r, row).ConfigureAwait(false);
+                bool bHide = await v.Hidden.EvaluateBoolean(r, visibilityRow).ConfigureAwait(false);
                 if (bHide)
                     tw.Write(" style=\"display:none;\"");
             }

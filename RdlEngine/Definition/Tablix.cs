@@ -500,6 +500,8 @@ namespace Majorsilence.Reporting.Rdl
 				tg.Grouping = new Grouping(OwnerReport, tg, l.GroupMember.Group);
 				if (l.GroupMember.SortExpressions != null)
 					tg.Sorting = new Sorting(OwnerReport, tg, l.GroupMember.SortExpressions);
+				if (l.GroupMember.Visibility != null)
+					tg.Visibility = new Visibility(OwnerReport, tg, l.GroupMember.Visibility);
 
 				// The group's own header and footer rows are in the level inside it.
 				var gh = new Header(OwnerReport, tg, Repeats(l.Inner));

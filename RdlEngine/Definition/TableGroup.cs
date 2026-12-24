@@ -162,6 +162,14 @@ namespace Majorsilence.Reporting.Rdl
 			get { return  _ToggleTextbox; }
 		}
 
+		// The first record of the instance of this group that row is in. The group's Visibility is
+		// evaluated on that one, for its footer as for its header.
+		internal Row FirstRow(Report rpt, Row row)
+		{
+			GroupEntry ge = row?.R?.CurrentGroups?[_Grouping.GetIndex(rpt)];
+			return ge == null ? row : row.R.Data[ge.StartRow];
+		}
+
 		// See Table.RunGroupKeptTogether.
 		internal bool KeepTogether
 		{

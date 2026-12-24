@@ -809,6 +809,9 @@ namespace Majorsilence.Reporting.Rdl
                 var groupSorting = Child (tableGroup, "Sorting");
                 if (groupSorting != null)
                     groupMember.AppendChild (BuildSortExpressions (doc, ns, groupSorting));
+                var groupVisibility = Child (tableGroup, "Visibility");
+                if (groupVisibility != null)
+                    groupMember.AppendChild (groupVisibility.CloneNode (true));
                 var members = El (doc, ns, "TablixMembers");
                 foreach (var m in Section (Child (tableGroup, "Header"), "After"))
                     members.AppendChild (m);
