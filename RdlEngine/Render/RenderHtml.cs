@@ -157,84 +157,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			if (bScriptToggle)
 			{
-				ftw.WriteLine("var dname='';");
-				ftw.WriteLine(@"function hideShow(node, hideCount, showID) {
-if (navigator.appName.toLowerCase().indexOf('netscape') > -1) 
-	dname = 'table-row';
-else
-	dname = 'block';
-
- var tNode;
- for (var ci=0;ci<node.childNodes.length;ci++) {
-     if (node.childNodes[ci].tagName && node.childNodes[ci].tagName.toLowerCase() == 'img') tNode = node.childNodes[ci];
- }
-	var rows = findObject(showID);
-	if (rows[0].style.display == dname) {hideRows(rows, hideCount); tNode.src='plus.gif';}
-	else {
-	   tNode.src='minus.gif';
-	   for (var i = 0; i < rows.length; i++) {
-		  rows[i].style.display = dname;
-	   }
-	}
-}
-function hideRows(rows, count) {
-    var row;
-	if (navigator.appName.toLowerCase().indexOf('netscape') > -1) 
-	{
-		for (var r=0; r < rows.length; r++) {
-			row = rows[r];
-			row.style.display = 'none';
-			var imgs = row.getElementsByTagName('img');
-			for (var ci=0;ci<imgs.length;ci++) {
-				if (imgs[ci].className == 'toggle') {
-					imgs[ci].src='plus.gif';
-				}
-			}
-		}
-	return;
-	}
- if (rows.tagName == 'TR')
-    row = rows;
- else
-    row = rows[0];   	
- while (count > 0) {
-   row.style.display = 'none';
-   var imgs = row.getElementsByTagName('img');
-   for (var ci=0;ci<imgs.length;ci++) {
-      if (imgs[ci].className == 'toggle') {
-		     imgs[ci].src='plus.gif';
-      }
-   }
-   row = row.nextSibling;
-   count--;
- }
-}
-function findObject(id) {
-	if (navigator.appName.toLowerCase().indexOf('netscape') > -1) 
-	{
-	   var a = new Array();
-	   var count=0;
-	   for (var i=0; i < document.all.length; i++)
-	   {
-	      if (document.all[i].id == id)
-			a[count++] = document.all[i];
-	   }
-		return a;
-	} 
-	else 
-	{
-	    var o = document.all[id];
-		if (o.tagName == 'TR')
-		{
-		   var a = new Array();
-		   a[0] = o;
-		   return a;
-		}
-		return o;
-	} 
-}
-");
- 
+				ftw.WriteLine(HtmlToggles.Script);
 			}
 
 			if (bScriptTableSort)
@@ -1245,46 +1168,19 @@ function findObject(id) {
 			if (_map != null)	// the groups begun since the last row take their labels from this one
 				await _map.ResolveGroups(r, row).ConfigureAwait(false);
 			tw.Write("\t<tr");
-			ReportLink rl = tr.Parent.Parent;
-			Visibility v=null;
-			Row visibilityRow = row;	// the record Hidden is evaluated on
-			Textbox togText=null;		// holds the toggle text box if any
-			if (rl is Details)
-			{
-				Details d = (Details) rl;
-				v = d.Visibility;
-				togText = d.ToggleTextbox;
-			}
-			else if (rl.Parent is TableGroup)
-			{
-				TableGroup tg = (TableGroup) rl.Parent;
-				v = tg.Visibility;
-				togText = tg.ToggleTextbox;
-				if (v != null)
-					visibilityRow = tg.FirstRow(this.r, row);
-			}
+			(bool hidden, string toggles) = await HtmlToggles.OfRow(r, tr, row).ConfigureAwait(false);
 
 			StringBuilder rowStyle = new StringBuilder();
 			if (tr.Height != null)
 				rowStyle.AppendFormat(NumberFormatInfo.InvariantInfo, "height: {0};", tr.Height.CSS);
 
-			if (v != null &&
-				v.Hidden != null)
-			{
-				bool bHide = await v.Hidden.EvaluateBoolean(r, visibilityRow).ConfigureAwait(false);
-				if (bHide)
-					rowStyle.Append("display:none;");
-			}
+			if (hidden)
+				rowStyle.Append("display:none;");
 
 			if (rowStyle.Length > 0)
 				tw.Write(" style=\"{0}\"", rowStyle.ToString());
 
-			if (togText != null && togText.Name != null)
-			{
-				string name = togText.Name.Nm + "_" + togText.RunCount(this.r).ToString();
-				tw.Write(" id='{0}'", name);
-			}
-
+			tw.Write(toggles);
 			tw.Write(">");
 		}
 
@@ -1329,14 +1225,14 @@ function findObject(id) {
 				tb.Name != null)			//   and need name as well
 			{
 				int groupNestCount = t.OwnerTable.GetGroupNestCount(this.r);
-				if (groupNestCount > 0) // anything to toggle?
+				if (groupNestCount > 0 || t.InTableHeader) // anything to toggle? (the table's header is above every group)
 				{
-					string name = tb.Name.Nm + "_" + (tb.RunCount(this.r)+1).ToString();
+					string name = HtmlToggles.NextId(this.r, tb);
 					bScriptToggle = true;
 
 					// need both hand and pointer because IE and Firefox use different names
-					tw.Write(" onClick=\"hideShow(this, {0}, '{1}')\" onMouseOver=\"style.cursor ='hand';style.cursor ='pointer'\">", groupNestCount, name);
-                    tw.Write("<img class='toggle' src=\"plus.gif\" align=\"top\"/>");
+					tw.Write(" onClick=\"hideShow(this, '{0}')\" onMouseOver=\"style.cursor ='hand';style.cursor ='pointer'\">", name);
+                    tw.Write("<img class='toggle' src=\"{0}\" align=\"top\"/>", await tb.ToggleStartsHidden(this.r, row).ConfigureAwait(false) ? "plus.gif" : "minus.gif");
 				}
 				else
                     tw.Write("<img src=\"empty.gif\" align=\"top\"/>");
@@ -1495,11 +1391,10 @@ function findObject(id) {
 				Textbox tb = (Textbox) ri;
 				if (tb.IsToggle && tb.Name != null)		// name is required for this
 				{
-					string name = tb.Name.Nm + "_" + (tb.RunCount(this.r)+1).ToString();
+					string name = HtmlToggles.NextId(this.r, tb);
 
 					bScriptToggle = true;	// we need to generate JavaScript in header
-					// TODO -- need to calculate the hide count correctly
-					tw.Write(" onClick=\"hideShow(this, {0}, '{1}')\" onMouseOver=\"style.cursor ='hand'\"", 0, name);
+					tw.Write(" onClick=\"hideShow(this, '{0}')\" onMouseOver=\"style.cursor ='hand'\"", name);
 				}
 			}
 
