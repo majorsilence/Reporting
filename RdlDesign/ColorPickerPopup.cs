@@ -23,6 +23,8 @@ namespace Majorsilence.Reporting.RdlDesign
 			//
 			InitializeComponent();
 
+            if (System.OperatingSystem.IsBrowser())
+                FormBorderStyle = FormBorderStyle.None;     // a window draws its own frame there, with an empty title bar
             lStatus.Text = "";
             _ColorPicker = cp;
 		}

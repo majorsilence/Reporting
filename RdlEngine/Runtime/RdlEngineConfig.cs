@@ -698,13 +698,23 @@ namespace Majorsilence.Reporting.Rdl
             return sce.TableSelect;
         }
 
+        // The config file's providers that work in a browser, which has no database drivers and no sockets.
+        static readonly string[] _browserProviders = { "XML", "Text", "WebLog", "Json" };
+
+        /// <summary>
+        /// The names a report can use as &lt;DataProvider&gt;. In a browser (WebAssembly) these are the ones that read
+        /// files, and those registered with <see cref="RegisterDataProvider"/>.
+        /// </summary>
         static public string[] GetProviders()
         {
             if (SqlEntries == null)
                 RdlEngineConfigInit();
             var names = new List<string>();
             foreach (SqlConfigEntry sce in SqlEntries.Values)
-                names.Add(sce.Provider);
+            {
+                if (!OperatingSystem.IsBrowser() || Array.IndexOf(_browserProviders, sce.Provider) >= 0)
+                    names.Add(sce.Provider);
+            }
             if (_dataProviders != null)
             {
                 foreach (string registered in _dataProviders.Keys)

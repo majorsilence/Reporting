@@ -1,0 +1,5 @@
+{"Items":[
+ {"Product":"Chai","Region":"North","Units":120},{"Product":"Chai","Region":"South","Units":80},
+ {"Product":"Ikura","Region":"North","Units":45},{"Product":"Ikura","Region":"South","Units":60},
+ {"Product":"Tofu","Region":"North","Units":200},{"Product":"Tofu","Region":"South","Units":150}
+]}

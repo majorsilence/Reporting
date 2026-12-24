@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <!--
+    The Majorsilence.Forms (WinForms-style) report designer running in the browser. Majorsilence.Forms draws
+    through its Avalonia backend, which here runs on Avalonia.Browser. Needs the wasm-tools workload.
+
+    The target framework has to be net10.0-browser: only that build of Majorsilence.Forms.Avalonia has the
+    browser's window handling, clipboard and accessibility code. Under net10.0 NuGet picks its desktop build
+    instead: that publishes and draws a report too, but its dialogs expect a desktop to open windows on.
+
+      dotnet publish -c Release
+      serve bin/Release/net10.0-browser/publish/wwwroot with any static web server (npx http-server <dir>)
+      node check.mjs      opens it in headless Chrome and designs a report
+
+    No database sockets, synchronous HTTP or local files in the browser: a report previews with JSON, XML or
+    text files, which the page puts in the in-memory file system. See Program.cs and wwwroot/main.js.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-browser</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>     <!-- for the code [JSExport] generates -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The designer keeps more than text in its .resx files, which trimming leaves out unless told not to. -->
+    <CustomResourceTypesSupport>true</CustomResourceTypesSupport>
+    <!-- .NET's own error messages, which the designer shows, instead of their internal names. -->
+    <UseSystemResourceKeys>false</UseSystemResourceKeys>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Reads those .resx files; it is only asked for by name, which trimming does not see. -->
+    <TrimmerRootAssembly Include="System.Resources.Extensions" />
+    <!-- The properties panel finds what it edits, and the expression editor the functions it offers, by name. -->
+    <TrimmerRootAssembly Include="Majorsilence.Reporting.RdlDesigner" />
+    <TrimmerRootAssembly Include="Majorsilence.Reporting.RdlEngine" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Browser\SampleReport.cs" Link="SampleReport.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Browser" />
+    <PackageReference Include="Majorsilence.Forms" />
+    <PackageReference Include="Majorsilence.Forms.Avalonia" />
+    <ProjectReference Include="..\..\..\RdlDesign\Majorsilence.Reporting.ReportDesigner.csproj" />
+  </ItemGroup>
+</Project>

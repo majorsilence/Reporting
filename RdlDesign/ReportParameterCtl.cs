@@ -18,12 +18,21 @@ namespace Majorsilence.Reporting.RdlDesign
         {
             // This call is required by the Windows.Forms Form Designer.
             InitializeComponent();
+            UseArrows();
         }
 
 		internal ReportParameterCtl(DesignXmlDraw dxDraw):this()
 		{
             SetDraw(dxDraw);	          
 		}
+
+        // The resources have the arrows of Wingdings, a font only Windows has.
+        private void UseArrows()
+        {
+            bParmUp.Font = bParmDown.Font = Font;
+            bParmUp.Text = "\u2191";
+            bParmDown.Text = "\u2193";
+        }
 
         internal void SetDraw(DesignXmlDraw dxDraw)
         {

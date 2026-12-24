@@ -463,6 +463,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 }
                 else
                 {
+                    _SourceFile = null;     // or Save would write the new report over the one that was open
                     SourceRdl = rdl;
                     Viewer.ReportName = Text = Strings.RdlDesigner_CreateMDIChild_Untitled;
                 }

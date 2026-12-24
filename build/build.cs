@@ -564,17 +564,22 @@ Task ("WasmRdl")
     if (!log.Contains ("RDL-WASM-SMOKE-TEST-OK")) throw new CakeException ("The RDL wasm smoke test did not report RDL-WASM-SMOKE-TEST-OK.");
 });
 
-// The two browser viewer hosts (Avalonia report viewer, Majorsilence.Forms report viewer) must publish, and the
-// Forms one must draw its sample report in headless Chrome (Node 22+ on PATH; CHROME names the browser if it is
-// not in a usual place). The Avalonia viewer is being retired (#714, #715), so it is only published.
+// The browser hosts (Avalonia report viewer, Majorsilence.Forms report viewer and designer) must publish, and the
+// Forms ones must work in headless Chrome (Node 22+ on PATH; CHROME names the browser if it is not in a usual
+// place). The Avalonia viewer is being retired (#714, #715), so it is only published.
 Task ("WasmViewers")
     .IsDependentOn ("WasmWorkloads")
     .Does (() =>
 {
     DotNetPublish ("Majorsilence.Reporting.UI.Browser", new DotNetPublishSettings { Configuration = configuration });
-    DotNetPublish ("Examples/Hosting/Browser", new DotNetPublishSettings { Configuration = configuration });
-    var log = RunCapture ("node", "Examples/Hosting/Browser/check.mjs --screenshot=Examples/Hosting/Browser/bin/browser-viewer.png");
-    if (!log.Contains ("BROWSER-VIEWER-CHECK-OK")) throw new CakeException ("The browser viewer check did not report BROWSER-VIEWER-CHECK-OK.");
+    foreach (var (app, name) in new[] { ("Browser", "viewer"), ("BrowserDesigner", "designer") })
+    {
+        var folder = $"Examples/Hosting/{app}";
+        DotNetPublish (folder, new DotNetPublishSettings { Configuration = configuration });
+        var log = RunCapture ("node", $"{folder}/check.mjs --screenshot={folder}/bin/browser-{name}.png");
+        var ok = $"BROWSER-{name.ToUpperInvariant ()}-CHECK-OK";
+        if (!log.Contains (ok)) throw new CakeException ($"The browser {name} check did not report {ok}.");
+    }
 });
 
 // ── Container-backed database tests ────────────────────────────────────────────────────────────────────
