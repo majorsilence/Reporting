@@ -1137,4 +1137,5 @@ project references `Majorsilence.Forms.WinFormsShims.Compat` any more (D11/D12 a
 
 - **`<report-designer>`, its Blazor, React and Angular wrappers and `AddRdlDesigner` / `MapRdlDesigner` are deprecated**, in favour
   of the designer that runs in the browser as WebAssembly. See [`WebDesigner/MIGRATION.md`](WebDesigner/MIGRATION.md).
+- **New package `Majorsilence.Reporting.BrowserDesigner`** has that designer for web pages; a release also has it as a zip.
 - **New `RdlUserControl.SaveReportHandler`** lets a host save a report in its own place instead of a file.

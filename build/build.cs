@@ -26,9 +26,11 @@
 //   AotVerify         on a Mac: run those smoke tests and the RdlCmd out of the cross-built macOS zip
 //   AotPrecompiledCode  publish + run the build-time <Code> (RdlCodeGen) example under Native AOT (Linux)
 //   AotDatabases      the Native AOT report-engine smoke test against live PostgreSQL/MySQL/SQL Server (Linux)
+//   BrowserDesigner   publish the browser designer into Majorsilence.Reporting.BrowserDesigner/wwwroot, for its package
+//                     (wasm-tools workloads installed first)
 //   WasmPdf | WasmRdl | WasmViewers
 //                     browser-wasm publishes (wasm-tools workloads installed first); the first two run under Node, and
-//                     the last opens the Forms viewer in headless Chrome
+//                     the last uses the Forms viewer, the designer and the web example in headless Chrome
 //   PdfValidationSamples  write the signed/encrypted sample PDFs that linux.yml checks with pyHanko
 //   PdfAValidationSamples write the PDF/A sample PDFs that linux.yml checks with veraPDF
 //   TestContainers    the container-backed database tests (needs Docker)
@@ -52,6 +54,8 @@ var buildOutput = System.IO.Path.GetFullPath ("Release-Builds/build-output");
 // .zip on purpose: release.yml attaches every *.zip among the run's artifacts to the release, and this is not
 // a release file. Outside build-output for the same reason.
 var osxSmokeTarball = System.IO.Path.GetFullPath ("Release-Builds/aot-osx-smoke.tar.gz");
+// What publishing the browser designer leaves, for its package and its zip.
+var browserDesignerPublish = $"Examples/Hosting/BrowserDesigner/bin/{configuration}/net10.0-browser/publish/wwwroot";
 string[] aotSmokeTests = ["PdfAotSmokeTest", "RdlAotSmokeTest"];
 
 // ── Version ────────────────────────────────────────────────────────────────────────────────────────────
@@ -455,6 +459,7 @@ Task ("Clean")
 Task ("Package")
     .IsDependentOn ("Version")
     .IsDependentOn ("Clean")
+    .IsDependentOn ("BrowserDesigner")
     .Does (() =>
 {
     var version = PropsVersion ();
@@ -489,6 +494,11 @@ Task ("Package")
     Zip ($"{version}-majorsilence-reporting-rdlcmd-{framework}-anycpu.zip", new[] { dirs["rdlcmd"] },
         entry => selfContainedRids.Any (rid => entry.Contains ($"/{framework}/{rid}/")));
     Zip ($"{version}-majorsilence-reporting-rdlcmd-self-contained.zip", new[] { selfContained });
+    // The browser designer for a web server that is not ASP.NET Core, with the .br and .gz of each file.
+    var browserDesigner = Fresh (System.IO.Path.Combine (buildOutput, "majorsilence-reporting-browser-designer"));
+    CopyDirectory (browserDesignerPublish, browserDesigner);
+    CopyFileToDirectory ("THIRD_PARTY_NOTICES.md", browserDesigner);
+    Zip ($"{version}-majorsilence-reporting-browser-designer.zip", new[] { browserDesigner });
 
     DotNetBuild (mainSolution, new DotNetBuildSettings { Configuration = configuration, Verbosity = DotNetVerbosity.Minimal, MSBuildSettings = noPackOnBuild });
     DotNetPack (mainSolution, new DotNetPackSettings { Configuration = configuration, NoBuild = true, OutputDirectory = buildOutput });
@@ -564,18 +574,42 @@ Task ("WasmRdl")
     if (!log.Contains ("RDL-WASM-SMOKE-TEST-OK")) throw new CakeException ("The RDL wasm smoke test did not report RDL-WASM-SMOKE-TEST-OK.");
 });
 
-// The browser hosts (Avalonia report viewer, Majorsilence.Forms report viewer and designer) must publish, and the
-// Forms ones must work in headless Chrome (Node 22+ on PATH; CHROME names the browser if it is not in a usual
-// place). The Avalonia viewer is being retired (#714, #715), so it is only published.
-Task ("WasmViewers")
+// Publishes the designer's browser app and puts it where the package Majorsilence.Reporting.BrowserDesigner takes it
+// from. ASP.NET Core compresses static web assets itself, so the .br and .gz files stay behind.
+Task ("BrowserDesigner")
     .IsDependentOn ("WasmWorkloads")
     .Does (() =>
 {
+    // File names have a hash in them: what an earlier publish left would be packed too.
+    Fresh (browserDesignerPublish);
+    DotNetPublish ("Examples/Hosting/BrowserDesigner", new DotNetPublishSettings { Configuration = configuration });
+    var assets = Fresh ("Majorsilence.Reporting.BrowserDesigner/wwwroot");
+    CopyDirectory (browserDesignerPublish, assets);
+    DeleteFiles ($"{assets}/**/*.br");
+    DeleteFiles ($"{assets}/**/*.gz");
+});
+
+// The browser hosts (Avalonia report viewer, Majorsilence.Forms report viewer and designer) must publish, and the
+// Forms ones and the web example must work in headless Chrome (Node 22+ on PATH; CHROME names the browser if it is not in a usual
+// place). The Avalonia viewer is being retired (#714, #715), so it is only published.
+Task ("WasmViewers")
+    .IsDependentOn ("BrowserDesigner")
+    .Does (() =>
+{
     DotNetPublish ("Majorsilence.Reporting.UI.Browser", new DotNetPublishSettings { Configuration = configuration });
-    foreach (var (app, name) in new[] { ("Browser", "viewer"), ("BrowserDesigner", "designer") })
+    DotNetPublish ("Examples/Hosting/Browser", new DotNetPublishSettings { Configuration = configuration });
+    DotNetBuild ("Majorsilence.Reporting.WebExample", new DotNetBuildSettings
     {
-        var folder = $"Examples/Hosting/{app}";
-        DotNetPublish (folder, new DotNetPublishSettings { Configuration = configuration });
+        Configuration = configuration,
+        MSBuildSettings = new DotNetMSBuildSettings ().WithProperty ("GeneratePackageOnBuild", "false"),
+    });
+    foreach (var (folder, name) in new[]
+    {
+        ("Examples/Hosting/Browser", "viewer"),
+        ("Examples/Hosting/BrowserDesigner", "designer"),
+        ("Majorsilence.Reporting.WebExample", "example"),
+    })
+    {
         var log = RunCapture ("node", $"{folder}/check.mjs --screenshot={folder}/bin/browser-{name}.png");
         var ok = $"BROWSER-{name.ToUpperInvariant ()}-CHECK-OK";
         if (!log.Contains (ok)) throw new CakeException ($"The browser {name} check did not report {ok}.");

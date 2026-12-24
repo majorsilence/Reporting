@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <!--
+    The report designer that runs in the browser, for an ASP.NET Core application: the published app of
+    Examples/Hosting/BrowserDesigner as static web assets, and no code. An application that references this serves it
+    under /_content/Majorsilence.Reporting.BrowserDesigner/.
+
+    wwwroot is not in git. This fills it (it needs the wasm-tools workloads, which it installs):
+
+      the target BrowserDesigner of build/build.cs
+
+    The project builds without it, so the solution does not need the workloads, but it does not pack.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Configurations>Debug;Release</Configurations>
+    <Platforms>AnyCPU</Platforms>
+    <IsPackable>true</IsPackable>
+    <PackageId>Majorsilence.Reporting.BrowserDesigner</PackageId>
+    <Description>The Majorsilence Reporting RDL report designer for web pages. It runs in the browser as WebAssembly: add the majorsilence-report-designer web component to a page of any ASP.NET Core application, with Blazor, React, Angular or plain HTML.</Description>
+    <PackageTags>rdl;rdlc;ssrs;reporting;report-designer;blazor;webassembly;webcomponents;dotnet</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- There is no code to debug. -->
+    <IncludeSymbols>false</IncludeSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="" />
+    <None Include="..\THIRD_PARTY_NOTICES.md" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+  <Target Name="CheckBrowserDesigner" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('wwwroot/report-designer.js')" Text="wwwroot has no designer. Run: dotnet build/build.cs -- --target=BrowserDesigner" />
+  </Target>
+</Project>

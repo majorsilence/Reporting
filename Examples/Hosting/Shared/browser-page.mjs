@@ -18,13 +18,13 @@ export const expect = (condition, message) => { if (!condition) throw new Error(
  * Runs `work(page)` and ends the process: 0 when nothing went wrong, 1 when something did, 2 when it could not start.
  * An exception in the page, or an error in its console, counts as something wrong.
  * @param name        what the last line calls the check: "<name>-OK" or "<name>-FAILED"
- * @param defaultRoot the published wwwroot folder, unless the command line gives another
+ * @param defaultRoot the published wwwroot folder, unless the command line gives another; null when something else serves the page
  */
 export async function check(name, defaultRoot, work) {
     const args = process.argv.slice(2);
     const screenshotFile = args.find(a => a.startsWith("--screenshot="))?.slice("--screenshot=".length);
-    const root = normalize(args.find(a => !a.startsWith("--")) ?? defaultRoot);
-    if (!existsSync(join(root, "index.html"))) {
+    const root = defaultRoot === null ? null : normalize(args.find(a => !a.startsWith("--")) ?? defaultRoot);
+    if (root !== null && !existsSync(join(root, "index.html"))) {
         console.error(`No index.html in ${root}; publish the app first.`);
         process.exit(2);
     }
@@ -41,7 +41,7 @@ export async function check(name, defaultRoot, work) {
 
     const problems = [];
     const downloaded = new Map();       // path -> bytes sent
-    const server = await serve(root, downloaded);
+    const server = root === null ? null : await serve(root, downloaded);
     const profile = mkdtempSync(join(tmpdir(), "browser-check-"));
     const chrome = spawn(chromePath, [
         "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1200,900",
@@ -50,7 +50,7 @@ export async function check(name, defaultRoot, work) {
     ], { stdio: ["ignore", "ignore", "pipe"] });
     try {
         const page = await connect(chrome, problems, profile);
-        Object.assign(page, { url: `http://127.0.0.1:${server.address().port}/`, profile, problems, downloaded, screenshotFile });
+        Object.assign(page, { url: server && `http://127.0.0.1:${server.address().port}/`, profile, problems, downloaded, screenshotFile });
         page.step = async (what, act) => {
             const before = problems.length;
             try { await act(); } catch (e) { problems.push(`${what}: ${e.message}`); }
@@ -65,8 +65,8 @@ export async function check(name, defaultRoot, work) {
         const exited = new Promise(done => chrome.exitCode !== null ? done() : chrome.once("exit", done));
         chrome.kill();
         await Promise.race([exited, sleep(5000)]);
-        server.closeAllConnections();
-        server.close();
+        server?.closeAllConnections();
+        server?.close();
         try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a temp folder */ }
     }
 
