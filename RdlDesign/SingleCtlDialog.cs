@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Threading.Tasks;
 using Majorsilence.Forms;
 using System.Xml;
 using Majorsilence.Reporting.RdlDesign.Resources;
@@ -115,8 +116,11 @@ namespace Majorsilence.Reporting.RdlDesign
             DialogStyle.Arrange(this, new DialogHeader(title), pMain, bOK, bCancel, pMain.MinimumSize, true);
         }
 
-        private void bOK_Click(object sender, System.EventArgs e)
+        private async void bOK_Click(object sender, System.EventArgs e)
         {
+            if (!await _Ctl.IsValidAsync())
+                return;
+
             string c = "";
             switch (_Type)
             {

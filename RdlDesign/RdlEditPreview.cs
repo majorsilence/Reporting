@@ -606,7 +606,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			if (pos == -1)
 			{
 				if (showEndMsg)
-					MessageBox.Show(ctl, Strings.RdlEditPreview_ShowI_ReachedEndDocument);
+					_ = MessageBox.ShowAsync(ctl, Strings.RdlEditPreview_ShowI_ReachedEndDocument);
 			}
 			else
 			{
@@ -925,8 +925,8 @@ namespace Majorsilence.Reporting.RdlDesign
 					}
 					catch (Exception ge)
 					{
-						MessageBox.Show(this, ge.Message, Strings.RdlEditPreview_Show_Report);
 						tc.SelectedIndex = 1;	// Force current tab to edit syntax
+						await MessageBox.ShowAsync(this, ge.Message, Strings.RdlEditPreview_Show_Report);
 						return;
 					}
 				}
@@ -993,7 +993,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				}
 				catch (Exception e)
 				{
-					MessageBox.Show(this, e.Message, Strings.RdlEditPreview_Show_Report);
+					_ = MessageBox.ShowAsync(this, e.Message, Strings.RdlEditPreview_Show_Report);
 					LoadTextToScintilla(text);
 					tcEHP.SelectedIndex = (int)DesignTabs.Edit;	// Force current tab to edit syntax
 					_DesignChanged = DesignTabs.Edit;

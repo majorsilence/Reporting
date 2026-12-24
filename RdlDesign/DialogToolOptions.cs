@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Resources;
+using System.Threading.Tasks;
 using System.Threading;
 using Majorsilence.Forms;
 using System.Xml;
@@ -44,6 +45,7 @@ namespace Majorsilence.Reporting.RdlDesign
             InitializeComponent();
 
             Init();
+            Shown += ShowConfigError;
             return;
         }
 
@@ -228,10 +230,21 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch (Exception ex)
             {		// Didn't sucessfully get the startup state: use defaults
-                MessageBox.Show(this, string.Format(Strings.DialogToolOptions_Show_ConfigError, ex.Message), Strings.DialogToolOptions_Show_Options);
+                _configError = string.Format(Strings.DialogToolOptions_Show_ConfigError, ex.Message);
                 SetDesktopDefaults();
             }
 
+        }
+
+        // Why the settings could not be read. They are read in the constructor, so it is shown with the dialog.
+        private string _configError;
+
+        private async void ShowConfigError(object sender, EventArgs e)
+        {
+            string error = _configError;
+            _configError = null;
+            if (error != null)
+                await MessageBox.ShowAsync(this, error, Strings.DialogToolOptions_Show_Options);
         }
 
         private void SetDesktopDefaults()
@@ -258,28 +271,36 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch
             {
-                MessageBox.Show(this, Strings.DialogToolOptions_Show_RecentFilesMax, Strings.DialogToolOptions_Show_Options);
                 return false;
             }
         }
 
-        private void bOK_Click(object sender, System.EventArgs e)
+        private async void bOK_Click(object sender, System.EventArgs e)
         {
-            if (DoApply())
+            if (await DoApplyAsync())
             {
                 DialogResult = DialogResult.OK;
                 this.Close();
             }
         }
 
-        private bool DoApply()
+        private async Task<bool> DoApplyAsync()
+        {
+            string error = Apply();
+            if (error != null)
+                await MessageBox.ShowAsync(this, error, Strings.DialogToolOptions_Show_Options);
+            return error == null;
+        }
+
+        // Applies the options; returns why they could not be, or null.
+        private string Apply()
         {
             lock (this)
             {
                 try
                 {
                     if (!Verify())
-                        return false;
+                        return Strings.DialogToolOptions_Show_RecentFilesMax;
                     HandleRecentFilesMax();
                     _RdlDesigner.HelpUrl = this.tbHelpUrl.Text;
                     RdlDesigner.MeasureUnits = SelectedUnits();
@@ -292,12 +313,11 @@ namespace Majorsilence.Reporting.RdlDesign
                     if (bTheme)
                         HandleTheme();
                     bDesktop = bTheme = false;		// no changes now
-                    return true;
+                    return null;
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, ex.Message, Strings.DialogToolOptions_Show_Options);
-                    return false;
+                    return ex.Message;
                 }
             }
         }
@@ -436,9 +456,9 @@ namespace Majorsilence.Reporting.RdlDesign
 
         }
 
-        private void bApply_Click(object sender, System.EventArgs e)
+        private async void bApply_Click(object sender, System.EventArgs e)
         {
-            DoApply();
+            await DoApplyAsync();
         }
 
         private void Desktop_Changed(object sender, System.EventArgs e)

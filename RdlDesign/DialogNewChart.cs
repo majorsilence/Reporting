@@ -5,6 +5,7 @@ using System.Collections;
 using System.ComponentModel;
 using Majorsilence.Forms;
 using System.Text;
+using System.Threading.Tasks;
 using System.Xml;
 using Majorsilence.Reporting.Rdl;
 using Majorsilence.Reporting.RdlDesign.Resources;
@@ -283,24 +284,24 @@ namespace Majorsilence.Reporting.RdlDesign
 
         #endregion
 
-        private void bOK_Click(object sender, System.EventArgs e)
+        private async void bOK_Click(object sender, System.EventArgs e)
         {
             bool bFail = false;
             string ctype = cbChartType.Text.ToLowerInvariant();
             if (cbChartData.Text.Length == 0 && lbChartSeries.Items.Count == 0) //Added second condition 05122007GJL
             {
-                MessageBox.Show(this, Strings.DialogNewChart_ShowC_FillExpression);
+                await MessageBox.ShowAsync(this, Strings.DialogNewChart_ShowC_FillExpression);
                 bFail = true;
             }
             else if (ctype == "scatter" && cbChartData2.Text.Length == 0 && lbChartSeries.Items.Count == 0)
             {
-                MessageBox.Show(this, Strings.DialogNewChart_ShowC_FillYExpression);
+                await MessageBox.ShowAsync(this, Strings.DialogNewChart_ShowC_FillYExpression);
                 bFail = true;
 
             }
             else if (ctype == "bubble" && (cbChartData2.Text.Length == 0 || cbChartData3.Text.Length == 0))
             {
-                MessageBox.Show(this, Strings.DialogNewChart_ShowC_FillYAndBubbleExpressions);
+                await MessageBox.ShowAsync(this, Strings.DialogNewChart_ShowC_FillYAndBubbleExpressions);
                 bFail = true;
             }
             if (bFail)

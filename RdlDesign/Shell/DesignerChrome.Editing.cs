@@ -432,7 +432,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch (Exception ex)
             {
-                MessageBox.Show(_host.DialogOwner, ex.Message, Strings.RdlDesigner_Showl_FormatXML);
+                _ = MessageBox.ShowAsync(_host.DialogOwner, ex.Message, Strings.RdlDesigner_Showl_FormatXML);
             }
         }
 
@@ -929,7 +929,7 @@ namespace Majorsilence.Reporting.RdlDesign
                     }
                     catch (Exception ex) when (ex is FormatException || ex is OverflowException)
                     {
-                        MessageBox.Show(_host.DialogOwner, ex.Message, Strings.RdlDesigner_Show_ZoomValueInvalid);
+                        _ = MessageBox.ShowAsync(_host.DialogOwner, ex.Message, Strings.RdlDesigner_Show_ZoomValueInvalid);
                     }
                     break;
             }

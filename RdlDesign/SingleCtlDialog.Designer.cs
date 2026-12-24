@@ -26,7 +26,6 @@ private System.ComponentModel.Container components = null;
 			// bOK
 			// 
 			resources.ApplyResources(this.bOK, "bOK");
-			this.bOK.DialogResult = Majorsilence.Forms.DialogResult.OK;
 			this.bOK.Name = "bOK";
 			this.bOK.UseVisualStyleBackColor = true;
 			this.bOK.Click += this.bOK_Click;

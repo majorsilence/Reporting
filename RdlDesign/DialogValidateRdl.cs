@@ -3,6 +3,7 @@ using System.Collections;
 using System.ComponentModel;
 using Majorsilence.Forms;
 using System.IO;
+using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Schema;
 using Majorsilence.Reporting.RdlDesign.Resources;
@@ -38,12 +39,12 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
         // csharp
-        private void bValidate_Click(object sender, System.EventArgs e)
+        private async void bValidate_Click(object sender, System.EventArgs e)
         {
             DesignerDocument mc = _RdlDesigner.ActiveDocument;
             if (mc == null || mc.DesignTab != DesignTabs.Edit)
             {
-                MessageBox.Show(this, Strings.DialogValidateRdl_ShowC_SelectRDLTab);
+                await MessageBox.ShowAsync(this, Strings.DialogValidateRdl_ShowC_SelectRDLTab);
                 return;
             }
 
@@ -142,7 +143,7 @@ namespace Majorsilence.Reporting.RdlDesign
 #if DEBUG
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message); // developer might care about this error??
+                _ = MessageBox.ShowAsync(this, ex.Message); // developer might care about this error??
             }
 #else
 			catch 

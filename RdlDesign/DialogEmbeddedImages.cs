@@ -9,6 +9,7 @@ using System.Xml;
 using System.IO;
 using Majorsilence.Forms.Drawing.Imaging;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Majorsilence.Reporting.Rdl;
 using Majorsilence.Reporting.RdlDesign.Resources;
 using Majorsilence.Reporting.RdlViewer.Shell;
@@ -141,20 +142,20 @@ namespace Majorsilence.Reporting.RdlDesign
             }
         }
 
-        private void bPaste_Click(object sender, System.EventArgs e)
+        private async void bPaste_Click(object sender, System.EventArgs e)
         {
             // Make sure we have an image on the clipboard
             IDataObject iData = Clipboard.GetDataObject();
             if (iData == null || !iData.GetDataPresent(DataFormats.Bitmap))
             {
-                MessageBox.Show(this, Strings.DialogEmbeddedImages_ShowE_CopyImageBeforePaste, Strings.DialogEmbeddedImages_ShowE_Image);
+                await MessageBox.ShowAsync(this, Strings.DialogEmbeddedImages_ShowE_CopyImageBeforePaste, Strings.DialogEmbeddedImages_ShowE_Image);
                 return;
             }
 
             Majorsilence.Forms.Drawing.Bitmap img = (Majorsilence.Forms.Drawing.Bitmap)iData.GetData(DataFormats.Bitmap);
 
             // convert the image to the png format and create a base 64	string representation
-            string imagedata = GetBase64Image(img);
+            string imagedata = await GetBase64ImageAsync(img);
             img.Dispose();
 
             if (imagedata == null)
@@ -191,7 +192,7 @@ namespace Majorsilence.Reporting.RdlDesign
                     {
                         strm = new FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.Read);
                         im = Majorsilence.Forms.Drawing.Image.FromStream(strm);
-                        imagedata = this.GetBase64Image(im);
+                        imagedata = await this.GetBase64ImageAsync(im);
                     }
                     catch (Exception ex)
                     {
@@ -298,7 +299,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch (Exception e)
             {
-                MessageBox.Show(this, e.Message, Strings.DialogEmbeddedImages_ShowE_ErrorConvertingImage);
+                _ = MessageBox.ShowAsync(this, e.Message, Strings.DialogEmbeddedImages_ShowE_ErrorConvertingImage);
             }
             finally
             {
@@ -308,7 +309,7 @@ namespace Majorsilence.Reporting.RdlDesign
             return im;
         }
 
-        private string GetBase64Image(Image img)
+        private async Task<string> GetBase64ImageAsync(Image img)
         {
             string imagedata = null;
             try
@@ -322,7 +323,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch (Exception ex)
             {
-				MessageBox.Show(this, ex.Message, Strings.DialogEmbeddedImages_ShowE_Image);
+				await MessageBox.ShowAsync(this, ex.Message, Strings.DialogEmbeddedImages_ShowE_Image);
                 imagedata = null;
             }
             return imagedata;
@@ -351,7 +352,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
         }
 
-        private void bOK_Click(object sender, System.EventArgs e)
+        private async void bOK_Click(object sender, System.EventArgs e)
         {
             // Verify there are no duplicate names in the embedded list
             Hashtable ht = new Hashtable(lbImages.Items.Count + 1);
@@ -359,13 +360,13 @@ namespace Majorsilence.Reporting.RdlDesign
             {
                 if (eiv.Name == null || eiv.Name.Length == 0)
                 {
-					MessageBox.Show(this, Strings.DialogEmbeddedImages_ShowE_NameMustSpecified, Strings.DialogEmbeddedImages_ShowE_Image);
+					await MessageBox.ShowAsync(this, Strings.DialogEmbeddedImages_ShowE_NameMustSpecified, Strings.DialogEmbeddedImages_ShowE_Image);
                     return;
                 }
 
                 if (!ReportNames.IsNameValid(eiv.Name))
                 {
-                    MessageBox.Show(this,
+                    await MessageBox.ShowAsync(this,
 						string.Format(Strings.DialogEmbeddedImages_ShowE_NameInvalid, eiv.Name), Strings.DialogEmbeddedImages_ShowE_Image);
                     return;
                 }
@@ -373,7 +374,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 string name = (string)ht[eiv.Name];
                 if (name != null)
                 {
-                    MessageBox.Show(this,
+                    await MessageBox.ShowAsync(this,
 						string.Format(Strings.DialogEmbeddedImages_ShowE_ImageMustUniqueName, eiv.Name), Strings.DialogEmbeddedImages_ShowE_Image);
                     return;
                 }
@@ -384,12 +385,12 @@ namespace Majorsilence.Reporting.RdlDesign
             DialogResult = DialogResult.OK;
         }
 
-        private void tbEIName_Validating(object sender, System.ComponentModel.CancelEventArgs e)
+        private async void tbEIName_Validating(object sender, System.ComponentModel.CancelEventArgs e)
         {
             if (!ReportNames.IsNameValid(tbEIName.Text))
             {
                 e.Cancel = true;
-                MessageBox.Show(this,
+                await MessageBox.ShowAsync(this,
 					string.Format(Strings.DialogEmbeddedImages_ShowE_NameInvalid, tbEIName.Text), Strings.DialogEmbeddedImages_ShowE_Image);
             }
         }
