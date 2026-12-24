@@ -800,11 +800,12 @@ namespace Majorsilence.Reporting.Rdl
             // long report without it reads as unlabelled columns from page two onward.
             AppendSection (table, doc, ns, "Header", rows, placements, rowMembers, RowPlacement.Header,
                 repeatOnNewPage: repeatHeaderRows);
-            // 2008 hangs sorting off the data region, 2005 off the detail rows it sorts.
-            // Untranslated, the detail order is whatever the query happened to return, which
-            // is neither what the report asked for nor what SSRS shows.
+            // 2008 hangs sorting off the details group or the data region, 2005 off the detail rows
+            // it sorts. Untranslated, the detail order is whatever the query happened to return,
+            // which is neither what the report asked for nor what SSRS shows.
+            var detailSort = FindChild (detailsMember, "SortExpressions") ?? sortExpressions;
             AppendSection (table, doc, ns, "Details", rows, placements, rowMembers, RowPlacement.Detail,
-                sorting: sortExpressions == null ? null : BuildSorting (doc, ns, sortExpressions));
+                sorting: detailSort == null ? null : BuildSorting (doc, ns, detailSort));
             AppendDetailsVisibility (FindChild (table, "Details"), detailsMember);
             AppendSection (table, doc, ns, "Footer", rows, placements, rowMembers, RowPlacement.Footer);
 
