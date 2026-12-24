@@ -379,11 +379,7 @@ namespace ReportTests
             using var report = await Load(OneCellTablix(card ? Card : OneText, grouped, visibility, visibility), Records(12, grouped));
 
             Assert.That(Region(report), Is.TypeOf<List>());
-            string[] layout = await Layout(report);
-            if (card)
-                Assert.That(layout, Is.EqualTo(Rows(Printed(12, grouped), card)));
-            else
-                Assert.That(layout.Length, Is.EqualTo(1 + Printed(12, grouped).Count()));
+            Assert.That(await Layout(report), Is.EqualTo(Rows(Printed(12, grouped), card)));
         }
 
         // The designer shows a Table where there are records to hide, so that saving the file does not lose what hides them.
