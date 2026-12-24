@@ -6,6 +6,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading.Tasks;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Design;
 
@@ -229,20 +230,20 @@ namespace Majorsilence.Reporting.RdlDesign
 
         /// <summary>
         /// Opens the property's modal editor (the expression editor of an expression, the border dialog
-        /// of a border) the way a property sheet does: through its <see cref="UITypeEditor"/>, with an
+        /// of a border) the way a property sheet does: through its <see cref="DialogPropertyEditor"/>, with an
         /// editor service whose dialogs <paramref name="showDialog"/> shows. A value the editor returns
         /// in place of the one it was given is written as <see cref="WriteValue"/> writes it; an editor
         /// that changes the report itself (the border, visibility and grouping dialogs) has already
         /// done so, in an undo step of its own.
         /// </summary>
         /// <returns>Whether the editor ran and gave a new value or changed the report.</returns>
-        internal bool Edit(object root, Func<Form, DialogResult> showDialog)
+        internal async Task<bool> EditAsync(object root, Func<Form, Task<DialogResult>> showDialog)
         {
             Step[] steps = Resolve(root);
             if (steps == null)
                 return false;
             Step leaf = steps[steps.Length - 1];
-            UITypeEditor editor = EditorOf(leaf.Descriptor);
+            DialogPropertyEditor editor = EditorOf(leaf.Descriptor);
             if (editor == null)
                 return false;
 
@@ -257,7 +258,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
 
             var service = new EditorService(showDialog);
-            object after = editor.EditValue(new Context(leaf), service, before);
+            object after = await editor.EditValueAsync(new Context(leaf), service, before);
             if (ReferenceEquals(after, before) || after == null)
                 return service.Accepted;
 
@@ -269,18 +270,18 @@ namespace Majorsilence.Reporting.RdlDesign
         // The modal editor of a property: an [Editor] on the property or on its type. The attributes
         // name the editor's base type in two ways (this toolkit's UITypeEditor and the framework's), so
         // the attribute is read here rather than through TypeDescriptor.GetEditor, which matches only one.
-        private static UITypeEditor EditorOf(PropertyDescriptor descriptor)
+        private static DialogPropertyEditor EditorOf(PropertyDescriptor descriptor)
         {
             IEnumerable<EditorAttribute> attributes = descriptor.Attributes.OfType<EditorAttribute>()
                 .Concat(TypeDescriptor.GetAttributes(descriptor.PropertyType).OfType<EditorAttribute>());
             foreach (EditorAttribute attribute in attributes)
             {
                 Type type = Type.GetType(attribute.EditorTypeName, false);
-                if (type == null || !typeof(UITypeEditor).IsAssignableFrom(type))
+                if (type == null || !typeof(DialogPropertyEditor).IsAssignableFrom(type))
                     continue;
                 try
                 {
-                    var editor = (UITypeEditor)Activator.CreateInstance(type, nonPublic: true);
+                    var editor = (DialogPropertyEditor)Activator.CreateInstance(type, nonPublic: true);
                     if (editor.GetEditStyle(null) == UITypeEditorEditStyle.Modal)
                         return editor;
                 }
@@ -311,11 +312,11 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
         // The property sheet's service a modal editor shows its dialog with.
-        private sealed class EditorService : IServiceProvider, IWindowsFormsEditorService
+        private sealed class EditorService : IServiceProvider, IDialogEditorService
         {
-            private readonly Func<Form, DialogResult> _showDialog;
+            private readonly Func<Form, Task<DialogResult>> _showDialog;
 
-            public EditorService(Func<Form, DialogResult> showDialog)
+            public EditorService(Func<Form, Task<DialogResult>> showDialog)
             {
                 _showDialog = showDialog;
             }
@@ -324,15 +325,11 @@ namespace Majorsilence.Reporting.RdlDesign
             public bool Accepted { get; private set; }
 
             public object GetService(Type serviceType) =>
-                serviceType == typeof(IWindowsFormsEditorService) ? this : null;
+                serviceType == typeof(IDialogEditorService) ? this : null;
 
-            public void CloseDropDown() { }
-
-            public void DropDownControl(Control control) { }
-
-            public DialogResult ShowDialog(Form dialog)
+            public async Task<DialogResult> ShowDialogAsync(Form dialog)
             {
-                DialogResult result = _showDialog(dialog);
+                DialogResult result = await _showDialog(dialog);
                 if (result == DialogResult.OK)
                     Accepted = true;
                 return result;
