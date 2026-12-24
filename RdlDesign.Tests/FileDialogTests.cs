@@ -209,6 +209,55 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
         }
 
         [Test]
+        public async Task ASaveHandler_SavesInPlaceOfAFile()
+        {
+            using var designer = new RdlUserControl { SourceRdl = Rdl };
+            string saved = null;
+            designer.SaveReportHandler = rdl => { saved = rdl; return Task.FromResult(true); };
+            designer.Modified = true;
+
+            Assert.That(await designer.FileSaveAsync(), Is.True);
+            Assert.That(saved, Is.EqualTo(designer.GetRdlText()));
+            Assert.That(designer.Modified, Is.False);
+        }
+
+        [Test]
+        public async Task ASaveHandler_ThatDoesNotSave_LeavesTheReportModified()
+        {
+            using var designer = new RdlUserControl { SourceRdl = Rdl };
+            designer.Modified = true;
+
+            designer.SaveReportHandler = rdl => Task.FromResult(false);
+            Assert.That(await designer.FileSaveAsync(), Is.False);
+            Assert.That(designer.Modified, Is.True, "the user gave up");
+
+            designer.SaveReportHandler = rdl => throw new InvalidOperationException("no room");
+            Task<bool> save = designer.FileSaveAsync();
+            CloseMessage(save);
+            await Finish(save);
+            Assert.That(save.Result, Is.False);
+            Assert.That(designer.Modified, Is.True, "it failed");
+        }
+
+        [Test]
+        public async Task WhatIsEditedWhileAHandlerSaves_IsStillUnsaved()
+        {
+            using var designer = new RdlUserControl { SourceRdl = Rdl };
+            var server = new TaskCompletionSource<bool>();
+            designer.SaveReportHandler = rdl => server.Task;
+            designer.Modified = true;
+
+            Task<bool> save = designer.FileSaveAsync();
+            designer.SourceRdl = Rdl.Replace("</Report>", "<Author>Later</Author></Report>");
+            designer.Modified = true;
+            server.SetResult(true);
+            await Finish(save);
+
+            Assert.That(save.Result, Is.True);
+            Assert.That(designer.Modified, Is.True);
+        }
+
+        [Test]
         public async Task TheEmbeddedDesigner_SaysWhenItCannotSave()
         {
             using var designer = new RdlUserControl { SourceRdl = Rdl };

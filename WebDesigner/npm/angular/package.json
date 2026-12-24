@@ -1,7 +1,7 @@
 {
   "name": "@majorsilence/report-designer-angular",
   "version": "1.0.0",
-  "description": "Angular wrapper for the Majorsilence RDL report designer Web Component",
+  "description": "Deprecated, use the <majorsilence-report-designer> Web Component. Angular wrapper for the Majorsilence RDL report designer Web Component",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "exports": {

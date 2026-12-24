@@ -975,6 +975,8 @@ class ReportDesigner extends HTMLElement {
 
   constructor() {
     super();
+    console.warn('<report-designer> is deprecated and will be removed: use <majorsilence-report-designer>. ' +
+      'See https://github.com/majorsilence/Reporting/blob/main/WebDesigner/MIGRATION.md');
     this._shadow  = this.attachShadow({ mode: 'open' });
     this._report  = new RdlReport();
     this._zoom    = 1.0;

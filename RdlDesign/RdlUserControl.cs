@@ -338,6 +338,32 @@ namespace Majorsilence.Reporting.RdlDesign
         public bool NewReportHideConnectionTab { get; set; }
         public DialogDatabase.ConnectionType NewReportConnectionType { get; set; } = DialogDatabase.ConnectionType.MSSQL;
 
+        /// <summary>
+        /// Saves the report in the host's own place, such as a database or a web server, in place of a file: File, Save and
+        /// <see cref="FileSaveAsync"/> give it the RDL. It returns true once the report is saved, false when the user gave up;
+        /// the message of an exception is shown to the user. Save As still writes a file.
+        /// </summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public Func<string, Task<bool>> SaveReportHandler { get; set; }
+
+        private async Task<bool> SaveWithHostAsync()
+        {
+            string rdl = GetRdlText();
+            try
+            {
+                if (!await SaveReportHandler(rdl))
+                    return false;
+            }
+            catch (Exception ex)
+            {
+                await MessageBox.ShowAsync(this, ex.Message);
+                return false;
+            }
+            if (GetRdlText() == rdl)        // else the user went on editing while it was saved
+                Modified = false;
+            return true;
+        }
+
         // File, New: the New Report wizard, with the connection and parameters the host preset.
         private async Task NewReportAsync()
         {
@@ -384,6 +410,9 @@ namespace Majorsilence.Reporting.RdlDesign
         /// <returns>True when it was saved.</returns>
         public async Task<bool> FileSaveAsync()
         {
+            if (SaveReportHandler != null)
+                return await SaveWithHostAsync();
+
             if (!HasFileToSaveTo)
                 return await FileSaveAsAsync();
 
@@ -1030,6 +1059,12 @@ namespace Majorsilence.Reporting.RdlDesign
         {
             if (!await FileSaveAsync())
                 return;
+            if (SaveReportHandler != null)
+            {   // no file to tell of, and what was edited meanwhile can still be undone
+                if (rdlEditPreview1.CanEdit && !Modified)
+                    rdlEditPreview1.ClearUndo();
+                return;
+            }
 
             this.SavedFileEvent?.Invoke(this, new RdlDesignerSavedFileEvent(SourceFile));
 
