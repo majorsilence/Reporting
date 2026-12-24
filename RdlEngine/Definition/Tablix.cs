@@ -119,7 +119,7 @@ namespace Majorsilence.Reporting.Rdl
 				return;
 			}
 
-			var placements = ClassifyRows(rowMembers, out List<Member> leaves);
+			var placements = ClassifyRows(rowMembers, out List<Member> leaves, out Member detailsMember);
 			if (placements == null)
 				return;
 			Member MemberOf(int i) => i < leaves.Count ? leaves[i] : null;
@@ -136,6 +136,7 @@ namespace Majorsilence.Reporting.Rdl
 				// 2008 hangs sorting off the data region, 2005 off the detail rows it sorts.
 				if (tablixSort != null)
 					details.Sorting = new Sorting(OwnerReport, details, tablixSort);
+				SetVisibility(details, detailsMember);
 				Details = details;
 			}
 
@@ -299,6 +300,16 @@ namespace Majorsilence.Reporting.Rdl
 			return rows;
 		}
 
+		/// <summary>
+		/// A details group with members of its own hides a record as a whole, beside what each of
+		/// those rows hides by itself. (A group without members is its one row: see Rows.)
+		/// </summary>
+		private void SetVisibility(Details details, Member detailsMember)
+		{
+			if (detailsMember?.Children != null && detailsMember.Visibility != null)
+				details.Visibility = new Visibility(OwnerReport, details, detailsMember.Visibility);
+		}
+
 		private static List<int> Indexes(List<RowPlacement> placements, RowPlacement wanted)
 		{
 			var list = new List<int>();
@@ -315,19 +326,23 @@ namespace Majorsilence.Reporting.Rdl
 		/// <summary>
 		/// Each row is header, detail or footer: a row inside any group repeats per record (so a
 		/// details group nesting a stack of static rows is a "card"); static rows outside the
-		/// groups are header before them and footer after.
+		/// groups are header before them and footer after. detailsMember is the details group that
+		/// holds every detail row, or null where they are not all one group's.
 		/// </summary>
-		private List<RowPlacement> ClassifyRows(List<Member> rowMembers, out List<Member> leaves)
+		private List<RowPlacement> ClassifyRows(List<Member> rowMembers, out List<Member> leaves, out Member detailsMember)
 		{
 			var placements = new List<RowPlacement>();
 			var leafMembers = new List<Member>();
 			bool seenDetail = false;
+			Member details = null;
 
 			void Walk(List<Member> members, bool insideGroup)
 			{
 				foreach (Member m in members)
 				{
 					bool inGroup = insideGroup || m.Group != null;
+					if (m.Group != null && !m.HasGroupExpressions)
+						details ??= m;
 					if (m.Children != null)
 					{
 						Walk(m.Children, inGroup);
@@ -346,6 +361,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			Walk(rowMembers, false);
 			leaves = leafMembers;
+			detailsMember = details != null && LeafCount(details) == Indexes(placements, RowPlacement.Detail).Count ? details : null;
 			if (placements.Count != _Rows.Count)
 			{
 				OwnerReport.rl.LogError(8, $"Tablix '{Name?.Nm}' has {_Rows.Count} row(s) but {placements.Count} " +
@@ -468,6 +484,7 @@ namespace Majorsilence.Reporting.Rdl
 				XmlNode sort = innermost.DetailsMember?.SortExpressions ?? tablixSort;
 				if (sort != null)
 					details.Sorting = new Sorting(OwnerReport, details, sort);
+				SetVisibility(details, innermost.DetailsMember);
 				Details = details;
 			}
 
