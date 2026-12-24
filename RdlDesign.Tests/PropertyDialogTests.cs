@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Xml;
 using Majorsilence.Forms;
+using Majorsilence.Forms.Automation;
 using Majorsilence.Forms.Headless;
 using Majorsilence.Reporting.Rdl;
 using Majorsilence.Reporting.RdlViewer.Shell;
@@ -176,6 +177,81 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             Assert.That(call.IsCompleted, Is.False, "it waits for an answer");
             Get<Button>(Shown<PropertyDialog>(), "bCancel").PerformClick();
             HeadlessRenderer.PumpUntil(() => call.IsCompleted);
+        }
+
+        // Every property that has a dialog, opened as the Common view opens it.
+        [TestCase("Title", "Value", typeof(DialogExprEditor))]
+        [TestCase("Title", "Border", typeof(SingleCtlDialog))]
+        [TestCase("Title", "Visibility", typeof(SingleCtlDialog))]
+        [TestCase("Title", "Appearance", typeof(SingleCtlDialog))]
+        [TestCase("Title", "Background", typeof(SingleCtlDialog))]
+        [TestCase("Title", "Action", typeof(SingleCtlDialog))]
+        [TestCase("Logo", "Image", typeof(SingleCtlDialog))]
+        [TestCase("Sub", "ReportName", typeof(SingleCtlDialog))]
+        [TestCase("Sub", "Parameters", typeof(SingleCtlDialog))]
+        [TestCase("Regions", "Filters", typeof(SingleCtlDialog))]
+        [TestCase("Regions", "Sorting", typeof(SingleCtlDialog))]
+        [TestCase("Regions", "Grouping", typeof(SingleCtlDialog))]
+        [TestCase("txtRegion", "Table", typeof(PropertyDialog))]
+        [TestCase(null, "Parameters", typeof(SingleCtlDialog))]
+        [TestCase(null, "Code", typeof(SingleCtlDialog))]
+        [TestCase(null, "ModulesClasses", typeof(SingleCtlDialog))]
+        public async Task APropertysEditor_ShowsItsDialogWithoutBlocking(string item, string property, Type dialogType)
+        {
+            using RdlUserControl designer = Designer(DialogOutputTests.Report);
+            object wrapper = Wrapper(designer, item);
+            var path = new PropertyPath(property);
+            Assert.That(path.HasEditor(wrapper), Is.True, string.Join(", ", System.ComponentModel.TypeDescriptor.GetProperties(wrapper)
+                .Cast<System.ComponentModel.PropertyDescriptor>().Select(p => p.Name).Where(p => new PropertyPath(p).HasEditor(wrapper))));
+
+            foreach (string button in new[] { "bCancel", "bOK" })
+            {
+                Task<bool> call = path.EditAsync(wrapper, dialog => dialog.ShowDialogAsync(designer.FindForm()));
+                Assert.That(call.IsCompleted, Is.False, "it waits for an answer");
+                Form shown = Shown<Form>(dialogType);
+                Get<Button>(shown, button).PerformClick();
+                Assert.That(await Finish(call), Is.EqualTo(button == "bOK"));
+            }
+        }
+
+        private static Form Shown<T>(Type type) where T : Form
+        {
+            HeadlessRenderer.PumpUntil(() => Up<T>().Any(type.IsInstanceOfType));
+            return Up<T>().Single(type.IsInstanceOfType);
+        }
+
+        // What the properties panel edits for an item, or for the report.
+        private static object Wrapper(RdlUserControl designer, string item)
+        {
+            DesignCtl surface = Get<RdlEditPreview>(designer, "rdlEditPreview1").DesignCtl;
+            var draw = Get<DesignXmlDraw>(surface, "_DrawPanel");
+            if (item == null)
+                return new PropertyReport(draw, surface);
+            XmlNode node = DialogOutputTests.Named(draw, item);
+            draw.SetSelection(node, false);
+            var nodes = new List<XmlNode> { node };
+            return node.Name switch
+            {
+                "Textbox" => new PropertyTextbox(draw, surface, nodes),
+                "Image" => new PropertyImage(draw, surface, nodes),
+                "Subreport" => new PropertySubreport(draw, surface, nodes),
+                _ => new PropertyList(draw, surface, nodes),
+            };
+        }
+
+        [Test]
+        public async Task TheStyleSheetsEditor_TakesTheFileThatIsChosen()
+        {
+            using RdlUserControl designer = Designer(DialogOutputTests.Report);
+            object wrapper = Wrapper(designer, null);
+            string path = System.ComponentModel.TypeDescriptor.GetProperties(wrapper).Cast<System.ComponentModel.PropertyDescriptor>()
+                .Single(p => p.Attributes.OfType<System.ComponentModel.EditorAttribute>().Any(a => a.EditorTypeName.Contains(nameof(FileUIEditor)))).Name;
+            string file = System.IO.Path.GetFullPath("sheet.xsl");
+            FileDialogAnswers.EnqueueOpen(file);
+
+            Assert.That(await Finish(new PropertyPath(path).EditAsync(wrapper, dialog => throw new InvalidOperationException())), Is.True);
+
+            Assert.That(new PropertyPath(path).ReadText(wrapper), Is.EqualTo(file));
         }
     }
 }

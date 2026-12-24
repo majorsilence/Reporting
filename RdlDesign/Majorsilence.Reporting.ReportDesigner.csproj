@@ -15,12 +15,17 @@
     <!-- net48 dropped: Majorsilence.Forms itself only targets net8.0/net10.0. -->
     <Configurations>Debug;Release</Configurations>
     <TargetFrameworks>net8.0;net10.0;net11.0</TargetFrameworks>
-    <WarningsAsErrors>4014</WarningsAsErrors>
+    <WarningsAsErrors>4014;MFB001;MFB002;MFB003</WarningsAsErrors>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
     <GenerateResourceUsePreserializedResources>true</GenerateResourceUsePreserializedResources>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The designer is to run in the browser (WebAssembly) too: this turns on the analyzers for APIs that throw
+         there (CA1416) and for calls that block the page's only thread (MFB001-MFB003). -->
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
   <ItemGroup>
     <Content Include="..\schemas\reporting\2025\12\reportdefinition\ReportDefinition.xsd">
       <Link>ReportDefinition.xsd</Link>

@@ -928,7 +928,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, Strings.DialogDatabase_Show_InternalError);
+                await MessageBox.ShowAsync(this, ex.Message, Strings.DialogDatabase_Show_InternalError);
                 tbReportSyntax.Text = sb.ToString();
             }
             return true;
@@ -1639,11 +1639,11 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, Strings.DialogDatabase_ShowD_Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                await MessageBox.ShowAsync(this, ex.Message, Strings.DialogDatabase_ShowD_Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
-        private void buttonSearchSqlServers_Click(object sender, EventArgs e)
+        private async void buttonSearchSqlServers_Click(object sender, EventArgs e)
         {
             try
             {
@@ -1667,11 +1667,11 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch(Exception ex)
             {
-				MessageBox.Show(this, ex.Message, Strings.DialogDatabase_ShowD_Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+				await MessageBox.ShowAsync(this, ex.Message, Strings.DialogDatabase_ShowD_Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
-        private void buttonDatabaseSearch_Click(object sender, EventArgs e)
+        private async void buttonDatabaseSearch_Click(object sender, EventArgs e)
         {
             System.Data.SqlClient.SqlCommand cmd = new System.Data.SqlClient.SqlCommand();
             System.Data.SqlClient.SqlDataAdapter da;
@@ -1698,7 +1698,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch (Exception ex)
             {
-				MessageBox.Show(this, ex.Message, Strings.DialogDatabase_ShowD_Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+				await MessageBox.ShowAsync(this, ex.Message, Strings.DialogDatabase_ShowD_Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
             finally
@@ -1722,7 +1722,7 @@ namespace Majorsilence.Reporting.RdlDesign
             }
             catch (Exception ex)
             {
-				MessageBox.Show(this, ex.Message, Strings.DialogDatabase_ShowD_Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+				await MessageBox.ShowAsync(this, ex.Message, Strings.DialogDatabase_ShowD_Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 

@@ -1401,7 +1401,9 @@ namespace Majorsilence.Reporting.RdlDesign
 
 			using (DataSourcePassword dlg = new DataSourcePassword())
 			{
+#pragma warning disable MFB001 // the engine has no way to wait for the answer
 				DialogResult rc = dlg.ShowDialog();
+#pragma warning restore MFB001
 				bGotPassword = true;
 				if (rc == DialogResult.OK)
 					_DataSourceReferencePassword = dlg.PassPhrase;
@@ -1777,7 +1779,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				// Static helper called from several UserControls with no window reference to pass
 				// through (BackgroundCtl, ChartAxisCtl, FontCtl, StyleBorderCtl, StyleCtl, StyleTextCtl) --
 				// no owner is available here without changing all of those call sites.
-				MessageBox.Show(e.Message, Strings.RdlDesigner_Show_CustomColorSaveFailed);
+				_ = MessageBox.ShowAsync(e.Message, Strings.RdlDesigner_Show_CustomColorSaveFailed);
 			}
 			return;
 		}
@@ -1828,7 +1830,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(this, ex.Message, Strings.RdlDesigner_Show_UnableShowReport);
+				await MessageBox.ShowAsync(this, ex.Message, Strings.RdlDesigner_Show_UnableShowReport);
 			}
 
 		}

@@ -178,7 +178,7 @@ namespace Majorsilence.Reporting.RdlDesign
         {
             string error = LoadReport(filePath, null);
             if (error != null)
-                MessageBox.Show(this, error);
+                _ = MessageBox.ShowAsync(this, error);
         }
 
         /// <summary>
@@ -308,7 +308,9 @@ namespace Majorsilence.Reporting.RdlDesign
 
             using (DataSourcePassword dlg = new DataSourcePassword())
             {
+#pragma warning disable MFB001 // the engine has no way to wait for the answer
                 DialogResult rc = dlg.ShowDialog();
+#pragma warning restore MFB001
                 bGotPassword = true;
                 if (rc == DialogResult.OK)
                 {
@@ -365,6 +367,7 @@ namespace Majorsilence.Reporting.RdlDesign
         /// </summary>
         /// <returns>True when it was saved.</returns>
         [Obsolete("Blocks the calling thread. Use FileSaveAsync().")]
+#pragma warning disable MFB001 // blocks, as its remarks say: not for a browser
         public bool FileSave()
         {
             if (!HasFileToSaveTo)
@@ -375,6 +378,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 MessageBox.Show(this, error.Message + "\r\n" + error.StackTrace);
             return error == null;
         }
+#pragma warning restore MFB001
 
         /// <summary>Saves the report where it came from, asking for a file name first when it came from no file.</summary>
         /// <returns>True when it was saved.</returns>
@@ -755,6 +759,7 @@ namespace Majorsilence.Reporting.RdlDesign
         /// </summary>
         /// <returns>True when it was saved.</returns>
         [Obsolete("Blocks the calling thread. Use FileSaveAsAsync().")]
+#pragma warning disable MFB001 // blocks, as its remarks say: not for a browser
         public bool FileSaveAs()
         {
             using SaveFileDialog sfd = SaveDialog();
@@ -771,6 +776,7 @@ namespace Majorsilence.Reporting.RdlDesign
             SavedAs(file, sfd.FileName);
             return true;
         }
+#pragma warning restore MFB001
 
         /// <summary>Saves the report under a name the user chooses.</summary>
         /// <returns>True when it was saved.</returns>
@@ -837,10 +843,14 @@ namespace Majorsilence.Reporting.RdlDesign
         /// (WebAssembly) does not allow.
         /// </summary>
         [Obsolete("Blocks the calling thread. Use ShowDataSourcesDialogAsync().")]
+#pragma warning disable MFB001, MFB002 // blocks, as its remarks say: not for a browser
         public void ShowDataSourcesDialog() => ShowDataSourcesDialog(ShowBlocking).GetAwaiter().GetResult();
+#pragma warning restore MFB001, MFB002
 
         // For the members that block: the dialog has been answered when this returns, so nothing is left to wait for.
+#pragma warning disable MFB001, MFB002 // blocks, as its remarks say: not for a browser
         private Task<DialogResult> ShowBlocking(Form dialog) => Task.FromResult(dialog.ShowDialog(this));
+#pragma warning restore MFB001, MFB002
 
         private async Task ShowDataSourcesDialog(Func<Form, Task<DialogResult>> show)
         {
@@ -904,7 +914,9 @@ namespace Majorsilence.Reporting.RdlDesign
         /// (WebAssembly) does not allow.
         /// </summary>
         [Obsolete("Blocks the calling thread. Use ShowDataSetDialogAsync().")]
+#pragma warning disable MFB001, MFB002 // blocks, as its remarks say: not for a browser
         public void ShowDataSetDialog(string dataSetName = null) => ShowDataSetDialog(dataSetName, ShowBlocking).GetAwaiter().GetResult();
+#pragma warning restore MFB001, MFB002
 
         private async Task ShowDataSetDialog(string dataSetName, Func<Form, Task<DialogResult>> show)
         {

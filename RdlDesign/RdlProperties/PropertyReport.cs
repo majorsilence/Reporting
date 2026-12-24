@@ -4,6 +4,7 @@ using System;
 using System.ComponentModel;            // need this for the properties metadata
 using System.Globalization;
 using System.Text;
+using System.Threading.Tasks;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Design;
 using System.Xml;
@@ -385,49 +386,42 @@ namespace Majorsilence.Reporting.RdlDesign
 
     }
 
-    internal class PropertyReportParameterUIEditor : UITypeEditor
+    internal class PropertyReportParameterUIEditor : DialogPropertyEditor
     {
         // Adding a parameterless constructor to resolve the MissingMethodException
         public PropertyReportParameterUIEditor()
         {
         }
 
-        public override UITypeEditorEditStyle GetEditStyle(ITypeDescriptorContext context)
-        {
-            return UITypeEditorEditStyle.Modal;
-        }
-
-        public override object EditValue(ITypeDescriptorContext context,
-                                        IServiceProvider provider,
-                                        object value)
+        public override async Task<object> EditValueAsync(ITypeDescriptorContext context, IServiceProvider provider, object value)
         {
 
             if ((context == null) || (provider == null))
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Access the Property Browser's UI display service
-            IWindowsFormsEditorService editorService =
-                (IWindowsFormsEditorService)provider.GetService(typeof(IWindowsFormsEditorService));
+            IDialogEditorService editorService =
+                (IDialogEditorService)provider.GetService(typeof(IDialogEditorService));
 
             if (editorService == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Create an instance of the UI editor form
             PropertyReport pr = context.Instance as PropertyReport;
 
             if (pr == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             using (SingleCtlDialog scd = new SingleCtlDialog(pr.DesignCtl, pr.Draw, null, SingleCtlTypeEnum.ReportParameterCtl, null))
             {
                 // Display the UI editor dialog
-                if (editorService.ShowDialog(scd) == DialogResult.OK)
+                if (await editorService.ShowDialogAsync(scd) == DialogResult.OK)
                 {
                     // Return the new property value from the UI editor form
                     return new PropertyReportParameters(pr);
                 }
 
-                return base.EditValue(context, provider, value);
+                return value;
             }
         }
     }
@@ -483,48 +477,41 @@ namespace Majorsilence.Reporting.RdlDesign
 
     }
 
-    internal class PropertyReportCodeUIEditor : UITypeEditor
+    internal class PropertyReportCodeUIEditor : DialogPropertyEditor
     {
         public PropertyReportCodeUIEditor() : base()
         {
         }
 
-        public override UITypeEditorEditStyle GetEditStyle(ITypeDescriptorContext context)
-        {
-            return UITypeEditorEditStyle.Modal;
-        }
-
-        public override object EditValue(ITypeDescriptorContext context,
-                                        IServiceProvider provider,
-                                        object value)
+        public override async Task<object> EditValueAsync(ITypeDescriptorContext context, IServiceProvider provider, object value)
         {
 
             if ((context == null) || (provider == null))
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Access the Property Browser's UI display service
-            IWindowsFormsEditorService editorService =
-                (IWindowsFormsEditorService)provider.GetService(typeof(IWindowsFormsEditorService));
+            IDialogEditorService editorService =
+                (IDialogEditorService)provider.GetService(typeof(IDialogEditorService));
 
             if (editorService == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Create an instance of the UI editor form
             PropertyReport pr = context.Instance as PropertyReport;
 
             if (pr == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             using (SingleCtlDialog scd = new SingleCtlDialog(pr.DesignCtl, pr.Draw, null, SingleCtlTypeEnum.ReportCodeCtl, null))
             {
                 // Display the UI editor dialog
-                if (editorService.ShowDialog(scd) == DialogResult.OK)
+                if (await editorService.ShowDialogAsync(scd) == DialogResult.OK)
                 {
                     // Return the new property value from the UI editor form
                     return new PropertyReportCode(pr);
                 }
 
-                return base.EditValue(context, provider, value);
+                return value;
             }
         }
     }
@@ -587,98 +574,84 @@ namespace Majorsilence.Reporting.RdlDesign
 
     }
 
-    internal class PropertyReportModulesClassesUIEditor : UITypeEditor
+    internal class PropertyReportModulesClassesUIEditor : DialogPropertyEditor
     {
         public PropertyReportModulesClassesUIEditor() : base()
         {
         }
 
-        public override UITypeEditorEditStyle GetEditStyle(ITypeDescriptorContext context)
-        {
-            return UITypeEditorEditStyle.Modal;
-        }
-
-        public override object EditValue(ITypeDescriptorContext context,
-                                        IServiceProvider provider,
-                                        object value)
+        public override async Task<object> EditValueAsync(ITypeDescriptorContext context, IServiceProvider provider, object value)
         {
 
             if ((context == null) || (provider == null))
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Access the Property Browser's UI display service
-            IWindowsFormsEditorService editorService =
-                (IWindowsFormsEditorService)provider.GetService(typeof(IWindowsFormsEditorService));
+            IDialogEditorService editorService =
+                (IDialogEditorService)provider.GetService(typeof(IDialogEditorService));
 
             if (editorService == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Create an instance of the UI editor form
             PropertyReport pr = context.Instance as PropertyReport;
 
             if (pr == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             using (SingleCtlDialog scd = new SingleCtlDialog(pr.DesignCtl, pr.Draw, null, SingleCtlTypeEnum.ReportModulesClassesCtl, null))
             {
                 // Display the UI editor dialog
-                if (editorService.ShowDialog(scd) == DialogResult.OK)
+                if (await editorService.ShowDialogAsync(scd) == DialogResult.OK)
                 {
                     // Return the new property value from the UI editor form
                     return new PropertyReportModulesClasses(pr);
                 }
 
-                return base.EditValue(context, provider, value);
+                return value;
             }
         }
     }
 #endregion
 
     #region XSLFile
-    internal class FileUIEditor : UITypeEditor
+    internal class FileUIEditor : DialogPropertyEditor
     {
         public FileUIEditor()
         {
         }
 
-        public override UITypeEditorEditStyle GetEditStyle(ITypeDescriptorContext context)
-        {
-            return UITypeEditorEditStyle.Modal;
-        }
-
-        public override object EditValue(ITypeDescriptorContext context,
-                                        IServiceProvider provider,
-                                        object value)
+        public override async Task<object> EditValueAsync(ITypeDescriptorContext context, IServiceProvider provider, object value)
         {
 
             if ((context == null) || (provider == null))
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Access the Property Browser's UI display service
-            IWindowsFormsEditorService editorService =
-                (IWindowsFormsEditorService)provider.GetService(typeof(IWindowsFormsEditorService));
+            IDialogEditorService editorService =
+                (IDialogEditorService)provider.GetService(typeof(IDialogEditorService));
 
             if (editorService == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Create an instance of the UI editor form
             PropertyReport pr = context.Instance as PropertyReport;
 
             if (pr == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
                 ofd.Filter = Strings.FileUIEditor_EditValue_XSLFilesFilter;
                 ofd.FilterIndex = 0;
                 ofd.CheckFileExists = true;
-                if (ofd.ShowDialog() == DialogResult.OK)
+                if (await ofd.ShowDialogAsync() == DialogResult.OK)
                 {
                     // Return the new property value from the UI editor form
                     return ofd.FileName;
                 }
 
-                return base.EditValue(context, provider, value);
+                return value;
             }
         }
     }

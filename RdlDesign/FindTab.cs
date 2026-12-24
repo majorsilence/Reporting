@@ -2,6 +2,7 @@
 using System;
 using System.Collections;
 using System.ComponentModel;
+using System.Threading.Tasks;
 using Majorsilence.Forms;
 using Majorsilence.Reporting.RdlDesign.Resources;
 using Majorsilence.Reporting.RdlViewer.Shell;
@@ -120,7 +121,7 @@ namespace Majorsilence.Reporting.RdlDesign
             txtFindR.Focus();
         }
 
-        private void btnGoto_Click(object sender, System.EventArgs e)
+        private async void btnGoto_Click(object sender, System.EventArgs e)
         {
             try
             {
@@ -131,7 +132,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, ex.Message, Strings.FindTab_ShowE_InvalidLN);
+                    await MessageBox.ShowAsync(this, ex.Message, Strings.FindTab_ShowE_InvalidLN);
                 }
 
                 txtLine.Focus();

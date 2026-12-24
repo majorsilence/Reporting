@@ -2,6 +2,7 @@
 using System;
 using System.ComponentModel;            // need this for the properties metadata
 using System.Globalization;
+using System.Threading.Tasks;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Design;
 
@@ -289,52 +290,45 @@ namespace Majorsilence.Reporting.RdlDesign
 
     }
 
-    internal class PropertyAppearanceUIEditor : UITypeEditor
+    internal class PropertyAppearanceUIEditor : DialogPropertyEditor
     {
         public PropertyAppearanceUIEditor()
         {
         }
 
-        public override UITypeEditorEditStyle GetEditStyle(ITypeDescriptorContext context)
-        {
-            return UITypeEditorEditStyle.Modal;
-        }
-
-        public override object EditValue(ITypeDescriptorContext context,
-                                        IServiceProvider provider,
-                                        object value)
+        public override async Task<object> EditValueAsync(ITypeDescriptorContext context, IServiceProvider provider, object value)
         {
 
             if ((context == null) || (provider == null))
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Access the Property Browser's UI display service
-            IWindowsFormsEditorService editorService =
-                (IWindowsFormsEditorService)provider.GetService(typeof(IWindowsFormsEditorService));
+            IDialogEditorService editorService =
+                (IDialogEditorService)provider.GetService(typeof(IDialogEditorService));
 
             if (editorService == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             // Create an instance of the UI editor form
             IReportItem iri = context.Instance as IReportItem;
             if (iri == null)
-                return base.EditValue(context, provider, value);
+                return value;
             PropertyReportItem pre = iri.GetPRI();
 
             PropertyAppearance pf = value as PropertyAppearance;
             if (pf == null)
-                return base.EditValue(context, provider, value);
+                return value;
 
             using (SingleCtlDialog scd = new SingleCtlDialog(pre.DesignCtl, pre.Draw, pre.Nodes, SingleCtlTypeEnum.FontCtl, pf.Names))
             {
                 // Display the UI editor dialog
-                if (editorService.ShowDialog(scd) == DialogResult.OK)
+                if (await editorService.ShowDialogAsync(scd) == DialogResult.OK)
                 {
                     // Return the new property value from the UI editor form
                     return new PropertyAppearance(pre, pf.Names);
                 }
             }
-            return base.EditValue(context, provider, value);
+            return value;
         }
     }
     #region FontStyle
