@@ -509,8 +509,20 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			float bottom = 0;
 			for (int i = 0; i < p.Count; i++)
-				bottom = Math.Max(bottom, p[i].Y + p[i].H);
+				bottom = Math.Max(bottom, BottomOf(p[i]));
 			return bottom;
+		}
+
+		// A line says where it ends on the page, not how tall it is.
+		private static float BottomOf(PageItem pi) => pi is PageLine pl ? Math.Max(pl.Y, pl.Y2) : pi.Y + pi.H;
+
+		// An item without a Height is drawn down to the bottom of what holds it, but a line without
+		// one is level. A table or a matrix without one was given the height of its rows (FinalPass).
+		private static float DesignedBottomOf(ReportItem ri)
+		{
+			float top = ri.Top == null ? 0 : ri.Top.Points;
+			float height = ri.Height != null ? ri.Height.Points : ri is Line ? 0 : ri.HeightOrOwnerHeight;
+			return Math.Max(top, top + height);		// a line may go up from its Top
 		}
 
 		// The height one list instance actually took on the page. HeightOfList only knows about CanGrow
@@ -526,12 +538,11 @@ namespace Majorsilence.Reporting.Rdl
 
 			float designedBottom = 0;
 			foreach (ReportItem ri in _ReportItems.Items)
-				designedBottom = Math.Max(designedBottom,
-					(ri.Top == null ? 0 : ri.Top.Points) + (ri.Height == null ? 0 : ri.Height.Points));
+				designedBottom = Math.Max(designedBottom, DesignedBottomOf(ri));
 
 			float actualBottom = top;
 			for (int i = firstItem; i < p.Count; i++)
-				actualBottom = Math.Max(actualBottom, p[i].Y + p[i].H);
+				actualBottom = Math.Max(actualBottom, BottomOf(p[i]));
 
 			float spaceBelow = Math.Max(0, this.HeightOrOwnerHeight - designedBottom);
 			return Math.Max(height, actualBottom - top + spaceBelow);
@@ -549,9 +560,7 @@ namespace Majorsilence.Reporting.Rdl
 			foreach (Textbox tb in this._GrowList)
 			{
 				float top = (float) (tb.Top == null? 0.0 : tb.Top.Points);
-				height = top + await tb.RunTextCalcHeight(rpt, g, r).ConfigureAwait(false);
-				if (tb.Style != null)
-					height += (await tb.Style.EvalPaddingBottom(rpt, r).ConfigureAwait(false) + await tb.Style.EvalPaddingTop(rpt, r).ConfigureAwait(false));
+				height = top + await tb.RunTextCalcHeight(rpt, g, r).ConfigureAwait(false);	// with its padding
 				defnHeight = Math.Max(height, defnHeight);
 			}
 			wc.CalcHeight = defnHeight;
