@@ -917,11 +917,15 @@ namespace Majorsilence.Reporting.Rdl
 				await GroupEntrySort.SortAsync(rpt, wc.Data, groupEntries).ConfigureAwait(false);
 			}
 
-			// drill down into nested groups
+			// drill down into nested groups, whose sorts can hold an aggregate of the instance around them
 			foreach (GroupEntry ge in groupEntries)
 			{
 				if (ge.NestedGroup.Count > 0)
+				{
+					if (ge.Group != null)	// the top of a recursive group's hierarchy has none
+						wc.Data.CurrentGroups[ge.Group.GetIndex(rpt)] = ge;
 					await SortGroups(rpt, ge.NestedGroup, wc).ConfigureAwait(false);
+				}
 			}
 		}
 
@@ -2003,7 +2007,9 @@ namespace Majorsilence.Reporting.Rdl
 	{
 		// Evaluates each entry's sort expressions once, awaited,
 		// instead of two Task.Run(...).GetResult() hops per comparison. An entry's key depends only on
-		// the entry: the expression is evaluated with that entry as its group's current group, on its first row.
+		// the entry: the expression is evaluated with that entry as its group's current group, on its first
+		// record in data order. A field that varies within the group has that record's value, whatever
+		// order the records inside are printed in; TablixPivot sorts its instances by the same record.
 		internal static async Task SortAsync(Report rpt, Rows data, List<GroupEntry> groupEntries)
 		{
 			var items = new KeyedGroup[groupEntries.Count];
@@ -2012,11 +2018,12 @@ namespace Majorsilence.Reporting.Rdl
 				GroupEntry ge = groupEntries[i];
 				var sortItems = ge.Sort;
 				var keys = new object[sortItems.Count];
+				Row first = FirstInDataOrder(data.Data, ge);
 				for (int k = 0; k < keys.Length; k++)
 				{
 					SortBy sb = (SortBy) sortItems[k];
 					data.CurrentGroups[ge.Group.GetIndex(rpt)] = ge;
-					keys[k] = await sb.SortExpression.Evaluate(rpt, data.Data[ge.StartRow]).ConfigureAwait(false);
+					keys[k] = await sb.SortExpression.Evaluate(rpt, first).ConfigureAwait(false);
 				}
 				items[i] = new KeyedGroup { Entry = ge, Keys = keys, Index = i };
 			}
@@ -2041,6 +2048,17 @@ namespace Majorsilence.Reporting.Rdl
 
 			for (int i = 0; i < items.Length; i++)
 				groupEntries[i] = items[i].Entry;
+		}
+
+		private static Row FirstInDataOrder(List<Row> rows, GroupEntry ge)
+		{
+			Row first = rows[ge.StartRow];
+			for (int i = ge.StartRow + 1; i <= ge.EndRow; i++)
+			{
+				if (rows[i].RowNumber < first.RowNumber)
+					first = rows[i];
+			}
+			return first;
 		}
 
 		// Puts the rows in the order their sorted groups print in. RowNumber, RunningValue and the
