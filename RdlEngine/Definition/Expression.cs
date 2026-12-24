@@ -77,9 +77,9 @@ namespace Majorsilence.Reporting.Rdl
 			ReportLink below = this;	// the link dr was reached from
 			while (dr != null)
 			{
-				// A group's own expressions (group-by, filters, label) cannot hold an aggregate,
-				// but its variables are evaluated in the group's scope and commonly do.
-				if (dr is Grouping && !(below is Variables))
+				// A group's own expressions (group-by, label) cannot hold an aggregate, but its
+				// variables and filters are evaluated in the group's scope and commonly do.
+				if (dr is Grouping && !(below is Variables || below is Filters))
 					p.NoAggregateFunctions = true;
 				else if (dr is TableGroup)
 					grp = ((TableGroup) dr).Grouping;

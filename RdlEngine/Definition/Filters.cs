@@ -106,6 +106,22 @@ namespace Majorsilence.Reporting.Rdl
 			return;
 		}
 
+		/// <summary>
+		/// The filters of a group: the instances of it they keep, in the order given.
+		/// <paramref name="enter"/> makes an instance the current one, so that an aggregate is over
+		/// its rows, and returns its first row.
+		/// </summary>
+		internal async Task<List<T>> ApplyToGroups<T>(Report rpt, List<T> instances, Func<T, Row> enter)
+		{
+			foreach (Filter f in _Items)
+			{
+				if (instances.Count == 0)
+					break;
+				instances = await f.ApplyToGroups(rpt, instances, enter).ConfigureAwait(false);
+			}
+			return instances;
+		}
+
 		internal List<Filter> Items
 		{
 			get { return  _Items; }

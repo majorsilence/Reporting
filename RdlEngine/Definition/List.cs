@@ -213,6 +213,16 @@ namespace Majorsilence.Reporting.Rdl
 				GroupEntrySort.ArrangeRows(wc.Data, wc.Groups);
 			}
 
+			if (_Grouping?.Filters != null)
+			{
+				int index = _Grouping.GetIndex(rpt);
+				wc.Groups = await _Grouping.Filters.ApplyToGroups(rpt, wc.Groups, ge =>
+				{
+					currentGroups[index] = ge;
+					return wc.Data.Data[ge.StartRow];
+				}).ConfigureAwait(false);
+			}
+
 			return;
 		}
 

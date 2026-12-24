@@ -200,6 +200,54 @@ namespace Majorsilence.Reporting.Rdl
                 await ApplyTopBottomFilter(rpt, data).ConfigureAwait(false);
 		}
 
+		// The instances of a group this filter keeps (see Filters.ApplyToGroups).
+		internal async Task<List<T>> ApplyToGroups<T>(Report rpt, List<T> instances, Func<T, Row> enter)
+		{
+			var kept = new List<T>(instances.Count);
+			if (_FilterOperatorSingleRow)
+			{
+				foreach (T instance in instances)
+				{
+					if (await Apply(rpt, enter(instance)).ConfigureAwait(false))
+						kept.Add(instance);
+				}
+				return kept;
+			}
+
+			int count = await TopBottomCount(rpt, enter(instances[0]), instances.Count).ConfigureAwait(false);
+			if (count <= 0)
+				return kept;
+			if (count >= instances.Count)
+				return instances;
+
+			var values = new List<object>(instances.Count);
+			foreach (T instance in instances)
+				values.Add(await _FilterExpression.Evaluate(rpt, enter(instance)).ConfigureAwait(false));
+
+			TypeCode tc = _FilterExpression.GetTypeCode();
+			int direction = _FilterOperator == FilterOperatorEnum.TopN || _FilterOperator == FilterOperatorEnum.TopPercent ? -1 : 1;
+			var ordered = new List<object>(values);
+			ordered.Sort((a, b) => direction * ApplyCompare(tc, a, b));
+			object last = ordered[count - 1];		// what ties with it is kept too
+			for (int i = 0; i < instances.Count; i++)
+			{
+				if (direction * ApplyCompare(tc, values[i], last) <= 0)
+					kept.Add(instances[i]);
+			}
+			return kept;
+		}
+
+		// How many of total a Top/Bottom filter asks for.
+		private async Task<int> TopBottomCount(Report rpt, Row row, int total)
+		{
+			double val = await _FilterValues.Items[0].Expression.EvaluateDouble(rpt, row).ConfigureAwait(false);
+			if (_FilterOperator == FilterOperatorEnum.TopPercent || _FilterOperator == FilterOperatorEnum.BottomPercent)
+				return val >= 100 ? total : (int) (total * (val/100));
+			if (val > 0 && (int) val != val)
+				throw new Exception(string.Format(Strings.Filter_Error_TopNAndBottomNRequireInt, val));
+			return (int) val;
+		}
+
 		private async Task ApplySingleRowFilter(Report rpt, Rows data)
 		{
 			List<Row> ar = data.Data;
