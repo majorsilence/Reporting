@@ -19,6 +19,12 @@ on:
   schedule:
     - cron: '23 17 * * 5'
 
+# One run at a time for each pull request and branch: a new push cancels the run before it.
+# The weekly run is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.pull_request.number || github.ref) || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})

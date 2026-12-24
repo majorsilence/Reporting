@@ -11,6 +11,11 @@ defaults:
   run:
     shell: bash
 
+# One run at a time for each pull request and branch: a new push cancels the run before it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # A release opens a pull request that changes only <Version> in Directory.Build.props; the other jobs
   # skip themselves for it. Their `if` uses !cancelled() so that they still run if this job fails: a job

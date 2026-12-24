@@ -4,7 +4,8 @@ name: Rerun jobs no runner picked up
 # Runner of type hosted even after multiple attempts"), which happens to the macOS jobs when
 # those runners are scarce. Such a run fails without having built or tested anything, so its
 # failed and cancelled jobs are run again, up to two more times. Runs that failed for any other
-# reason are left alone.
+# reason are left alone. So is a mac run that a newer one has replaced: the two share a concurrency
+# group, so running the old one again would cancel the new one.
 
 on:
   workflow_run:
@@ -25,7 +26,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
+          # Release runs have no concurrency group, so a newer one replaces nothing.
+          if [ "$WORKFLOW_NAME" = mac ]; then
+            newer=$(gh api -X GET "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs" \
+                      -f "branch=$HEAD_BRANCH" -f "event=$EVENT" -F per_page=100 |
+                    jq '[.workflow_runs[] | select(.run_number > (env.RUN_NUMBER | tonumber) and .head_repository.full_name == env.HEAD_REPO)] | length')
+            if [ "$newer" != 0 ]; then
+              echo "A newer run has replaced this one; nothing to do."
+              exit 0
+            fi
+          fi
           unacquired=0
           for check in $(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
                            --jq '.jobs[] | select(.conclusion == "cancelled" or .conclusion == "failure") | .id'); do
