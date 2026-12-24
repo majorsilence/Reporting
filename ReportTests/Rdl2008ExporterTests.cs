@@ -1066,6 +1066,26 @@ namespace ReportTests
             Assert.That (columns[1]["Visibility"]["Hidden"].InnerText, Is.EqualTo ("true"));
         }
 
+        // The one row's Visibility and the Details' own come back where each was.
+        [TestCase ("<Visibility><Hidden>=1</Hidden></Visibility>", "")]
+        [TestCase ("", "<Visibility><Hidden>=2</Hidden></Visibility>")]
+        [TestCase ("<Visibility><Hidden>=1</Hidden></Visibility>", "<Visibility><Hidden>=2</Hidden></Visibility>")]
+        public void RoundTrip_VisibilityOfASingleDetailRowIsKept (string row, string details)
+        {
+            var doc = Load (ReportWith (Rdl2010, $@"
+<Table Name=""T""><TableColumns><TableColumn><Width>1in</Width></TableColumn></TableColumns>
+  <Header><TableRows><TableRow><Height>0.25in</Height><TableCells><TableCell><ReportItems><Textbox Name=""H""><Value>h</Value></Textbox></ReportItems></TableCell></TableCells></TableRow></TableRows></Header>
+  <Details><TableRows><TableRow><Height>0.25in</Height><TableCells><TableCell><ReportItems><Textbox Name=""D""><Value>d</Value></Textbox></ReportItems></TableCell></TableCells>{row}</TableRow></TableRows>{details}</Details>
+</Table>"));
+            Rdl2008Exporter.ConvertToTablix (doc);
+            Rdl2008Normalizer.Normalize (doc, null);
+
+            var written = First (doc, "Details");
+            var hidden = new[] { written["TableRows"]["TableRow"], written }.Select (e => e["Visibility"]?["Hidden"].InnerText);
+            // Without a Visibility of its own, the row takes the Details': there is one row to hide.
+            Assert.That (hidden, Is.EqualTo (row == "" ? new[] { "=2", null } : new[] { "=1", details == "" ? null : "=2" }));
+        }
+
         /// <summary>A pivot with a "Sales" heading member above the Year group on the column axis.</summary>
         private static readonly string PivotWithHeading = $@"
 <Tablix Name=""Headed""><DataSetName>Data</DataSetName>

@@ -15,7 +15,8 @@ namespace ReportTests
     /// <summary>
     /// The Visibility of a 2008 Tablix's details group hides a record as a whole, however many rows
     /// the group holds, and those rows keep a Visibility of their own beside it. Both where the engine
-    /// runs the Tablix itself (NativeTablix) and where it is rewritten into a 2005 Table.
+    /// runs the Tablix itself (NativeTablix) and where it is rewritten into a 2005 Table, and for a
+    /// 2005 table saved as a Tablix.
     /// </summary>
     [TestFixture(true)]
     [TestFixture(false)]
@@ -24,6 +25,7 @@ namespace ReportTests
         private const string Ns2005 = "http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition";
         private const string Ns2008 = "http://schemas.microsoft.com/sqlserver/reporting/2008/01/reportdefinition";
         private const string OffHides = "<Visibility><Hidden>=Fields!Off.Value = 1</Hidden></Visibility>";
+        private const string RowHides = "<Visibility><Hidden>=Fields!Off.Value = 2</Hidden></Visibility>";
 
         private readonly bool _native;
 
@@ -129,7 +131,7 @@ namespace ReportTests
         [Test]
         public async Task ARowsOwnVisibility_IsKeptBesideTheGroups([Values] bool grouped)
         {
-            string rows = "<TablixMember /><TablixMember><Visibility><Hidden>=Fields!Off.Value = 2</Hidden></Visibility></TablixMember>";
+            string rows = $"<TablixMember /><TablixMember>{RowHides}</TablixMember>";
             using var report = await Load(Tablix(grouped, Details(OffHides, rows)), ("a", "RED", 1), ("a", "BLUE", 0), ("a", "GREEN", 2));
 
             Assert.That(await Printed(report), Is.EqualTo(Around(grouped, "BLUE", "note BLUE", "GREEN")));
@@ -195,45 +197,96 @@ namespace ReportTests
             Assert.That(new[] { "RED", "BLUE", "GREEN" }.Where(n => text.Contains(n)), Is.EqualTo(new[] { "BLUE" }));
         }
 
-        // Saving a 2005 table in the 2008 format does not change what it prints, nor where.
-        [Test]
-        public async Task ATableSavedAsATablix_PrintsAsItDid([Values] bool grouped)
+        private static string TableRow(string name, string value, string visibility = "") =>
+            $@"<TableRow><Height>20pt</Height><TableCells><TableCell><ReportItems>
+                 <Textbox Name=""{name}""><Value>{value}</Value></Textbox>
+               </ReportItems></TableCell></TableCells>{visibility}</TableRow>";
+
+        // A 2005 table: a title and a total around the details, with a group between them or not.
+        // Bare, it is the details alone.
+        private static string Table(bool grouped, string detailRows, string details, bool bare = false)
         {
-            static string Row(string name, string value, string visibility = "") =>
-                $@"<TableRow><Height>20pt</Height><TableCells><TableCell><ReportItems>
-                     <Textbox Name=""{name}""><Value>{value}</Value></Textbox>
-                   </ReportItems></TableCell></TableCells>{visibility}</TableRow>";
             string group = $@"<TableGroups><TableGroup>
                   <Grouping Name=""G""><GroupExpressions><GroupExpression>=Fields!K.Value</GroupExpression></GroupExpressions></Grouping>
-                  <Header><TableRows>{Row("Head", "=\"HEAD \" &amp; Fields!K.Value")}</TableRows></Header>
-                  <Footer><TableRows>{Row("Foot", "=\"FOOT \" &amp; Fields!K.Value")}</TableRows></Footer>
+                  <Header><TableRows>{TableRow("Head", "=\"HEAD \" &amp; Fields!K.Value")}</TableRows></Header>
+                  <Footer><TableRows>{TableRow("Foot", "=\"FOOT \" &amp; Fields!K.Value")}</TableRows></Footer>
                 </TableGroup></TableGroups>";
-            string rdl = Report(Ns2005, $@"<Table Name=""T"">
+            return Report(Ns2005, $@"<Table Name=""T"">
                 <DataSetName>Data</DataSetName><Top>0pt</Top><Left>0pt</Left><Width>200pt</Width><Height>120pt</Height>
                 <TableColumns><TableColumn><Width>200pt</Width></TableColumn></TableColumns>
-                <Header><TableRows>{Row("Title", "TITLE")}</TableRows></Header>{(grouped ? group : "")}
-                <Details><TableRows>{Row("Name", "=Fields!V.Value")}{Row("Note", "=\"note \" &amp; Fields!V.Value",
-                    "<Visibility><Hidden>=Fields!Off.Value = 2</Hidden></Visibility>")}</TableRows>{OffHides}</Details>
-                <Footer><TableRows>{Row("Total", "TOTAL")}</TableRows></Footer>
+                {(bare ? "" : $"<Header><TableRows>{TableRow("Title", "TITLE")}</TableRows></Header>")}{(grouped ? group : "")}
+                <Details><TableRows>{detailRows}</TableRows>{details}</Details>
+                {(bare ? "" : $"<Footer><TableRows>{TableRow("Total", "TOTAL")}</TableRows></Footer>")}
               </Table>");
+        }
+
+        private static string SavedAs2008(string rdl)
+        {
             var doc = new XmlDocument();
             doc.LoadXml(rdl.Replace(Ns2005, Ns2008));
             Assert.That(Rdl2008Exporter.ConvertToTablix(doc), Is.EqualTo(1));
+            return doc.OuterXml;
+        }
 
+        // Saving a 2005 table in the 2008 format does not change what it prints, nor where.
+        private async Task AssertPrintsTheSameOnceSaved(string rdl, bool where = true)
+        {
+            string saved = SavedAs2008(rdl);
             for (int count = 1; count <= 14; count++)     // the pages break at every place in the records
             {
                 var records = Enumerable.Range(0, count).Select(i => (i < 6 ? "a" : "b", "row " + i, i % 4 == 0 || i == count - 1 ? 1 : i % 4 == 3 ? 2 : 0)).ToArray();
                 using var before = await Load(rdl, records);
-                using var after = await Load(doc.OuterXml, records);
+                using var after = await Load(saved, records);
 
                 Assert.That(await Layout(after), Is.EqualTo(await Layout(before)), $"{count} records");
             }
 
-            static async Task<string[]> Layout(Report report)
+            async Task<string[]> Layout(Report report)
             {
                 using var pages = await report.BuildPages();
-                return Texts(pages).Select(t => $"page {t.Page} {t.Text.Text} at {t.Text.X:0.##},{t.Text.Y:0.##}").ToArray();
+                return Texts(pages).Select(t => t.Text.Text + (where ? $" on page {t.Page} at {t.Text.X:0.##},{t.Text.Y:0.##}" : "")).ToArray();
             }
+        }
+
+        [Test]
+        public Task ATableSavedAsATablix_PrintsAsItDid([Values] bool grouped) =>
+            AssertPrintsTheSameOnceSaved(Table(grouped,
+                TableRow("Name", "=Fields!V.Value") + TableRow("Note", "=\"note \" &amp; Fields!V.Value", RowHides), OffHides));
+
+        // A single detail row had no member of its own to keep its Visibility on: hidden rows printed.
+        // Bare, the table is one cell, which reads back as a List unless the row has that member.
+        [Test]
+        public Task ATableOfOneDetailRow_SavedAsATablix_PrintsAsItDid([Values] bool grouped, [Values] bool bare,
+            [Values] bool detailsHideToo) =>
+            AssertPrintsTheSameOnceSaved(Table(grouped, TableRow("Name", "=Fields!V.Value", RowHides), detailsHideToo ? OffHides : "", bare));
+
+        // The details' own grouping prints one row for each of its values, not one for each record. (It is
+        // read back as a group of the table, which can break the page a row later before a footer.)
+        [Test]
+        public Task ATableOfOneGroupedDetailRow_SavedAsATablix_PrintsAsItDid([Values] bool grouped) =>
+            AssertPrintsTheSameOnceSaved(Table(grouped, TableRow("Name", "=Fields!V.Value", RowHides),
+                @"<Grouping Name=""ByName""><GroupExpressions><GroupExpression>=Left(Fields!V.Value, 5)</GroupExpression></GroupExpressions></Grouping>"), where: false);
+
+        [Test]
+        public async Task ASavedRow_IsHiddenByItsOwnVisibilityAndByTheDetails([Values] bool detailsHideToo)
+        {
+            string rdl = SavedAs2008(Table(false, TableRow("Name", "=Fields!V.Value", RowHides), detailsHideToo ? OffHides : ""));
+            using var report = await Load(rdl, ("a", "RED", 1), ("a", "BLUE", 0), ("a", "GREEN", 2));
+
+            Assert.That(await Printed(report), Is.EqualTo(Around(false, detailsHideToo ? new[] { "BLUE" } : new[] { "RED", "BLUE" })));
+        }
+
+        // A drill-down: the rows are hidden until their heading is clicked.
+        [Test]
+        public async Task ASavedRow_KeepsItsToggleItem()
+        {
+            string toggled = "<Visibility><Hidden>true</Hidden><ToggleItem>Title</ToggleItem></Visibility>";
+            using var report = await Load(SavedAs2008(Table(false, TableRow("Name", "=Fields!V.Value", toggled), "")), ("a", "RED", 0), ("a", "BLUE", 0));
+            var pages = await report.BuildPages();
+            Assert.That(Lines(pages), Is.EqualTo(Around(false)));
+
+            report.Toggle(Texts(pages).Single(t => t.Text.Text == "TITLE").Text.ToggleKey);
+            Assert.That(Lines(await report.BuildPages()), Is.EqualTo(Around(false, "RED", "BLUE")));
         }
     }
 }

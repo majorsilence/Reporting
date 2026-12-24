@@ -783,10 +783,18 @@ namespace Majorsilence.Reporting.Rdl
                     var sorting = Child (details, "Sorting");
                     if (sorting != null)
                         member.AppendChild (BuildSortExpressions (doc, ns, sorting));
+                    // A single row is the group's member itself. One that hides by itself is a member
+                    // inside it instead: that keeps its Visibility apart from the Details' own, and a
+                    // one-cell table from reading back as a List, which has neither. Not in a group
+                    // with expressions, where a static member is a heading: the row is the group's only
+                    // one, so hiding the group hides it.
                     var visibility = Child (details, "Visibility");
+                    var rowVisibility = rowMembers.Count == 1 ? Child (rowMembers[0], "Visibility") : null;
+                    if (detailsGrouping != null)
+                        visibility ??= rowVisibility;
                     if (visibility != null)
                         member.AppendChild (visibility.CloneNode (true));
-                    if (rowMembers.Count > 1) {
+                    if (rowMembers.Count > 1 || (rowVisibility != null && detailsGrouping == null)) {
                         var nested = El (doc, ns, "TablixMembers");
                         rowMembers.ForEach (m => nested.AppendChild (m));
                         member.AppendChild (nested);
