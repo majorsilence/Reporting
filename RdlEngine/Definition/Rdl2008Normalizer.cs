@@ -736,8 +736,9 @@ namespace Majorsilence.Reporting.Rdl
             var groupedPlan = PlanGroupedRows (rowHierarchy, rows.Count);
             List<RowPlacement> placements = null;
             List<XmlElement> rowMembers = null;
+            XmlElement detailsMember = null;
             if (groupedPlan == null) {
-                placements = ClassifyRows (rowHierarchy, rows.Count, name, rl, out rowMembers);
+                placements = ClassifyRows (rowHierarchy, rows.Count, name, rl, out rowMembers, out detailsMember);
                 if (placements == null)
                     return null;
             }
@@ -804,6 +805,7 @@ namespace Majorsilence.Reporting.Rdl
             // is neither what the report asked for nor what SSRS shows.
             AppendSection (table, doc, ns, "Details", rows, placements, rowMembers, RowPlacement.Detail,
                 sorting: sortExpressions == null ? null : BuildSorting (doc, ns, sortExpressions));
+            AppendDetailsVisibility (FindChild (table, "Details"), detailsMember);
             AppendSection (table, doc, ns, "Footer", rows, placements, rowMembers, RowPlacement.Footer);
 
             return table;
@@ -1146,6 +1148,7 @@ namespace Majorsilence.Reporting.Rdl
             if (details != null) {
                 if (detailSort != null)
                     details.AppendChild (BuildSorting (doc, ns, detailSort));
+                AppendDetailsVisibility (details, innermost.DetailsMember);
                 table.AppendChild (details);
             }
 
@@ -1173,6 +1176,18 @@ namespace Majorsilence.Reporting.Rdl
                 tableGroups.AppendChild (tableGroup);
             }
             table.AppendChild (tableGroups);
+        }
+
+        /// <summary>
+        /// A details group with members of its own hides a record as a whole, beside what each of
+        /// those rows hides by itself: that is the Visibility of a Table's Details. (A group without
+        /// members is its one row, and hides as that row.)
+        /// </summary>
+        private static void AppendDetailsVisibility (XmlElement details, XmlElement detailsMember)
+        {
+            var visibility = FindChild (detailsMember, "TablixMembers") == null ? null : FindChild (detailsMember, "Visibility");
+            if (visibility != null)
+                details?.AppendChild (visibility.CloneNode (true));
         }
 
         /// <summary>
@@ -1281,14 +1296,16 @@ namespace Majorsilence.Reporting.Rdl
         /// Leaf members correspond to rows one-for-one, in document order. Anything inside a group
         /// repeats per record and so is detail -- which is what makes a "card" layout work, where
         /// a Details group nests a stack of static rows. Static members outside any group are
-        /// header before the detail rows and footer after them.
+        /// header before the detail rows and footer after them. detailsMember is the details group
+        /// that holds every detail row, or null where they are not all one group's.
         /// </remarks>
         private static List<RowPlacement> ClassifyRows (XmlElement hierarchy, int rowCount, string tablixName, ReportLog rl,
-            out List<XmlElement> members)
+            out List<XmlElement> members, out XmlElement detailsMember)
         {
             var placements = new List<RowPlacement> ();
             var leafMembers = new List<XmlElement> ();
             var seenDetail = false;
+            XmlElement details = null;
 
             void Walk (XmlElement memberList, bool insideGroup)
             {
@@ -1296,6 +1313,8 @@ namespace Majorsilence.Reporting.Rdl
                     var group = FindChild (member, "Group");
                     var nested = FindChild (member, "TablixMembers");
                     var inGroup = insideGroup || group != null;
+                    if (group != null && FindChild (group, "GroupExpressions") == null)
+                        details ??= member;
 
                     if (nested != null) {
                         Walk (nested, inGroup);
@@ -1322,10 +1341,13 @@ namespace Majorsilence.Reporting.Rdl
                 rl?.LogError (8, $"Tablix '{tablixName}' has {rowCount} row(s) but {placements.Count} " +
                     "row hierarchy leaf member(s); its layout is not supported yet and it was ignored.");
                 members = null;
+                detailsMember = null;
                 return null;
             }
 
             members = leafMembers;
+            detailsMember = details != null && LeafCount (details) == placements.FindAll (p => p == RowPlacement.Detail).Count
+                ? details : null;
             return placements;
         }
 
