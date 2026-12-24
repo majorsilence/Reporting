@@ -205,7 +205,10 @@ namespace Majorsilence.Reporting.RdlViewer
 
             try
             {
-                await viewer.SetSourceFile(new Uri((await PickedFiles.LocalPathsAsync(dialog))[0]));
+                Uri previous = viewer.SourceFile;
+                Uri file = new Uri((await PickedFiles.LocalPathsAsync(dialog))[0]);
+                try { await viewer.SetSourceFile(file); }
+                finally { PickedFiles.Release(previous); }
                 await viewer.EnsureRendered();
             }
             catch (Exception) when (viewer.State == ViewerState.Error)

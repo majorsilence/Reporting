@@ -793,7 +793,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				}
 				else
 				{
-					mc.SourceRdl = rdl;
+					await mc.RdlEditor.SetRdlTextAsync(rdl);
 					mc.Viewer.ReportName = mc.Title = Strings.RdlDesigner_CreateMDIChild_Untitled;
 				}
 				mc.ShowEditLines(this._ShowEditLines);

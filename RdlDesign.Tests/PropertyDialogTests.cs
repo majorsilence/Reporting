@@ -166,6 +166,29 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
         }
 
         [Test]
+        public async Task RowValuesThatCannotBeRead_StayInTheReport()
+        {
+            string report = DialogOutputTests.Report.Replace("</Fields>",
+                "</Fields><Rows><Row><Region>East</Region><Total>many</Total></Row><Row><Region>West</Region><Total>few</Total></Row></Rows>");
+            using RdlUserControl designer = Designer(report);
+            Task call = designer.ShowDataSetDialogAsync("Sales");
+            var dialog = Shown<PropertyDialog>();
+            Get<SidePages>(dialog, "tcProps").SelectedIndex = Get<List<UserControl>>(dialog, "_TabPanels").FindIndex(t => t is DataSetRowsCtl);
+            Answer("No");
+
+            // one is put right, the other left alone
+            Get<System.Data.DataTable>(Tab<DataSetRowsCtl>(dialog), "_DataTable").Rows[1]["Total"] = 7;
+            Get<Button>(dialog, "bOK").PerformClick();
+            HeadlessRenderer.PumpUntil(() => call.IsCompleted);
+            await call;
+
+            var saved = new XmlDocument();
+            saved.LoadXml(designer.GetRdlText());
+            Assert.That(saved.SelectNodes("//*[local-name()='Row']/*[local-name()='Total']").Cast<XmlNode>().Select(n => n.InnerText),
+                Is.EqualTo(new[] { "many", "7" }));
+        }
+
+        [Test]
         public void TheSelectedItem_ShowsItsPropertiesWithoutBlocking()
         {
             using RdlUserControl designer = Designer(DialogOutputTests.Report);

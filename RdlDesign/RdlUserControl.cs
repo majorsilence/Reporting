@@ -176,9 +176,8 @@ namespace Majorsilence.Reporting.RdlDesign
         }
         public void OpenFile(Uri filePath)
         {
-            string error = LoadReport(filePath, null);
-            if (error != null)
-                _ = MessageBox.ShowAsync(this, error);
+            if (LoadReport(filePath, null) is (var error, var caption))
+                _ = MessageBox.ShowAsync(this, error, caption);
         }
 
         /// <summary>
@@ -208,11 +207,28 @@ namespace Majorsilence.Reporting.RdlDesign
             get { return _SourceFile; }
             set
             {
-                _SourceFile = value;
-                string rdl = GetRdlSource();
-                this.rdlEditPreview1.SetRdlText(rdl == null ? "" : rdl);
-                ReportLoaded();
+                string error = LoadSourceFile(value);
+                if (error != null)
+                    _ = MessageBox.ShowAsync(this, error, Strings.RdlEditPreview_Show_Report);
             }
+        }
+
+        // Shows a file's report. Returns what is wrong with its RDL, which is then shown as text, or null.
+        private string LoadSourceFile(Uri file)
+        {
+            Uri previous = _SourceFile;
+            _SourceFile = file;
+            string error = LoadSourceRdl(GetRdlSource() ?? "");
+            if (previous != file)
+                PickedFiles.Release(previous);
+            return error;
+        }
+
+        private string LoadSourceRdl(string rdl)
+        {
+            string error = rdlEditPreview1.LoadRdlText(rdl);
+            ReportLoaded();
+            return error;
         }
 
         private string GetRdlSource()
@@ -399,9 +415,11 @@ namespace Majorsilence.Reporting.RdlDesign
             if (!HasFileToSaveTo)
                 return FileSaveAs();
 
-            Exception error = WriteReport(SourceFile);
+            Exception error = WriteReport(SourceFile, GetRdlText());
             if (error != null)
                 MessageBox.Show(this, error.Message + "\r\n" + error.StackTrace);
+            else
+                Modified = false;
             return error == null;
         }
 #pragma warning restore MFB001
@@ -416,27 +434,28 @@ namespace Majorsilence.Reporting.RdlDesign
             if (!HasFileToSaveTo)
                 return await FileSaveAsAsync();
 
-            Exception error = WriteReport(SourceFile);
+            Exception error = WriteReport(SourceFile, GetRdlText());
             if (error != null)
                 await MessageBox.ShowAsync(this, error.Message + "\r\n" + error.StackTrace);
+            else
+                Modified = false;
             return error == null;
         }
 
         private bool HasFileToSaveTo => SourceFile != null && SourceFile.LocalPath != "" && !PickedFiles.IsCopy(SourceFile);
 
-        // Writes the report to a file, after which it has no unsaved changes. Returns why it could not, or null.
-        private Exception WriteReport(Uri file)
+        // Writes a report to a file. Returns why it could not, or null.
+        private static Exception WriteReport(Uri file, string rdl)
         {
             try
             {
                 using (var writer = new StreamWriter(file.LocalPath))
-                    writer.Write(GetRdlText());
+                    writer.Write(rdl);
             }
             catch (Exception ex)
             {
                 return ex;
             }
-            this.Modified = false;
             return null;
         }
 
@@ -476,42 +495,44 @@ namespace Majorsilence.Reporting.RdlDesign
         }
 
 
-        // Loads a report into the control, from its file or from RDL text. Returns why it could not be, or null.
-        private string LoadReport(Uri file, string rdl)
+        // Loads a report into the control, from its file or from RDL text. Returns what to tell the user when it
+        // could not be, or could only be shown as text; or null.
+        private (string Error, string Caption)? LoadReport(Uri file, string rdl)
         {
             try
             {
+                string invalid;
                 Viewer.GetDataSourceReferencePassword = _GetPassword;
                 if (file != null)
                 {
                     Viewer.Folder = Path.GetDirectoryName(file.LocalPath);
-                    SourceFile = file;
+                    invalid = LoadSourceFile(file);
                     Text = Path.GetFileName(file.LocalPath);
                     Viewer.Folder = Path.GetDirectoryName(file.LocalPath);
                     Viewer.ReportName = Path.GetFileNameWithoutExtension(file.LocalPath);
                 }
                 else
                 {
+                    PickedFiles.Release(_SourceFile);
                     _SourceFile = null;     // or Save would write the new report over the one that was open
-                    SourceRdl = rdl;
+                    invalid = LoadSourceRdl(rdl);
                     Viewer.ReportName = Text = Strings.RdlDesigner_CreateMDIChild_Untitled;
                 }
 
                 ShowEditLines(true);
                 ShowPreviewWaitDialog(true);
-                return null;
+                return invalid == null ? null : (invalid, Strings.RdlEditPreview_Show_Report);
             }
             catch (Exception ex)
             {
-                return ex.Message;
+                return (ex.Message, "");
             }
         }
 
         private async Task LoadReportAsync(Uri file, string rdl)
         {
-            string error = LoadReport(file, rdl);
-            if (error != null)
-                await MessageBox.ShowAsync(this, error);
+            if (LoadReport(file, rdl) is (var error, var caption))
+                await MessageBox.ShowAsync(this, error, caption);
         }
 
         public void ShowEditLines(bool bShow)
@@ -797,12 +818,13 @@ namespace Majorsilence.Reporting.RdlDesign
                 return false;
 
             var file = new Uri(sfd.FileName);
-            Exception error = WriteReport(file);
+            Exception error = WriteReport(file, GetRdlText());
             if (error != null)
             {
                 MessageBox.Show(this, error.Message + "\r\n" + error.StackTrace);
                 return false;
             }
+            Modified = false;
             SavedAs(file, sfd.FileName);
             return true;
         }
@@ -818,7 +840,8 @@ namespace Majorsilence.Reporting.RdlDesign
 
             bool hasPath = Path.IsPathRooted(sfd.FileName);
             var file = new Uri(hasPath ? sfd.FileName : PickedFiles.NewCopyPath(sfd.FileName));
-            Exception error = WriteReport(file);
+            string rdl = GetRdlText();
+            Exception error = WriteReport(file, rdl);
             if (error == null && !hasPath)
             {
                 try
@@ -830,14 +853,16 @@ namespace Majorsilence.Reporting.RdlDesign
                 catch (Exception ex)
                 {
                     error = ex;
-                    Modified = true;        // only the copy was written
                 }
             }
             if (error != null)
             {
+                PickedFiles.Release(file);
                 await MessageBox.ShowAsync(this, error.Message + "\r\n" + error.StackTrace);
                 return false;
             }
+            if (GetRdlText() == rdl)        // not changed while the file chosen was being written
+                Modified = false;
             SavedAs(file, sfd.FileName);
             return true;
         }
@@ -856,7 +881,10 @@ namespace Majorsilence.Reporting.RdlDesign
         private void SavedAs(Uri file, string title)
         {
             Text = title;
+            Uri previous = _SourceFile;
             _SourceFile = file;
+            if (previous != file)
+                PickedFiles.Release(previous);
         }
 
         /// <summary>

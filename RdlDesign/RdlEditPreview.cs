@@ -983,6 +983,25 @@ namespace Majorsilence.Reporting.RdlDesign
 		/// </summary>
 		public void SetRdlText(string text)
 		{
+			string error = LoadRdlText(text);
+			if (error != null)
+				_ = MessageBox.ShowAsync(this, error, Strings.RdlEditPreview_Show_Report);
+		}
+
+		/// <summary>Does what <see cref="SetRdlText"/> does, and waits until the user has read that the text is no report.</summary>
+		public async Task SetRdlTextAsync(string text)
+		{
+			string error = LoadRdlText(text);
+			if (error != null)
+				await MessageBox.ShowAsync(this, error, Strings.RdlEditPreview_Show_Report);
+		}
+
+		/// <summary>
+		/// Loads a report. Text the design surface cannot show is loaded into the RDL text view; returns why, or null.
+		/// </summary>
+		internal string LoadRdlText(string text)
+		{
+			string error = null;
 			if (_CurrentTab == DesignTabs.Design)
 			{
 				try
@@ -993,7 +1012,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				}
 				catch (Exception e)
 				{
-					_ = MessageBox.ShowAsync(this, e.Message, Strings.RdlEditPreview_Show_Report);
+					error = e.Message;
 					LoadTextToScintilla(text);
 					tcEHP.SelectedIndex = (int)DesignTabs.Edit;	// Force current tab to edit syntax
 					_DesignChanged = DesignTabs.Edit;
@@ -1008,6 +1027,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			// tab; it renders when it is next needed.
 			rdlPreview.SourceRdlNoLoad = string.IsNullOrEmpty(text) ? null : text;
 			modified = false;
+			return error;
 		}
 
 		// SetTextToScintilla only resets the editor's save point and undo history on the first text it

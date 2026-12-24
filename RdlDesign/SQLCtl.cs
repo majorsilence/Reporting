@@ -165,6 +165,8 @@ namespace Majorsilence.Reporting.RdlDesign
                 if (node.Parent.Parent == null)
                 {	// select table; generate full select for table
                     await ExpandTableAsync(node);	// make sure we've obtained the columns
+                    if (node.FirstNode.Text == "")      // we could not; the user has been told
+                        return;
 
                     StringBuilder sb = new StringBuilder("SELECT ");
                     TreeNode next = (TreeNode)node.FirstNode;

@@ -244,6 +244,7 @@ namespace Majorsilence.Reporting.RdlDesign
         private async Task<bool> FileSave(Uri file, string rdl, SaveFileDialog chosen = null)
         {
             bool bOK = true;
+            string saved = rdl;
             try
             {
                 rdl = await doPossibleEncryption(file, rdl);
@@ -270,7 +271,7 @@ namespace Majorsilence.Reporting.RdlDesign
                 await MessageBox.ShowAsync(this, ae.Message + "\r\n" + ae.StackTrace);
                 //				statusBar.Text = "Save of file '" + curFileName + "' failed";
             }
-            if (bOK)
+            if (bOK && GetRdlText() == saved)       // not changed while it was being saved
                 this.Modified = false;
             return bOK;
         }
@@ -388,9 +389,13 @@ namespace Majorsilence.Reporting.RdlDesign
                 string rdl = GetRdlText();
                 bool hasPath = Path.IsPathRooted(sfd.FileName);
                 string path = hasPath ? sfd.FileName : PickedFiles.NewCopyPath(sfd.FileName);
-                if (await FileSave(new Uri(path), rdl, hasPath ? null : sfd))
+                if (!await FileSave(new Uri(path), rdl, hasPath ? null : sfd))
+                    PickedFiles.Release(new Uri(path));
+                else
                 {	// Save was successful
                     _SourceFile = new Uri(path);
+                    if (file != _SourceFile)
+                        PickedFiles.Release(file);
 					DrawCtl.Folder = Path.GetDirectoryName(path);
                     Title = Path.GetFileName(path);     // the report is now called after its new file
                     return true;
@@ -428,18 +433,27 @@ namespace Majorsilence.Reporting.RdlDesign
             get { return _SourceFile; }
         }
         
+        int _Load;                          // counts the calls of SetSourceFileAsync
+
+        /// <summary>
+        /// Opens a report. The document keeps the one it has until the new one has been read, passkey and all; when
+        /// another is opened meanwhile, that one stays.
+        /// </summary>
         public async Task SetSourceFileAsync(Uri file)
         {
-            _SourceFile = file;
+            int load = ++_Load;
+            string rdl = await GetRdlSourceAsync(file);
+            if (load != _Load)
+                return;
 
-            string rdl = await GetRdlSourceAsync();
-             this.rdlDesigner.SetRdlText(rdl == null ? "" : rdl);
+            _SourceFile = file;
+            await this.rdlDesigner.SetRdlTextAsync(rdl);
         }
 
-        private async Task<string> doPossibleDecryption(String rdl)
+        private async Task<string> doPossibleDecryption(Uri file, String rdl)
         {
 
-            if (Path.GetExtension(_SourceFile.LocalPath).Equals(".encrypted"))
+            if (Path.GetExtension(file.LocalPath).Equals(".encrypted"))
             {
                 
                 try
@@ -463,13 +477,13 @@ namespace Majorsilence.Reporting.RdlDesign
             set { this.rdlDesigner.SetRdlText(value); }
         }
 
-        private async Task<string> GetRdlSourceAsync()
+        private async Task<string> GetRdlSourceAsync(Uri file)
         {
             StreamReader fs = null;
             string prog = null;
             try
             {
-                fs = new StreamReader(_SourceFile.LocalPath);
+                fs = new StreamReader(file.LocalPath);
                 prog = await fs.ReadToEndAsync();
             }
             finally
@@ -478,7 +492,7 @@ namespace Majorsilence.Reporting.RdlDesign
                     fs.Close();
             }
 
-            prog = await doPossibleDecryption(prog);
+            prog = await doPossibleDecryption(file, prog);
 
             return prog;
         }
@@ -595,6 +609,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
             CloseConfirmed = true;
             _IsClosed = true;
+            PickedFiles.Release(_SourceFile);
             if (Closed != null)
                 Closed(this, EventArgs.Empty);
             return true;

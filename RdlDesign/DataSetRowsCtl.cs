@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Collections;
+using System.Linq;
 using System.ComponentModel;
 using System.Data;
 using Majorsilence.Forms;
@@ -80,17 +81,33 @@ namespace Majorsilence.Reporting.RdlDesign
                     Majorsilence.Reporting.Rdl.DataType.GetStyleType(type);
 				_DataTable.Columns.Add(new DataColumn(name,t));
 			}
+			_DataTable.ColumnChanged += (sender, e) =>
+			{
+				if (e.ProposedValue != null && e.ProposedValue != DBNull.Value)
+					_unreadValues.Remove((e.Row, e.Column.ColumnName));
+			};
 		}
 
-		// Values PopulateRows could not read. It runs in the constructor, where nothing can be asked: they are shown
-		// with the tab, one by one for as long as the user wants to see them.
+		// Values PopulateRows could not read. It also runs in the constructor, where nothing can be asked: they are
+		// shown with the tab, each once and one by one for as long as the user wants to see them.
 		private readonly List<string> _rowErrors = new List<string>();
+		private readonly HashSet<string> _shownErrors = new HashSet<string>();
+		private bool _loaded;
+
+		// The text of those values, by row and column. Their cells are empty, but the report keeps the text unless
+		// the user puts another value there.
+		private readonly Dictionary<(DataRow Row, string Column), string> _unreadValues = new Dictionary<(DataRow Row, string Column), string>();
 
 		protected override async void OnLoad(EventArgs e)
 		{
 			base.OnLoad(e);
+			_loaded = true;
+			await ShowRowErrorsAsync();
+		}
 
-			string[] errors = _rowErrors.ToArray();
+		private async Task ShowRowErrorsAsync()
+		{
+			string[] errors = _rowErrors.Where(_shownErrors.Add).ToArray();
 			_rowErrors.Clear();
 			foreach (string error in errors)
 			{
@@ -103,12 +120,16 @@ namespace Majorsilence.Reporting.RdlDesign
 		private void PopulateRows(XmlNode rows)
 		{
 			object[] rowValues = new object[_DataTable.Columns.Count];
+			var unread = new List<(string Column, string Text)>();
+			_rowErrors.Clear();
+			_unreadValues.Clear();
 
             foreach (XmlNode rNode in rows.ChildNodes)
 			{
 				if (rNode.Name != "Row")
 					continue;
 				int col=0;
+				unread.Clear();
 				bool bBuiltRow=false;	// if all columns will be null we won't add the row
 				foreach (DataColumn dc in _DataTable.Columns)
 				{
@@ -148,12 +169,17 @@ namespace Majorsilence.Reporting.RdlDesign
                         {
                             _rowErrors.Add(string.Format(Strings.DataSetRowsCtl_ShowB_UnableConvert, dc.DataType, dNode.InnerText, e.Message));
                             rowValues[col] = null;  // the column takes only its own type
+                            unread.Add((dc.ColumnName, dNode.InnerText));
                         }
                     }
 					col++;
 				}
 				if (bBuiltRow)
-					_DataTable.Rows.Add(rowValues);
+				{
+					DataRow added = _DataTable.Rows.Add(rowValues);
+					foreach (var (column, text) in unread)
+						_unreadValues[(added, column)] = text;
+				}
 			}
 		}		
 
@@ -227,9 +253,18 @@ namespace Majorsilence.Reporting.RdlDesign
 			// Loop thru all the columns in a row and swap the data
 			for (int ci=0; ci < _DataTable.Columns.Count; ci++)
 			{
+				string column = _DataTable.Columns[ci].ColumnName;
+				_unreadValues.Remove((tdr, column), out string tText);
+				_unreadValues.Remove((fdr, column), out string fText);
+
 				object save = tdr[ci];
 				tdr[ci] = fdr[ci];
 				fdr[ci] = save;
+
+				if (fText != null)
+					_unreadValues[(tdr, column)] = fText;
+				if (tText != null)
+					_unreadValues[(fdr, column)] = tText;
 			}
 			return;
 		}
@@ -308,10 +343,13 @@ namespace Majorsilence.Reporting.RdlDesign
 				bool bRowBuilt=false;
 				foreach (DataColumn dc in _DataTable.Columns)
 				{
-					if (dr[dc] == DBNull.Value)
-						continue;
                     string val;
-                    if (dc.DataType == typeof(DateTime))
+                    if (dr[dc] == DBNull.Value)
+                    {
+                        if (!_unreadValues.TryGetValue((dr, dc.ColumnName), out val))
+                            continue;
+                    }
+                    else if (dc.DataType == typeof(DateTime))
                     {
                         val = Convert.ToString(dr[dc], 
                             System.Globalization.DateTimeFormatInfo.InvariantInfo);
@@ -331,7 +369,7 @@ namespace Majorsilence.Reporting.RdlDesign
 			return rows;
 		}
 
-		private void DataSetRowsCtl_VisibleChanged(object sender, System.EventArgs e)
+		private async void DataSetRowsCtl_VisibleChanged(object sender, System.EventArgs e)
 		{
 			if (!DidFieldsChange())		// did the structure of the fields change
 				return;
@@ -344,6 +382,9 @@ namespace Majorsilence.Reporting.RdlDesign
 			PopulateRows(rows);				// repopulate the datatable
 
 			this.dgRows.DataSource = _DataTable;	// this recreates the datatable so reset grid
+
+			if (_loaded && Visible)
+				await ShowRowErrorsAsync();
 		}
 
 		private void bClear_Click(object sender, System.EventArgs e)
