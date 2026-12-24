@@ -39,7 +39,9 @@ with pictures take more than one file and cannot be saved there. Encrypted repor
 
 ### The designer in the browser
 
-`BrowserDesigner` hosts `RdlUserControl`. Publish and check it as above, with its own folder name.
+`BrowserDesigner` hosts `RdlUserControl`. To put the designer in a web page you do not need to build it: the package
+[`Majorsilence.Reporting.BrowserDesigner`](../../Majorsilence.Reporting.BrowserDesigner/README.md) has the published app. Build it yourself
+to change it, for instance to register a data provider of your own. Publish and check it as above, with its own folder name.
 
 - **Preview data:** the page puts files in the app's memory (`Page.AddDataFile`, called from `wwwroot/main.js`), and a report
   names them in its connection string: `file=/data/items.json`.

@@ -1,6 +1,6 @@
 // <majorsilence-report-designer>: the report designer in a page of yours.
 //
-//   <script type="module" src="/designer/report-designer.js"></script>
+//   <script type="module" src="/_content/Majorsilence.Reporting.BrowserDesigner/report-designer.js"></script>
 //   <majorsilence-report-designer id="designer" style="height: 700px"></majorsilence-report-designer>
 //
 //   const designer = document.getElementById('designer');

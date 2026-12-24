@@ -267,3 +267,6 @@ ReportTests/Schemas/*.xsd
 
 # BenchmarkDotNet output
 BenchmarkDotNet.Artifacts/
+
+# the published browser designer, see its csproj
+/Majorsilence.Reporting.BrowserDesigner/wwwroot/

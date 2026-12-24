@@ -82,7 +82,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.trivial != 'true' }}
     # The browser hosts (Avalonia report viewer, Majorsilence.Forms report viewer and designer) must publish,
-    # and the Forms ones must work in the runner's Chrome.
+    # and the Forms ones and the web example must work in the runner's Chrome.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -106,5 +106,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: browser-screenshots
-          path: Examples/Hosting/Browser*/bin/browser-*.png
+          path: |
+            Examples/Hosting/Browser*/bin/browser-*.png
+            Majorsilence.Reporting.WebExample/bin/browser-*.png
           if-no-files-found: ignore

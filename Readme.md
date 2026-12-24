@@ -20,6 +20,9 @@ If you have any question about Majorsilence Reporting or want to discuss it, a d
 
 https://github.com/majorsilence/Reporting/discussions
 
+**The report designer also runs in web pages**, as WebAssembly: see
+[Majorsilence.Reporting.BrowserDesigner](Majorsilence.Reporting.BrowserDesigner/README.md).
+
 # Documentation
 See the [projects wiki](https://github.com/majorsilence/My-FyiReporting/wiki).
 

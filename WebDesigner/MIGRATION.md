@@ -9,13 +9,13 @@ Its replacement is the desktop designer, compiled to WebAssembly. It opens the s
 
 ## Set it up
 
-1. Publish the app; this needs the .NET workload `wasm-tools`:
-   `dotnet publish -c Release Examples/Hosting/BrowserDesigner`
-2. Serve its `publish/wwwroot` folder from the site your page is on, for example at `/designer`.
+1. Add the package: `dotnet add package Majorsilence.Reporting.BrowserDesigner`
+2. Serve its files, with `app.MapStaticAssets()` on .NET 9 or later. Its
+   [readme](../Majorsilence.Reporting.BrowserDesigner/README.md) has .NET 8, other servers and the list of what it cannot do.
 3. Put the component in the page:
 
 ```html
-<script type="module" src="/designer/report-designer.js"></script>
+<script type="module" src="/_content/Majorsilence.Reporting.BrowserDesigner/report-designer.js"></script>
 <majorsilence-report-designer id="designer" style="height: 700px"></majorsilence-report-designer>
 ```
 

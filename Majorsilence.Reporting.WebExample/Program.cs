@@ -1,7 +1,6 @@
 using System.Text;
 using Majorsilence.Reporting.RdlAsp;
 using Majorsilence.Reporting.WebDesigner;
-using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -29,22 +28,13 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-app.UseStaticFiles();
-
-// The report designer runs in the browser: the server only hands out its published files.
-string designerFolder = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, app.Configuration["DesignerFolder"] ?? "designer"));
-if (Directory.Exists(designerFolder))
-{
-    app.UseStaticFiles(new StaticFileOptions
-    {
-        FileProvider = new PhysicalFileProvider(designerFolder),
-        RequestPath = "/designer",
-    });
-}
-
 app.UseRouting();
 
 app.UseAuthorization();
+
+// The report designer runs in the browser: the server only hands out its files, from the package
+// Majorsilence.Reporting.BrowserDesigner.
+app.MapStaticAssets();
 
 app.MapControllerRoute(
     name: "default",

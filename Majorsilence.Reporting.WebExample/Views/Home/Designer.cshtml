@@ -1,10 +1,9 @@
 @inject IWebHostEnvironment Environment
-@inject IConfiguration Configuration
 @{
     ViewData["Title"] = "Report Designer";
     Layout = null;
-    string folder = System.IO.Path.GetFullPath(System.IO.Path.Combine(Environment.ContentRootPath, Configuration["DesignerFolder"] ?? "designer"));
-    bool published = System.IO.File.Exists(System.IO.Path.Combine(folder, "report-designer.js"));
+    // Always there when it comes from the package. This example takes it from the source tree, where it has to be built first.
+    bool published = Environment.WebRootFileProvider.GetFileInfo("_content/Majorsilence.Reporting.BrowserDesigner/report-designer.js").Exists;
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -22,9 +21,9 @@
 @if (!published)
 {
   <header>
-    <p>The designer has not been published. It needs the workload <code>wasm-tools</code>:</p>
-    <pre>dotnet publish -c Release Examples/Hosting/BrowserDesigner</pre>
-    <p>Then start this example again. It looks in <code>@folder</code> (<code>DesignerFolder</code> in appsettings.json).</p>
+    <p>The designer has not been built. From the root of the repository, run this, which also installs the .NET workloads it needs:</p>
+    <pre>dotnet build/build.cs -- --target=BrowserDesigner</pre>
+    <p>Then build and start this example again.</p>
   </header>
 }
 else
@@ -37,7 +36,7 @@ else
   <majorsilence-report-designer id="designer"></majorsilence-report-designer>
 
   <script type="module">
-    import '/designer/report-designer.js';
+    import '/_content/Majorsilence.Reporting.BrowserDesigner/report-designer.js';
 
     const designer = document.getElementById('designer');
     const name = document.getElementById('name');

@@ -21,7 +21,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>     <!-- for the code [JSExport] generates -->
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Currency, dates and numbers in the language of the report, which need not be the browser's. -->
+    <BlazorWebAssemblyLoadAllGlobalizationData>true</BlazorWebAssemblyLoadAllGlobalizationData>
     <!-- The designer keeps more than text in its .resx files, which trimming leaves out unless told not to. -->
     <CustomResourceTypesSupport>true</CustomResourceTypesSupport>
     <!-- .NET's own error messages, which the designer shows, instead of their internal names. -->
