@@ -193,12 +193,14 @@ namespace Majorsilence.Reporting.Rdl
 			result = lhs;			// in case we get no matches
 			while (true)
 			{
+				bool isOperator = false;
 				t = curToken.Type;
 				// VB "Is" comparison ("X Is Nothing"): the lexer sees a plain identifier, so
-				// promote it to an equality test here.
+				// recognise it here and keep its strict nothing semantics.
 				if (t == TokenTypes.IDENTIFIER
 					&& string.Equals(curToken.Value, "Is", StringComparison.OrdinalIgnoreCase))
 				{
+					isOperator = true;
 					t = TokenTypes.EQUAL;
 				}
 				else if (t != TokenTypes.EQUAL &&
@@ -218,7 +220,7 @@ namespace Majorsilence.Reporting.Rdl
 				switch(t)
 				{
 					case TokenTypes.EQUAL:
-						result = new FunctionRelopEQ(lhs, rhs);
+						result = isOperator ? new FunctionRelopIs(lhs, rhs) : new FunctionRelopEQ(lhs, rhs);
 						break;
 					case TokenTypes.NOTEQUAL:
 						result = new FunctionRelopNE(lhs, rhs);
