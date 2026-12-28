@@ -301,7 +301,8 @@ namespace Majorsilence.Reporting.Rdl
 				// 2008 hangs a row's visibility (a hidden total) on its member.
 				XmlNode visibility = Child(_Rows[i], "Visibility") ?? memberOf(i)?.Visibility;
 					rows.Add(new TableRow(OwnerReport, rows, Child(_Rows[i], "Height"), visibility, _Cells[i],
-						memberOf(i)?.RepeatOnNewPage == true));
+						memberOf(i)?.RepeatOnNewPage == true,
+						string.Equals(memberOf(i)?.KeepWithGroup, "After", StringComparison.Ordinal)));
 			}
 			rows.Complete();
 			return rows;

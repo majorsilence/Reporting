@@ -1195,7 +1195,7 @@ namespace Majorsilence.Reporting.Rdl
                         member = null;
                     var rowRepeats = RepeatsOnNewPage (member);
                     allRepeat &= rowRepeats;
-                    var tableRow = BuildTableRow (doc, ns, rows[i], rowRepeats);
+                    var tableRow = BuildTableRow (doc, ns, rows[i], rowRepeats, KeepsWithGroupAfter (member));
                     // 2008 hangs a row's visibility (a hidden total) on its member. That of the details
                     // group is the Details' own, also where the group is its one row.
                     var visibility = member != null ? FindChild (member, "Visibility") : null;
@@ -1503,7 +1503,7 @@ namespace Majorsilence.Reporting.Rdl
                 var member = i < members?.Count ? members[i] : null;
                 var rowRepeats = RepeatsOnNewPage (member);
                 allRepeat &= rowRepeats;
-                var tableRow = BuildTableRow (doc, ns, rows[i], rowRepeats);
+                var tableRow = BuildTableRow (doc, ns, rows[i], rowRepeats, KeepsWithGroupAfter (member));
                 // 2008 hangs a static row's visibility (e.g. an optional label/value row hidden
                 // when its parameter is empty) on its TablixRowHierarchy member, not on the
                 // TablixRow itself -- that element isn't part of the 2008 schema (issue #543).
@@ -1562,14 +1562,19 @@ namespace Majorsilence.Reporting.Rdl
                 table.AppendChild (pageBreak.CloneNode (true));
         }
 
-        private static bool RepeatsOnNewPage (XmlElement member)
+		private static bool RepeatsOnNewPage (XmlElement member)
             => string.Equals (FindChild (member, "RepeatOnNewPage")?.InnerText?.Trim (), "true", StringComparison.OrdinalIgnoreCase);
 
-        private static XmlElement BuildTableRow (XmlDocument doc, string ns, XmlElement tablixRow, bool repeatOnNewPage = false)
+        private static bool KeepsWithGroupAfter (XmlElement member)
+            => string.Equals (FindChild (member, "KeepWithGroup")?.InnerText?.Trim (), "After", StringComparison.Ordinal);
+
+        private static XmlElement BuildTableRow (XmlDocument doc, string ns, XmlElement tablixRow, bool repeatOnNewPage = false, bool keepWithGroupAfter = false)
         {
             var row = doc.CreateElement ("TableRow", ns);
             if (repeatOnNewPage)
                 row.SetAttribute ("RepeatOnNewPage", "true");
+            if (keepWithGroupAfter)
+                row.SetAttribute ("KeepWithGroup", "After");
             var cells = doc.CreateElement ("TableCells", ns);
 
             foreach (var tablixCell in ChildrenNamed (FindChild (tablixRow, "TablixCells"), "TablixCell")) {

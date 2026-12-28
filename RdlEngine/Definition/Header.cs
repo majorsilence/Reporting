@@ -190,6 +190,19 @@ namespace Majorsilence.Reporting.Rdl
 			}
 		}
 
+		internal bool HasKeepWithGroupAfter
+		{
+			get
+			{
+				if (_TableRows == null)
+					return false;
+				foreach (TableRow tr in _TableRows.Items)
+					if (tr.KeepWithGroupAfter)
+						return true;
+				return false;
+			}
+		}
+
 		internal bool RepeatOnNewPage
 		{
 			get { return  _RepeatOnNewPage; }

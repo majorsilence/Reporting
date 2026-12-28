@@ -540,9 +540,24 @@ namespace Majorsilence.Reporting.Rdl
             // Calculate the xpositions of the columns
             await TableColumns.CalculateXPositions(r, GetOffsetCalc(r) + LeftCalc(r), row).ConfigureAwait(false);
 
-            // A header run on an empty page leaves the page taken as empty, so that a first row
-            // that does not fit under it is not moved off a page that holds only the header.
-            Page headerPage = pgs.CurrentPage;
+			// A heading row is not left alone at the foot of a page page already holding
+			// something: it starts the next page with the first group's header and first row
+			// (or the first detail row), so the page break happens before the header prints.
+			if (_Header != null && _Header.HasKeepWithGroupAfter && !pgs.CurrentPage.IsEmpty() && wc.Data.Data.Count > 0)
+			{
+				Row first = FirstGroupsRow(r, wc);
+				float needed = await _Header.HeightOfRows(pgs, first).ConfigureAwait(false)
+					+ await FirstBlockHeight(pgs, wc, first).ConfigureAwait(false);
+				if (p.YOffset + needed > pgs.BottomOfPage)
+				{
+					await RunPageFooter(pgs, first, false).ConfigureAwait(false);
+					p = RunPageNew(pgs, p);
+				}
+			}
+
+			// A header run on an empty page leaves the page taken as empty, so that a first row
+			// that does not fit under it is not moved off a page that holds only the header.
+			Page headerPage = pgs.CurrentPage;
             int emptyItems = headerPage.EmptyItems;
             await RunPageHeader(pgs, FirstGroupsRow(r, wc), true, null).ConfigureAwait(false);
 
@@ -597,6 +612,26 @@ namespace Majorsilence.Reporting.Rdl
 			SetPagePositionEnd(pgs, pgs.CurrentPage.YOffset);
 			RemoveValue(r);
 			return (overflowed, startedEmpty);
+		}
+
+		// The first content printed under the table header: the visible group headers along
+		// the first shown group path, then the first record's detail rows.
+		private async Task<float> FirstBlockHeight(Pages pgs, TableWorkClass wc, Row first)
+		{
+			float height = 0;
+			if (wc.ShownGroups != null && wc.ShownGroups.Count > 0)
+			{
+				GroupEntry ge = wc.ShownGroups[0];
+				while (ge != null)
+				{
+					if (ge.Group?.Parent is TableGroup tg && tg.Header != null)
+						height += await tg.Header.HeightOfRows(pgs, first).ConfigureAwait(false);
+					ge = ge.ShownGroups != null && ge.ShownGroups.Count > 0 ? ge.ShownGroups[0] : null;
+				}
+			}
+			if (_Details != null)
+				height += await _Details.TableRows.HeightOfRows(pgs, first).ConfigureAwait(false);
+			return height;
 		}
 
         // The header and footer bands of a table that has no rows. Their expressions see no

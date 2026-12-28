@@ -25,6 +25,7 @@ namespace Majorsilence.Reporting.Rdl
 		bool _CanGrow;			// indicates that row height can increase in size
 		bool _CanShrink;		// indicates that row height can decrease in size
 		internal bool RepeatOnNewPage;	// a heading row repeated on each page (RDL 2008 member)
+		internal bool KeepWithGroupAfter;	// a heading row kept with the group after it (RDL 2008 member)
 		List<Textbox> _GrowList;	// list of TextBox's that need to be checked for growth
 		List<TableCell> _Covering;	// cells of rows above that span into this row
 		List<TableCell> _SpanEnds;	// those of them whose span ends with this row
@@ -33,9 +34,10 @@ namespace Majorsilence.Reporting.Rdl
 		/// A Tablix row: its TablixRow's height, a visibility (the row's own, else its hierarchy
 		/// member's), and the cells from their CellContents (null for a position a span covers).
 		/// </summary>
-		internal TableRow(ReportDefn r, ReportLink p, XmlNode height, XmlNode visibility, IEnumerable<XmlNode> cellContents, bool repeatOnNewPage = false) : base(r, p)
+		internal TableRow(ReportDefn r, ReportLink p, XmlNode height, XmlNode visibility, IEnumerable<XmlNode> cellContents, bool repeatOnNewPage = false, bool keepWithGroupAfter = false) : base(r, p)
 		{
 			RepeatOnNewPage = repeatOnNewPage;
+			KeepWithGroupAfter = keepWithGroupAfter;
 			_TableCells = new TableCells(r, this, cellContents);
 			if (height != null)
 				_Height = new RSize(r, height);
@@ -55,6 +57,8 @@ namespace Majorsilence.Reporting.Rdl
 			_GrowList = null;
 			RepeatOnNewPage = xNode.Attributes != null
 				&& string.Equals(xNode.Attributes["RepeatOnNewPage"]?.Value, "true", StringComparison.OrdinalIgnoreCase);
+			KeepWithGroupAfter = xNode.Attributes != null
+				&& string.Equals(xNode.Attributes["KeepWithGroup"]?.Value, "After", StringComparison.OrdinalIgnoreCase);
 
 			// Loop thru all the child nodes
 			foreach(XmlNode xNodeLoop in xNode.ChildNodes)
