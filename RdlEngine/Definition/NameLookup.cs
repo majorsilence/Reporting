@@ -169,6 +169,12 @@ namespace Majorsilence.Reporting.Rdl
 				Variable v = VariableOf(GroupingOf(rl), name);
 				if (v != null)
 					return v;
+				if (rl is Details details && details.Variables != null
+					&& (v = details.Variables[name]) != null)
+					return v;
+				if (rl is List list && list.Variables != null
+					&& (v = list.Variables[name]) != null)
+					return v;
 				if (rl is TableGroup tg)
 					viaGroup ??= tg;
 				else if (rl is Details)

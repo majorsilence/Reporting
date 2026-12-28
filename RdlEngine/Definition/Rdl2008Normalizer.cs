@@ -814,9 +814,16 @@ namespace Majorsilence.Reporting.Rdl
             // it sorts. Untranslated, the detail order is whatever the query happened to return,
             // which is neither what the report asked for nor what SSRS shows.
             var detailSort = FindChild (detailsMember, "SortExpressions") ?? sortExpressions;
-            AppendSection (table, doc, ns, "Details", rows, placements, rowMembers, RowPlacement.Detail,
-                sorting: detailSort == null ? null : BuildSorting (doc, ns, detailSort));
-            AppendDetailsVisibility (FindChild (table, "Details"), detailsMember);
+			AppendSection (table, doc, ns, "Details", rows, placements, rowMembers, RowPlacement.Detail,
+				sorting: detailSort == null ? null : BuildSorting (doc, ns, detailSort));
+			var detailsSection = FindChild (table, "Details");
+			if (detailsSection != null && detailsMember != null) {
+				var detailsGroup = FindChild (detailsMember, "Group");
+				var variables = detailsGroup == null ? null : FindChild (detailsGroup, "Variables");
+				if (variables != null)
+					detailsSection.AppendChild (variables.CloneNode (true));
+			}
+			AppendDetailsVisibility (FindChild (table, "Details"), detailsMember);
             AppendSection (table, doc, ns, "Footer", rows, placements, rowMembers, RowPlacement.Footer);
 
             return table;
@@ -926,9 +933,14 @@ namespace Majorsilence.Reporting.Rdl
                     list.AppendChild (w.CloneNode (true));
             }
 
-            // A group with no expressions is Details: List repeats per record without a Grouping.
-            if (FindChild (group, "GroupExpressions") != null)
-                list.AppendChild (BuildListGrouping (doc, ns, group));
+			// A group with no expressions is Details: List repeats per record without a Grouping.
+			if (FindChild (group, "GroupExpressions") != null)
+				list.AppendChild (BuildListGrouping (doc, ns, group));
+			else {
+				var variables = FindChild (group, "Variables");
+				if (variables != null)
+					list.AppendChild (variables.CloneNode (true));
+			}
 
             var sort = FindChild (rowMember, "SortExpressions") ?? tablixSort;
             if (sort != null)
@@ -1211,10 +1223,16 @@ namespace Majorsilence.Reporting.Rdl
             var hasGrouping = HasExpressions (innermost.DetailsMember);
             var detailSort = (innermost.DetailsMember == null ? null : FindChild (innermost.DetailsMember, "SortExpressions"))
                 ?? (hasGrouping ? null : tablixSort);
-            var details = Section ("Details", innermost, innermost.Details, false);
-            if (details != null) {
-                if (hasGrouping)
-                    details.AppendChild (BuildListGrouping (doc, ns, FindChild (innermost.DetailsMember, "Group")));
+			var details = Section ("Details", innermost, innermost.Details, false);
+			if (details != null) {
+				var detailsGroup = innermost.DetailsMember == null ? null : FindChild (innermost.DetailsMember, "Group");
+				if (hasGrouping)
+					details.AppendChild (BuildListGrouping (doc, ns, detailsGroup));
+				else if (detailsGroup != null) {
+					var variables = FindChild (detailsGroup, "Variables");
+					if (variables != null)
+						details.AppendChild (variables.CloneNode (true));
+				}
                 if (detailSort != null)
                     details.AppendChild (BuildSorting (doc, ns, detailSort));
                 AppendDetailsVisibility (details, innermost.DetailsMember);
