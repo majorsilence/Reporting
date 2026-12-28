@@ -417,8 +417,10 @@ namespace Majorsilence.Reporting.Rdl
 			float height;	
 			Row row;
 
-			foreach (GroupEntry ge in groupEntries)
+			for (int gi = 0; gi < groupEntries.Count; gi++)
 			{
+				GroupEntry ge = groupEntries[gi];
+				bool last = gi == groupEntries.Count - 1;
 				// set the group entry value
 				int index;
 				if (ge.Group != null)	// groups?
@@ -514,8 +516,9 @@ namespace Majorsilence.Reporting.Rdl
                         }
                     }
 					
-                    if (ge.Group.PageBreakAtEnd ||					// need another page for next group?
-						p.YOffset + height > pagebottom)
+					bool between = ge.Group.PageBreak?.Between == true;
+					if ((ge.Group.PageBreakAtEnd && !p.IsEmpty() && (!between || !last)) ||
+							(!last && p.YOffset + height > pagebottom))
 					{
 						p = RunPageNew(pgs, p);						// yes; if at end empty page will be cleaned up later
 					}
