@@ -48,8 +48,8 @@ namespace ReportTests
         [Test]
         public async Task AnHtmlTextRun_IsNotPrintedAsMarkup()
         {
-            Assert.That(await Runs("&lt;font size='4'&gt;300102&lt;/font&gt; &lt;b&gt;bold&lt;/b&gt;"),
-                Is.EqualTo(new[] { "300102", "bold" }));
+            Assert.That(await Runs("&lt;font size='4'&gt;123456&lt;/font&gt; &lt;b&gt;bold&lt;/b&gt;"),
+                Is.EqualTo(new[] { "123456", "bold" }));
         }
 
         [Test]
