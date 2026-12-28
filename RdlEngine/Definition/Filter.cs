@@ -370,6 +370,8 @@ namespace Majorsilence.Reporting.Rdl
 					case TypeCode.UInt64:
 						return ((ulong) left).CompareTo(Convert.ToUInt64(right));
 					case TypeCode.String:
+						if (right is bool)
+							return ToBoolean(left).CompareTo((bool) right);
 						if (left is string && right is string)
 							return ((string) left).CompareTo((string) right);
 						return ApplyCompare(left, right);
@@ -380,7 +382,7 @@ namespace Majorsilence.Reporting.Rdl
 					case TypeCode.Double:
 						return ((double) left).CompareTo(Convert.ToDouble(right, NumberFormatInfo.InvariantInfo));
 					case TypeCode.Boolean:
-						return ((bool) left).CompareTo(Convert.ToBoolean(right));
+						return ((bool) left).CompareTo(ToBoolean(right));
 					case TypeCode.Char:
 						return ((char) left).CompareTo(Convert.ToChar(right));
 					case TypeCode.SByte:
@@ -407,6 +409,8 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			if (left is string)
 			{
+				if (right is bool)
+					return ToBoolean(left).CompareTo((bool) right);
 				if (right is Guid or TimeSpan or DateTimeOffset)
 					return -CompareOwnOrder(right, left);
 				return ((string) left).CompareTo(Convert.ToString(right));
@@ -436,7 +440,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (left is ulong)
 				return ((ulong) left).CompareTo(Convert.ToUInt64(right));
 			if (left is bool)
-				return ((bool) left).CompareTo(Convert.ToBoolean(right));
+				return ((bool) left).CompareTo(ToBoolean(right));
 			if (left is char)
 				return ((char) left).CompareTo(Convert.ToChar(right));
 			if (left is sbyte)
@@ -484,6 +488,18 @@ namespace Majorsilence.Reporting.Rdl
 			return date.Kind == DateTimeKind.Unspecified
 				? moment.DateTime.CompareTo(date)
 				: moment.UtcDateTime.CompareTo(date.ToUniversalTime());
+		}
+
+		static bool ToBoolean(object value)
+		{
+			if (value is string s)
+			{
+				s = s.Trim();
+				double number;
+				if (double.TryParse(s, NumberStyles.Any, NumberFormatInfo.InvariantInfo, out number))
+					return number != 0;
+			}
+			return Convert.ToBoolean(value);
 		}
 
 		internal Expression FilterExpression
