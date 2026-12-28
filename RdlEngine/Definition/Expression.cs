@@ -281,6 +281,8 @@ namespace Majorsilence.Reporting.Rdl
 		// Set in FinalPass when the expression is a plain field (not calculated, not in a page header or footer).
 		private FunctionField _field;
 
+		internal static readonly object ErrorValue = new object();
+
 		/// <summary>
 		/// Evaluates without a Task when that is possible: a constant, or a plain field of the row. False means the
 		/// value has to come from <see cref="Evaluate"/>. Errors are reported and give null, as Evaluate does.
@@ -313,6 +315,38 @@ namespace Majorsilence.Reporting.Rdl
 			return false;
 		}
 
+		/// <summary>
+		/// The textbox Value variant of TryEvaluate: an error is reported and gives <see cref="ErrorValue"/>
+		/// instead of null, so the textbox can print #Error.
+		/// </summary>
+		internal bool TryEvaluateForTextbox(Report rpt, Row row, out object value)
+		{
+			ICachedConstant c = _constant;
+			if (c != null)
+			{
+				value = c.ObjectTask.Result;       // already complete
+				return true;
+			}
+
+			FunctionField ff = _field;
+			if (ff != null)
+			{
+				try
+				{
+					return ff.TryGet(row, out value);
+				}
+				catch (Exception e)
+				{
+					ReportError(rpt, 4, String.Format("Exception evaluating {0}.  {1}", _Source, e.Message));
+					value = ErrorValue;
+					return true;
+				}
+			}
+
+			value = null;
+			return false;
+		}
+
 		/// <summary>The string of a constant without a Task; false for anything that has to be evaluated.</summary>
 		internal bool TryEvaluateString(out string value)
 		{
@@ -333,7 +367,18 @@ namespace Majorsilence.Reporting.Rdl
 			return c != null ? c.ObjectTask : EvaluateAsync(rpt, row);
 		}
 
-		private async Task<object> EvaluateAsync(Report rpt, Row row)
+		internal Task<object> EvaluateForTextbox(Report rpt, Row row)
+		{
+			ICachedConstant c = _constant;
+			return c != null ? c.ObjectTask : EvaluateAsync(rpt, row, true);
+		}
+
+		private Task<object> EvaluateAsync(Report rpt, Row row)
+		{
+			return EvaluateAsync(rpt, row, false);
+		}
+
+		private async Task<object> EvaluateAsync(Report rpt, Row row, bool errorText)
 		{
 			try 
 			{
@@ -356,12 +401,12 @@ namespace Majorsilence.Reporting.Rdl
 				else
 					err = String.Format("Exception evaluating {0}.  {1}", _Source, e.Message);
 
-				ReportError(rpt, 4, err);
-				return null;
+					ReportError(rpt, 4, err);
+					return errorText ? ErrorValue : null;
+				}
 			}
-		}
 
-		public Task<string> EvaluateString(Report rpt, Row row)
+			public Task<string> EvaluateString(Report rpt, Row row)
 		{
 			ICachedConstant c = _constant;
 			return c != null ? c.StringTask : EvaluateStringAsync(rpt, row);
