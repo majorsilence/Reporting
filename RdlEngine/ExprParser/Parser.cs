@@ -654,13 +654,11 @@ namespace Majorsilence.Reporting.Rdl
 						if (result != null)
 							return (true, result);
 					}
+					IExpr wellKnown = ResolveWellKnownConstant(fullname);
+					if (wellKnown != null)
+						return (true, wellKnown);
 					if (!bOnePart)
-					{
-						IExpr wellKnown = ResolveWellKnownConstant(fullname);
-						if (wellKnown != null)
-							return (true, wellKnown);
 						throw new ParserException(string.Format(Strings.Parser_ErrorP_UnknownIdentifer, fullname));
-					}
 
 					switch (method.ToLower())		// lexer should probably mark these
 					{
@@ -1497,6 +1495,23 @@ namespace Majorsilence.Reporting.Rdl
 			if (key.StartsWith("microsoft.visualbasic.constants.") || key.StartsWith("constants."))
 				return VbTextConstant(key.Substring(key.LastIndexOf('.') + 1));
 
+			if (key == "vbcrlf" || key == "vbnewline" || key == "vbcr" || key == "vblf" || key == "vbtab"
+				|| key == "vbpropercase" || key == "vbuppercase" || key == "vblowercase")
+			{
+				switch (key)
+				{
+					case "vbcrlf":
+					case "vbnewline": return new ConstantString("\r\n");
+					case "vbcr": return new ConstantString("\r");
+					case "vblf": return new ConstantString("\n");
+					case "vbtab": return new ConstantString("\t");
+					case "vbpropercase": return new ConstantInteger(3);
+					case "vbuppercase": return new ConstantInteger(1);
+					case "vblowercase": return new ConstantInteger(2);
+				}
+				return null;
+			}
+
 			if (key.StartsWith("dateformat."))
 			{
 				switch (key.Substring("dateformat.".Length))
@@ -1707,43 +1722,6 @@ namespace Majorsilence.Reporting.Rdl
 					continue;
 				}
 				break;
-			}
-			return expr;
-		}
-						break;
-					Token name = tokens.Peek();
-					if (name.Type != TokenTypes.IDENTIFIER)
-						break;
-					name = tokens.Extract();
-					curToken = tokens.Count > 0 ? tokens.Extract() : name;
-					IExpr[] args = null;
-					if (curToken.Type == TokenTypes.LPAREN)
-						args = await ParsePostfixArgs().ConfigureAwait(false);
-					if (string.Equals(name.Value, "ToString", StringComparison.OrdinalIgnoreCase))
-					{
-						if (args != null && args.Length > 0)
-							throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfoWithValue(curToken));
-						expr = ResolveMethodCall("CStr", new IExpr[] { expr });
-					}
-					else
-						expr = new FunctionMemberCall(expr, name.Value, args);
-					continue;
-				}
-<<<<<<< HEAD
-				else
-					curToken = after;
-
-				expr = ResolveMethodCall("CStr", new IExpr[] { expr });
-				takesFormat = false;
-=======
-				if (curToken.Type == TokenTypes.LPAREN)
-				{
-					IExpr[] args = await ParsePostfixArgs().ConfigureAwait(false);
-					expr = new FunctionMemberCall(expr, null, args);
-					continue;
-				}
-				break;
->>>>>>> 59a4e2ab (Bind member calls and indexes on value expressions at run time)
 			}
 			return expr;
 		}
