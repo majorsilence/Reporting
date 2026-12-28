@@ -103,7 +103,7 @@ namespace Majorsilence.Reporting.Rdl
                 pgs.SetPageGlobals(pgs[i]);
                 if (pgs[i].PageNumber == 1 && pgs.Count > 1 && !_PrintOnFirstPage)
 					continue;		// Don't put footer on the first page
-                if (pgs[i].PageNumber == pgs.Count && !_PrintOnLastPage)
+                if (pgs[i].PageNumber == pgs.Count && pgs.Count > 1 && !_PrintOnLastPage)
 					continue;       // Don't put footer on the last page
 				int before = pgs[i].Count;
                 await _ReportItems.RunPage(pgs, null, OwnerReport.LeftMargin.Points).ConfigureAwait(false);
