@@ -359,7 +359,7 @@ namespace Majorsilence.Reporting.Rdl
                     string[] sa = MeasureString(pt, pgs.G, out textwidth, out bool[] wordBroken);
 
 
-                    AddText(pt.X, pt.Y, pt.H, pt.W, sa, si, textwidth, pt.CanGrow, pt.HyperLink, pt.NoClip, pt.Tooltip, pt.ClipSides, pt.NoWrap,
+                    AddText(pt.X, pt.Y, pt.H, pt.W, sa, si, textwidth, pt.CanGrow || pt.AllowOverflow, pt.HyperLink, pt.NoClip, pt.Tooltip, pt.ClipSides, pt.NoWrap,
                         wordBroken, pt.WrapInset);
 
                     if (pt.Bookmark != null)

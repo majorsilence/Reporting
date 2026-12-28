@@ -25,6 +25,7 @@ namespace Majorsilence.Reporting.Rdl
 							// This can be a constant expression for constant labels.
 		bool _CanGrow;		// Indicates the Textbox size can
 							// increase to accommodate the contents
+		bool _CanGrowSpecified;	// whether the report gave CanGrow; omitted ones draw their wrapped lines
 		bool _CanShrink;	// Indicates the Textbox size can
 							// decrease to match the contents
 		string _HideDuplicates;	// Indicates the item should be hidden
@@ -95,6 +96,7 @@ namespace Majorsilence.Reporting.Rdl
 						break;
 					case "cangrow":
 						_CanGrow = XmlUtil.Boolean(xNodeLoop.InnerText, OwnerReport.rl);
+						_CanGrowSpecified = true;
 						break;
 					case "canshrink":
 						_CanShrink = XmlUtil.Boolean(xNodeLoop.InnerText, OwnerReport.rl);
@@ -438,6 +440,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (pt.SI.BackgroundImage != null)
 				pt.SI.BackgroundImage.H = pt.H;		//   and in the background image
 			pt.CanGrow = this.CanGrow;
+			pt.AllowOverflow = !_CanGrowSpecified;
 			// A box that may not grow keeps its text to its own width. Not a table or matrix
 			// cell: its width is its column's rather than one chosen for the text, and a table
 			// laid out in narrow columns relies on a cell's text running on over the empty cells

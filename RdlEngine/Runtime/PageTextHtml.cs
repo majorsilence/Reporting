@@ -111,6 +111,7 @@ namespace Majorsilence.Reporting.Rdl
 			pt.H = this.H;
 			pt.W = this.W;
 			pt.CanGrow = false;
+			pt.AllowOverflow = AllowOverflow;
 			pt.SI = this.SI.Clone() as StyleInfo;
 			pt.SI.PaddingBottom = pt.SI.PaddingLeft = pt.SI.PaddingRight = pt.SI.PaddingTop = 0;
 			pt.SI.TextAlign = TextAlignEnum.Left;
@@ -209,6 +210,7 @@ namespace Majorsilence.Reporting.Rdl
 						pt.X = this.X + padLeft + lineXPos;
 						pt.Y = this.Y + padTop + yPos;
 						pt.CanGrow = false;
+						pt.AllowOverflow = AllowOverflow;
 						pt.SI = runStyle ??= CurrentStyle(si).Clone() as StyleInfo;
 						_items.Add(pt);
 						lineItems.Add(pt);
@@ -570,6 +572,7 @@ namespace Majorsilence.Reporting.Rdl
 				pt.W = AdvanceUnitsPerInch > 0 ? this.MeasureString(pt.Text, pt.SI, g, out _, AdvanceUnitsPerInch).Width : ms.Width;
 				pt.Descent = descent;
 				pt.CanGrow = false;
+				pt.AllowOverflow = AllowOverflow;
 				_items.Add(pt);
 				lineItems.Add(pt);
 				maxDescent = Math.Max(maxDescent, descent);
