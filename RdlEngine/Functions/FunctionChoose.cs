@@ -26,8 +26,21 @@ namespace Majorsilence.Reporting.Rdl
 		public FunctionChoose(IExpr[] ie) 
 		{
 			_expr = ie;
-			_tc = _expr[1].GetTypeCode();
+			_tc = CommonResultType(ie);
 
+		}
+
+		private static TypeCode CommonResultType(IExpr[] expr)
+		{
+			if (expr.Length < 2)
+				return TypeCode.Object;
+			TypeCode tc = expr[1].GetTypeCode();
+			for (int i = 2; i < expr.Length; i++)
+			{
+				if (expr[i].GetTypeCode() != tc)
+					return TypeCode.Object;
+			}
+			return tc;
 		}
 
 		public TypeCode GetTypeCode()

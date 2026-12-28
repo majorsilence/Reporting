@@ -31,7 +31,8 @@ namespace Majorsilence.Reporting.Rdl
 
 		public TypeCode GetTypeCode()
 		{
-			return _IfTrue.GetTypeCode();
+			TypeCode tc = _IfTrue.GetTypeCode();
+			return tc == _IfFalse.GetTypeCode() ? tc : TypeCode.Object;
 		}
 
 		public async Task<bool> IsConstant()
@@ -61,19 +62,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (result)
 				return await _IfTrue.Evaluate(rpt, row).ConfigureAwait(false);
 
-			object o = await _IfFalse.Evaluate(rpt, row).ConfigureAwait(false);
-			// We may need to convert IfFalse to same type as IfTrue
-			if (_IfTrue.GetTypeCode() == _IfFalse.GetTypeCode())
-				return o;
-
-			// Nothing, and a number without a value, stay so in the other type
-			TypeCode tc = _IfTrue.GetTypeCode();
-			if (o == null)
-				return null;
-			if (EmptyNumber.Is(o))
-				return tc is TypeCode.String or TypeCode.DateTime or TypeCode.Boolean ? null : o;
-
-			return Convert.ChangeType(o, tc);
+			return await _IfFalse.Evaluate(rpt, row).ConfigureAwait(false);
 		}
 
 		public async Task<bool> EvaluateBoolean(Report rpt, Row row)
