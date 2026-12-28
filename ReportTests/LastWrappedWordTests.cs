@@ -81,16 +81,16 @@ namespace ReportTests
         public async Task OmittedCanGrow_DrawsTheWrappedLastWord()
         {
             string rdl = Rdl(
-                Box("A", "0.25in", "", "Core Midi Shirt") +
+                Box("A", "0.25in", "", "Blue Midi Shirt") +
                 Box("B", "0.5in", "", "Example"));
 
             var (letters, words) = await Render(rdl);
 
             Assert.Multiple(() =>
             {
-                Assert.That(words, Does.Contain("Core").And.Contain("Midi").And.Contain("Shirt"));
+                Assert.That(words, Does.Contain("Blue").And.Contain("Midi").And.Contain("Shirt"));
                 Assert.That(words, Does.Contain("Example"));
-                Letter first = letters.First(l => l.Value == "C");
+                Letter first = letters.First(l => l.Value == "B");
                 Letter last = letters.First(l => l.Value == "S");
                 Letter below = letters.First(l => l.Value == "E");
                 Assert.That(last.StartBaseLine.Y, Is.LessThan(first.StartBaseLine.Y), "Shirt is on the next line");
@@ -102,12 +102,12 @@ namespace ReportTests
         public async Task ExplicitCanGrowFalse_StillClipsTheWrappedLastWord()
         {
             string rdl = Rdl(
-                Box("A", "0.25in", "<CanGrow>false</CanGrow>", "Core Midi Shirt") +
+                Box("A", "0.25in", "<CanGrow>false</CanGrow>", "Blue Midi Shirt") +
                 Box("B", "0.5in", "<CanGrow>false</CanGrow>", "Example"));
 
             var (_, words) = await Render(rdl);
 
-            Assert.That(words, Does.Contain("Core").And.Contain("Midi").And.Not.Contain("Shirt"));
+            Assert.That(words, Does.Contain("Blue").And.Contain("Midi").And.Not.Contain("Shirt"));
             Assert.That(words, Does.Contain("Example"));
         }
     }
