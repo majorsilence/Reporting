@@ -11,7 +11,7 @@ namespace ReportTests
     /// <summary>
     /// An aggregate whose argument is another aggregate: the inner aggregate is evaluated
     /// once for each instance of its scope, and the outer one runs over those values.
-    /// PAR07 of the fidelity cases: =Sum(Max(Fields!Qty.Value, "G")) is 3 + 4 = 7.
+    /// =Sum(Max(Fields!Qty.Value, "G")) is 3 + 4 = 7.
     /// </summary>
     [TestFixture(false)]
     [TestFixture(true)]
