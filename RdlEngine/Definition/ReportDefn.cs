@@ -223,6 +223,9 @@ namespace Majorsilence.Reporting.Rdl
 					case "language":
 						_Language =  new Expression(this, null, xNodeLoop, ExpressionType.String);
 						break;
+					case "consumecontainerwhitespace":
+						_ConsumeContainerWhitespace = XmlUtil.Boolean(xNodeLoop.InnerText, this.rl);
+						break;
 					case "code":
 						_Code = new Code(this, null, xNodeLoop);
 						break;
@@ -788,6 +791,16 @@ namespace Majorsilence.Reporting.Rdl
 		/// further pages across. On by default, as Reporting Services prints it.
 		/// </summary>
 		internal bool HorizontalPaging => _HorizontalPaging;
+
+		bool _ConsumeContainerWhitespace;
+
+		/// <summary>
+		/// The report's <c>&lt;ConsumeContainerWhitespace&gt;true&lt;/ConsumeContainerWhitespace&gt;</c>:
+		/// contents grow into the blank space at the bottom of their container before the container grows,
+		/// as Reporting Services lays them out. Off by default: a container grows by its contents' growth
+		/// and the space the design leaves below them is kept.
+		/// </summary>
+		internal bool ConsumeContainerWhitespace => _ConsumeContainerWhitespace;
 
 		(float Dash, float Gap)? _DashPattern;
 		(float Dash, float Gap)? _HairlineDashPattern;

@@ -139,9 +139,11 @@ namespace Majorsilence.Reporting.Rdl
 		// a table with hidden rows - the body ends that much higher, and its border and
 		// background with it. Hidden items still count for the designed bottom, as they do in
 		// the design. Only ever shrinks: GrowToContents has already grown it to its items.
+		// When the report consumes container whitespace, the body keeps its designed height
+		// (or its items' extent, where that is more), so growing contents use that space first.
 		private void ShrinkToContents(Page p, int firstContained, PageRectangle pr)
 		{
-			if (_Height == null)
+			if (_Height == null || OwnerReport.ConsumeContainerWhitespace)
 				return;
 
 			float designedLowest = 0;

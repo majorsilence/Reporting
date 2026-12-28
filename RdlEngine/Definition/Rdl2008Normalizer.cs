@@ -2471,7 +2471,6 @@ namespace Majorsilence.Reporting.Rdl
             "ReportParametersLayout",
             "DataSourceID",
             "DataSetInfo",
-            "ConsumeContainerWhitespace",
             "AutoRefresh",
             "KeepTogether",
             "GridLayoutDefinition",

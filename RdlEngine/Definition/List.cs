@@ -606,7 +606,9 @@ namespace Majorsilence.Reporting.Rdl
 		// instance was still closed off at its designed height: the next instance was drawn over the
 		// rows that did not fit (a department list whose employees subreport ran into the next
 		// department). The instance grows by however far the items it just placed reach below their
-		// designed bottom, so the space designed under them is kept.
+		// designed bottom, so the space designed under them is kept. When the report consumes container
+		// whitespace, that growth uses the blank space below the items first and the instance keeps its
+		// designed height until they pass it.
 		private float GrownHeight(Page p, int firstItem, float top, float height)
 		{
 			if (_ReportItems == null || firstItem >= p.Count)
@@ -620,7 +622,9 @@ namespace Majorsilence.Reporting.Rdl
 			for (int i = firstItem; i < p.Count; i++)
 				actualBottom = Math.Max(actualBottom, BottomOf(p[i]));
 
-			float spaceBelow = Math.Max(0, this.HeightOrOwnerHeight - designedBottom);
+			float spaceBelow = OwnerReport.ConsumeContainerWhitespace
+				? 0
+				: Math.Max(0, this.HeightOrOwnerHeight - designedBottom);
 			return Math.Max(height, actualBottom - top + spaceBelow);
 		}
 
