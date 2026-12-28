@@ -120,12 +120,41 @@ namespace Majorsilence.Reporting.Rdl
 		object InvokeCompiledCode(object inst, Type[] argTypes, object[] argResults)
 		{
 			Type theClassType = inst.GetType();
-			MethodInfo mInfo = XmlUtil.GetMethod(theClassType, _Func, argTypes);
+			MethodInfo mInfo = XmlUtil.GetCodeMethod(theClassType, _Func, argTypes);
 			if (mInfo == null)
 			{
 				throw new Exception(string.Format(Strings.FunctionCode_Error_MethodNotFound, _Func));
 			}
+			ParameterInfo[] ps = mInfo.GetParameters();
+			if (ps.Length > 0 && ps[ps.Length - 1].IsDefined(typeof(ParamArrayAttribute), false))
+			{
+				int fixedCount = ps.Length - 1;
+				int varCount = Math.Max(0, argResults.Length - fixedCount);
+				Type elementType = ps[ps.Length - 1].ParameterType.GetElementType() ?? typeof(object);
+				Array array = Array.CreateInstance(elementType, varCount);
+				for (int i = 0; i < varCount; i++)
+					array.SetValue(ConvertArgument(argResults[fixedCount + i], elementType), i);
+				object[] invokeArgs = new object[ps.Length];
+				for (int i = 0; i < fixedCount; i++)
+					invokeArgs[i] = ConvertArgument(argResults[i], ps[i].ParameterType);
+				invokeArgs[fixedCount] = array;
+				return mInfo.Invoke(inst, invokeArgs);
+			}
 			return mInfo.Invoke(inst, argResults);
+		}
+
+		static object ConvertArgument(object value, Type parameterType)
+		{
+			if (value == null || parameterType.IsInstanceOfType(value))
+				return value;
+			Type target = Nullable.GetUnderlyingType(parameterType) ?? parameterType;
+			if (target.IsInstanceOfType(value))
+				return value;
+			if (target == typeof(string))
+				return value.ToString();
+			if (value is IConvertible && typeof(IConvertible).IsAssignableFrom(target))
+				return Convert.ChangeType(value, target, System.Globalization.CultureInfo.InvariantCulture);
+			return value;
 		}
 
 		public async Task<double> EvaluateDouble(Report rpt, Row row)

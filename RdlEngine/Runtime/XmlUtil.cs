@@ -331,6 +331,63 @@ namespace Majorsilence.Reporting.Rdl
             return mInfo;
         }
 
+		static internal MethodInfo GetCodeMethod(
+			[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] Type t,
+			string method, Type[] argTypes)
+		{
+			MethodInfo mInfo = GetMethod(t, method, argTypes);
+			if (mInfo == null)
+				mInfo = GetParamArrayMethod(t, method, argTypes);
+			return mInfo;
+		}
+
+		// A VB ParamArray function takes a variable number of arguments after its fixed
+		// parameters. Find one when the exact parameter list did not match, and let the caller
+		// pack the extra arguments into the final array parameter.
+		static MethodInfo GetParamArrayMethod(Type t, string method, Type[] argTypes)
+		{
+			if (t == null || method == null || argTypes == null)
+				return null;
+			for (Type type = t; type != null; type = type.BaseType)
+			{
+				foreach (MethodInfo m in type.GetMethods(BindingFlags.IgnoreCase | BindingFlags.Public |
+					BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+				{
+					if (!string.Equals(m.Name, method, StringComparison.OrdinalIgnoreCase))
+						continue;
+					ParameterInfo[] ps = m.GetParameters();
+					if (ps.Length == 0 || !ps[ps.Length - 1].IsDefined(typeof(ParamArrayAttribute), false))
+						continue;
+					int fixedCount = ps.Length - 1;
+					if (argTypes.Length < fixedCount)
+						continue;
+					Type elementType = ps[ps.Length - 1].ParameterType.GetElementType() ?? typeof(object);
+					bool ok = true;
+					for (int i = 0; i < fixedCount && ok; i++)
+						ok = CanPassArgument(argTypes[i], ps[i].ParameterType);
+					for (int i = fixedCount; i < argTypes.Length && ok; i++)
+						ok = CanPassArgument(argTypes[i], elementType);
+					if (ok)
+						return m;
+				}
+			}
+			return null;
+		}
+
+		static bool CanPassArgument(Type argType, Type parameterType)
+		{
+			if (argType == null || parameterType == null)
+				return false;
+			if (parameterType.IsAssignableFrom(argType) || parameterType == typeof(object) || argType == typeof(object))
+				return true;
+			Type target = Nullable.GetUnderlyingType(parameterType) ?? parameterType;
+			if (target.IsAssignableFrom(argType))
+				return true;
+			if (target == typeof(string) || argType == typeof(string))
+				return true;
+			return target.IsPrimitive && argType.IsPrimitive || target == typeof(decimal) && argType.IsPrimitive;
+		}
+
         static internal Type GetTypeFromTypeCode(TypeCode tc)
 		{
 			return tc switch

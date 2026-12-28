@@ -1879,7 +1879,7 @@ namespace Majorsilence.Reporting.Rdl
 				cType = idLookup.CodeClassType;					// get the code class type
 				if (cType != null)
 				{
-					if (XmlUtil.GetMethod(cType, method, argTypes) == null)
+					if (XmlUtil.GetCodeMethod(cType, method, argTypes) == null)
 						cType = null;		// try for the method in the instance
 					else 
 						bCodeFunction = true;
@@ -1936,7 +1936,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			IExpr result=null;
 
-			MethodInfo mInfo = XmlUtil.GetMethod(cType, method, argTypes);
+			MethodInfo mInfo = bCodeFunction ? XmlUtil.GetCodeMethod(cType, method, argTypes) : XmlUtil.GetMethod(cType, method, argTypes);
 			if (mInfo == null)
 			{
 				// A system class's overloads resolve by exact parse-time argument type, so an
