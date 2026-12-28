@@ -760,7 +760,8 @@ namespace Majorsilence.Reporting.Rdl
                 var repeat = string.Equals (Child (section, "RepeatOnNewPage")?.InnerText, "true", StringComparison.OrdinalIgnoreCase);
                 StartSection ();
                 foreach (var tableRow in Kids (Child (section, "TableRows"), "TableRow"))
-                    members.Add (StaticMember (tableRow, keepWithGroup, repeat));
+                    members.Add (StaticMember (tableRow, keepWithGroup,
+                        repeat || string.Equals (tableRow.GetAttribute ("RepeatOnNewPage"), "true", StringComparison.OrdinalIgnoreCase)));
                 return members;
             }
 

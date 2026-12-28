@@ -1188,25 +1188,29 @@ namespace Majorsilence.Reporting.Rdl
                     return null;
 
                 var tableRows = doc.CreateElement ("TableRows", ns);
+                var allRepeat = indexes.Count > 0;
                 foreach (var i in indexes) {
-                    var tableRow = BuildTableRow (doc, ns, rows[i]);
+                    level.Members.TryGetValue (i, out var member);
+                    if (member == level.DetailsMember)
+                        member = null;
+                    var rowRepeats = RepeatsOnNewPage (member);
+                    allRepeat &= rowRepeats;
+                    var tableRow = BuildTableRow (doc, ns, rows[i], rowRepeats);
                     // 2008 hangs a row's visibility (a hidden total) on its member. That of the details
                     // group is the Details' own, also where the group is its one row.
-                    var visibility = level.Members.TryGetValue (i, out var member) && member != level.DetailsMember
-                        ? FindChild (member, "Visibility") : null;
+                    var visibility = member != null ? FindChild (member, "Visibility") : null;
                     if (visibility != null && FindChild (tableRow, "Visibility") == null)
                         tableRow.AppendChild (visibility.CloneNode (true));
                     tableRows.AppendChild (tableRow);
                 }
                 var section = doc.CreateElement (sectionName, ns);
                 section.AppendChild (tableRows);
-                if (repeat)
+                if (repeat || allRepeat)
                     section.AppendChild (CreateTextElement (doc, ns, "RepeatOnNewPage", "true"));
                 return section;
             }
 
-            bool Repeats (RowLevel level)
-                => level.HeaderMembers.Exists (m => FindChild (m, "RepeatOnNewPage")?.InnerText == "true");
+
 
             // Walk to the innermost level, which owns the detail rows.
             var groups = new List<RowLevel> ();
@@ -1214,7 +1218,7 @@ namespace Majorsilence.Reporting.Rdl
                 groups.Add (l);
             var innermost = groups[groups.Count - 1];
 
-            var header = Section ("Header", top, top.Header, repeatHeaderRows || Repeats (top));
+            var header = Section ("Header", top, top.Header, repeatHeaderRows);
             if (header != null)
                 table.AppendChild (header);
 
@@ -1257,7 +1261,7 @@ namespace Majorsilence.Reporting.Rdl
                     tableGroup.AppendChild (visibility.CloneNode (true));
 
                 // The group's own header and footer rows sit inside it, in the inner level.
-                var gh = Section ("Header", l.Inner, l.Inner.Header, Repeats (l.Inner));
+                var gh = Section ("Header", l.Inner, l.Inner.Header, false);
                 if (gh != null)
                     tableGroup.AppendChild (gh);
                 var gf = Section ("Footer", l.Inner, l.Inner.Footer, false);
@@ -1490,16 +1494,20 @@ namespace Majorsilence.Reporting.Rdl
         {
             var tableRows = doc.CreateElement ("TableRows", ns);
             var any = false;
+            var allRepeat = wanted == RowPlacement.Header;
 
             for (var i = 0; i < rows.Count; i++) {
                 if (placements[i] != wanted)
                     continue;
 
-                var tableRow = BuildTableRow (doc, ns, rows[i]);
+                var member = i < members?.Count ? members[i] : null;
+                var rowRepeats = RepeatsOnNewPage (member);
+                allRepeat &= rowRepeats;
+                var tableRow = BuildTableRow (doc, ns, rows[i], rowRepeats);
                 // 2008 hangs a static row's visibility (e.g. an optional label/value row hidden
                 // when its parameter is empty) on its TablixRowHierarchy member, not on the
                 // TablixRow itself -- that element isn't part of the 2008 schema (issue #543).
-                var visibility = i < members?.Count ? FindChild (members[i], "Visibility") : null;
+                var visibility = member != null ? FindChild (member, "Visibility") : null;
                 if (visibility != null && FindChild (tableRow, "Visibility") == null)
                     tableRow.AppendChild (visibility.CloneNode (true));
                 tableRows.AppendChild (tableRow);
@@ -1511,7 +1519,7 @@ namespace Majorsilence.Reporting.Rdl
 
             var section = doc.CreateElement (sectionName, ns);
             section.AppendChild (tableRows);
-            if (repeatOnNewPage) {
+            if (repeatOnNewPage || allRepeat) {
                 var repeat = doc.CreateElement ("RepeatOnNewPage", ns);
                 repeat.InnerText = "true";
                 section.AppendChild (repeat);
@@ -1554,9 +1562,14 @@ namespace Majorsilence.Reporting.Rdl
                 table.AppendChild (pageBreak.CloneNode (true));
         }
 
-        private static XmlElement BuildTableRow (XmlDocument doc, string ns, XmlElement tablixRow)
+        private static bool RepeatsOnNewPage (XmlElement member)
+            => string.Equals (FindChild (member, "RepeatOnNewPage")?.InnerText?.Trim (), "true", StringComparison.OrdinalIgnoreCase);
+
+        private static XmlElement BuildTableRow (XmlDocument doc, string ns, XmlElement tablixRow, bool repeatOnNewPage = false)
         {
             var row = doc.CreateElement ("TableRow", ns);
+            if (repeatOnNewPage)
+                row.SetAttribute ("RepeatOnNewPage", "true");
             var cells = doc.CreateElement ("TableCells", ns);
 
             foreach (var tablixCell in ChildrenNamed (FindChild (tablixRow, "TablixCells"), "TablixCell")) {

@@ -300,7 +300,8 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				// 2008 hangs a row's visibility (a hidden total) on its member.
 				XmlNode visibility = Child(_Rows[i], "Visibility") ?? memberOf(i)?.Visibility;
-				rows.Add(new TableRow(OwnerReport, rows, Child(_Rows[i], "Height"), visibility, _Cells[i]));
+					rows.Add(new TableRow(OwnerReport, rows, Child(_Rows[i], "Height"), visibility, _Cells[i],
+						memberOf(i)?.RepeatOnNewPage == true));
 			}
 			rows.Complete();
 			return rows;
@@ -493,14 +494,13 @@ namespace Majorsilence.Reporting.Rdl
 
 		private void BuildGroupedSections(RowLevel top, bool repeatRowHeaders, XmlNode tablixSort)
 		{
-			bool Repeats(RowLevel level) => level.HeaderMembers.Exists(m => m.RepeatOnNewPage);
 			Func<int, Member> MembersOf(RowLevel level) => i => level.Members.TryGetValue(i, out Member m) && m != level.DetailsMember ? m : null;
 
 			RowLevel innermost = top;
 			while (innermost.Inner != null)
 				innermost = innermost.Inner;
 
-			var header = new Header(OwnerReport, this, repeatRowHeaders || Repeats(top));
+			var header = new Header(OwnerReport, this, repeatRowHeaders);
 			header.TableRows = Rows(header, top.Header, MembersOf(top));
 			if (header.TableRows != null)
 				Header = header;
@@ -543,7 +543,7 @@ namespace Majorsilence.Reporting.Rdl
 					tg.Visibility = new Visibility(OwnerReport, tg, l.GroupMember.Visibility);
 
 				// The group's own header and footer rows are in the level inside it.
-				var gh = new Header(OwnerReport, tg, Repeats(l.Inner));
+				var gh = new Header(OwnerReport, tg, false);
 				gh.TableRows = Rows(gh, l.Inner.Header, MembersOf(l.Inner));
 				if (gh.TableRows != null)
 					tg.Header = gh;

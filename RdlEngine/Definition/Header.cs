@@ -63,7 +63,7 @@ namespace Majorsilence.Reporting.Rdl
 			return;
 		}
 
-		internal async Task RunPage(Pages pgs, Row row)
+		internal async Task RunPage(Pages pgs, Row row, bool repeatOnly = false)
 		{
 			WorkClass wc = this.GetValue(pgs.Report);
 
@@ -81,7 +81,7 @@ namespace Majorsilence.Reporting.Rdl
 			// page can genuinely help with. Otherwise, render on this page as-is and let
 			// the content overflow rather than loop forever.
 			bool currentPageAlreadyHasContent = !pgs.CurrentPage.IsEmpty();
-			float height = p.YOffset + await HeightOfRows(pgs, row).ConfigureAwait(false);
+			float height = p.YOffset + await HeightOfRows(pgs, row, repeatOnly).ConfigureAwait(false);
             height += await OwnerTable.GetPageFooterHeight(pgs, row).ConfigureAwait(false);
 			// Rows not kept together are placed one by one on a page with nothing on it too: the
 			// first prints there and the first that does not fit under it starts the next page.
@@ -97,16 +97,23 @@ namespace Majorsilence.Reporting.Rdl
 			if (height > pgs.BottomOfPage && currentPageAlreadyHasContent)
 			{
 				Table t = OwnerTable;
-                await t.RunPageFooter(pgs, row, false).ConfigureAwait(false);
+				await t.RunPageFooter(pgs, row, false).ConfigureAwait(false);
 				p = t.RunPageNew(pgs, p);
                 await t.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
-				if (this.RepeatOnNewPage)
+				if (this.RepeatOnNewPage || HasRepeatingRows)
 					return;		// should already be on the page
 			}
 
 			int firstChecked = _TableRows.FirstBelowRowAlone(_TableRows.Items.Count);
 			if (firstChecked < _TableRows.Items.Count)
 				await RunPageRowByRow(pgs, row, firstChecked).ConfigureAwait(false);
+			else if (repeatOnly && !RepeatOnNewPage)
+			{
+				foreach (TableRow tr in _TableRows.Items)
+					if (tr.RepeatOnNewPage)
+						await tr.RunPage(pgs, row).ConfigureAwait(false);
+			}
+			else
 			else
 				await _TableRows.RunPage(pgs, row).ConfigureAwait(false);
 			wc.OutputRow = row;
@@ -159,9 +166,28 @@ namespace Majorsilence.Reporting.Rdl
 			set {  _TableRows = value; }
 		}
  
-		internal async Task<float> HeightOfRows(Pages pgs, Row r)
+		internal async Task<float> HeightOfRows(Pages pgs, Row r, bool repeatOnly = false)
 		{
-			return await _TableRows.HeightOfRows(pgs, r).ConfigureAwait(false);
+			if (!repeatOnly || RepeatOnNewPage)
+				return await _TableRows.HeightOfRows(pgs, r).ConfigureAwait(false);
+			float height = 0;
+			foreach (TableRow tr in _TableRows.Items)
+				if (tr.RepeatOnNewPage)
+					height += await tr.HeightOfRow(pgs, r).ConfigureAwait(false);
+			return height;
+		}
+
+		internal bool HasRepeatingRows
+		{
+			get
+			{
+				if (_TableRows == null)
+					return false;
+				foreach (TableRow tr in _TableRows.Items)
+					if (tr.RepeatOnNewPage)
+						return true;
+				return false;
+			}
 		}
 
 		internal bool RepeatOnNewPage

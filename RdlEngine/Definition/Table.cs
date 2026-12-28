@@ -757,16 +757,16 @@ namespace Majorsilence.Reporting.Rdl
 		private async Task<float> HeightOfRepeatedHeaders(Pages pgs, Row row, TableGroup stoptg)
 		{
 			float height = 0;
-			if (_Header != null && _Header.RepeatOnNewPage)
-				height += await _Header.HeightOfRows(pgs, row).ConfigureAwait(false);
+			if (_Header != null && (_Header.RepeatOnNewPage || _Header.HasRepeatingRows))
+				height += await _Header.HeightOfRows(pgs, row, true).ConfigureAwait(false);
 			if (_TableGroups != null)
 			{
 				foreach (TableGroup tg in _TableGroups.Items)
 				{
 					if (stoptg != null && tg == stoptg)
 						break;
-					if (tg.Header != null && tg.Header.RepeatOnNewPage && RepeatedHeaderRow(pgs.Report, tg, row, out Row headerRow))
-						height += await tg.Header.HeightOfRows(pgs, headerRow).ConfigureAwait(false);
+					if (tg.Header != null && (tg.Header.RepeatOnNewPage || tg.Header.HasRepeatingRows) && RepeatedHeaderRow(pgs.Report, tg, row, out Row headerRow))
+						height += await tg.Header.HeightOfRows(pgs, headerRow, true).ConfigureAwait(false);
 				}
 			}
 			return height;
@@ -940,9 +940,9 @@ namespace Majorsilence.Reporting.Rdl
 			// Do the table headers
 			bool isEmpty = pgs.CurrentPage.IsEmpty();
 
-			if (_Header != null && (_Header.RepeatOnNewPage || bFirst))
+			if (_Header != null && (_Header.RepeatOnNewPage || _Header.HasRepeatingRows || bFirst))
 			{
-                await _Header.RunPage(pgs, frow).ConfigureAwait(false);
+                await _Header.RunPage(pgs, frow, !bFirst).ConfigureAwait(false);
 				if (isEmpty)
 					pgs.CurrentPage.SetEmpty();		// Consider this empty of data
 			}
@@ -963,9 +963,9 @@ namespace Majorsilence.Reporting.Rdl
 					break;
 				if (tg.Header != null)
 				{
-					if (tg.Header.RepeatOnNewPage && RepeatedHeaderRow(pgs.Report, tg, frow, out Row headerRow))
+					if ((tg.Header.RepeatOnNewPage || tg.Header.HasRepeatingRows) && RepeatedHeaderRow(pgs.Report, tg, frow, out Row headerRow))
 					{
-                        await tg.Header.RunPage(pgs, headerRow).ConfigureAwait(false);
+                        await tg.Header.RunPage(pgs, headerRow, true).ConfigureAwait(false);
 					}
 				}
 			}
@@ -1938,7 +1938,7 @@ namespace Majorsilence.Reporting.Rdl
                             await RunPageBottomRows(pgs, r, false).ConfigureAwait(false);
 							p = RunPageNew(pgs, p);
                             await RunPageHeader(pgs, r, false, null).ConfigureAwait(false);
-							if (!header.RepeatOnNewPage)
+							if (!header.RepeatOnNewPage && !header.HasRepeatingRows)
                                 await header.RunPage(pgs, r).ConfigureAwait(false);
 						}
 						else
