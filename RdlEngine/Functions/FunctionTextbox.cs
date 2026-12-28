@@ -16,6 +16,7 @@ namespace Majorsilence.Reporting.Rdl
 	internal class FunctionTextbox : IExpr
 	{
 		Textbox t;	
+		string _expressionName;	 // name of the page header/footer expression that references this textbox
 
 		/// <summary>
 		/// obtain value of Textbox
@@ -25,6 +26,7 @@ namespace Majorsilence.Reporting.Rdl
 			t=tb;
 			if (uniquename == null)	
 				return;
+			_expressionName = uniquename;
 			// We need to register this expression with the Textbox
 			tb.AddExpressionReference(uniquename);
 		}
@@ -47,6 +49,15 @@ namespace Majorsilence.Reporting.Rdl
 		// Evaluate the value for the expression
 		public async Task<object> Evaluate(Report rpt, Row row)
 		{
+			if (_expressionName != null && rpt != null)
+			{
+				// A page header/footer sees only the instance of the textbox on the page
+				// being drawn; it has no value there when the textbox was not on it.
+				Rows rows = rpt.GetPageExpressionRows(_expressionName);
+				if (rows == null || rows.Data == null || rows.Data.Count == 0)
+					return null;
+				row = rows.Data[0];
+			}
 			return await t.Evaluate(rpt, row).ConfigureAwait(false);
 		}
 		

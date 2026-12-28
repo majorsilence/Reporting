@@ -315,7 +315,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		internal void AddPageExpressionRow(Report rpt, string exprname, Row r)
 		{
-			if (exprname == null || r == null)
+			if (exprname == null)
 				return;
 
 			if (_PageExprReferences == null)
@@ -329,8 +329,13 @@ namespace Majorsilence.Reporting.Rdl
 				rows.Data = new List<Row>();
 				_PageExprReferences.Add(exprname, rows);
 			}
-			Row row = new Row(rows, r); // have to make a new copy
-			row.RowNumber = rows.Data.Count;
+			// An item outside any data region has no row; it still has an instance on the page.
+			Row row = null;
+			if (r != null)
+			{
+				row = new Row(rows, r); // have to make a new copy
+				row.RowNumber = rows.Data.Count;
+			}
 			rows.Data.Add(row);         // add row to rows
 			return;
 		}

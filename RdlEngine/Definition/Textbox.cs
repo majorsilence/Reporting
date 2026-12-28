@@ -470,20 +470,20 @@ namespace Majorsilence.Reporting.Rdl
                 pt.UserSortDirection = r.UserSortDirectionOf(pt.UserSortKey);
             }
 
-            // Hidden objects don't affect the current page?
+            // Force page break if it doesn't fit on a page. A hidden item keeps its place,
+            // so it moves to the next page as a shown one would.
+            if (this.BreaksPageToFit(pgs, pt.Y, pt.H))
+            {	// force page break if it doesn't fit on the page
+                pgs.NextOrNew();
+                pgs.CurrentPage.YOffset = OwnerReport.TopOfPage;
+                if (this.YParents != null)
+                    pt.Y = 0;
+            }
+
+            Page p = pgs.CurrentPage;
+            RecordPageReference(r, p, row);			// save information for late page header/footer references
             if (!bHidden)
             {
-                // Force page break if it doesn't fit on a page
-                if (this.BreaksPageToFit(pgs, pt.Y, pt.H))
-                {	// force page break if it doesn't fit on the page
-                    pgs.NextOrNew();
-                    pgs.CurrentPage.YOffset = OwnerReport.TopOfPage;
-                    if (this.YParents != null)
-                        pt.Y = 0;
-                }
-
-                Page p = pgs.CurrentPage;
-                RecordPageReference(r, p, row);			// save information for late page header/footer references
                 if (this.CanSplitAcrossPages && pt.CanGrow && t.Length > 0 &&
                     p.YOffset + pt.Y + pt.H > pgs.BottomOfPage)
                 {   // Issue #159: grown taller than the space any page can offer;
