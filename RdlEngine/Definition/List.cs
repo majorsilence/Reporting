@@ -176,6 +176,13 @@ namespace Majorsilence.Reporting.Rdl
 		private async Task RunPageContents(Pages pgs, Row row)
 		{
 			Report r = pgs.Report;
+			if (await IsHidden(r, row).ConfigureAwait(false))
+			{
+				SetPagePositionBegin(pgs);
+				SetPagePositionEndHidden(pgs, RelativeY(r));
+				return;
+			}
+
 			WorkClass wc = GetValue(r);
 			wc.Data = await GetFilteredData(r, row).ConfigureAwait(false);
 
@@ -187,8 +194,14 @@ namespace Majorsilence.Reporting.Rdl
 
 			SetPagePositionBegin(pgs);
 
-			if (!await AnyRowsPage(pgs, wc.Data).ConfigureAwait(false))		// if no rows return
+			(bool hasRows, bool printedNoRows) = await AnyRowsPageResult(pgs, wc.Data).ConfigureAwait(false);
+			if (!hasRows)		// if no rows return
+			{
+				if (!printedNoRows)
+					SetPagePositionEndHidden(pgs, RelativeY(r));
+				RemoveValue(r);
 				return;						//   nothing left to do
+			}
 
 			await RunPageRegionBegin(pgs).ConfigureAwait(false);
 

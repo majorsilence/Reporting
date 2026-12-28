@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using System.Xml;
 using System.IO;
@@ -446,6 +446,13 @@ namespace Majorsilence.Reporting.Rdl
 		private async Task RunPageContents(Pages pgs, Row row)
 		{	
 			Report r = pgs.Report;
+			if (await IsHidden(r, row).ConfigureAwait(false))
+			{
+				SetPagePositionBegin(pgs);
+				SetPagePositionEndHidden(pgs, RelativeY(r));
+				return;
+			}
+
 			TableWorkClass wc = GetValue(r);
             if (_IsGrid)
                 wc.Data = Rows.CreateOneRow(r);
@@ -460,14 +467,19 @@ namespace Majorsilence.Reporting.Rdl
 
 			SetPagePositionBegin(pgs);
 
-			if (!await AnyRowsPage(pgs, wc.Data).ConfigureAwait(false))		// if no rows return
+			(bool hasRows, bool printedNoRows) = await AnyRowsPageResult(pgs, wc.Data).ConfigureAwait(false);
+			if (!hasRows)		// if no rows return
 			{
 				// With no NoRows message the table's layout stands in for one, as the RDL
 				// specification describes NoRows: "a message to display ... instead of the
 				// region layout". So the header and footer print over no rows, and there are
 				// no detail or group rows between them.
-				if (NoRows == null && (_Header != null || _Footer != null))
+				if (!printedNoRows && NoRows == null && (_Header != null || _Footer != null))
 					await RunPageWithNoRows(pgs, row).ConfigureAwait(false);
+				else if (!printedNoRows)
+				{	// an empty table takes no room: the items below it move up
+					SetPagePositionEndHidden(pgs, RelativeY(r));
+				}
 				RemoveValue(r);
 				return;
 			}
