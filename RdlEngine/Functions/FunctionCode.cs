@@ -140,7 +140,10 @@ namespace Majorsilence.Reporting.Rdl
 				invokeArgs[fixedCount] = array;
 				return mInfo.Invoke(inst, invokeArgs);
 			}
-			return mInfo.Invoke(inst, argResults);
+			object[] converted = new object[argResults.Length];
+			for (int i = 0; i < converted.Length; i++)
+				converted[i] = ConvertArgument(argResults[i], ps[i].ParameterType);
+			return mInfo.Invoke(inst, converted);
 		}
 
 		static object ConvertArgument(object value, Type parameterType)

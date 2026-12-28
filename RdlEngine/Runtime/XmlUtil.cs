@@ -308,8 +308,8 @@ namespace Majorsilence.Reporting.Rdl
             if (t == null || method == null)
                 return null;
 
-            MethodInfo mInfo = t.GetMethod(method,
-               BindingFlags.IgnoreCase | BindingFlags.Public | BindingFlags.Static, null,       // TODO: use Laxbinder class
+			MethodInfo mInfo = t.GetMethod(method,
+               BindingFlags.IgnoreCase | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static, null,       // TODO: use Laxbinder class
                argTypes, null);
             if (mInfo == null)
                 mInfo = t.GetMethod(method, argTypes);  // be less specific and try again (Code VB functions don't always get caught?)
@@ -321,24 +321,81 @@ namespace Majorsilence.Reporting.Rdl
                 {
                     //                    mInfo = b.GetMethod(method, argTypes);
                     mInfo = b.GetMethod(method,
-                        BindingFlags.IgnoreCase | BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly,
+                        BindingFlags.IgnoreCase | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly,
                         null, argTypes, null);
                     if (mInfo != null)
                         break;
                     b = b.BaseType;
                 }
             }
-            return mInfo;
-        }
+			return mInfo;
+		}
 
-		static internal MethodInfo GetCodeMethod(
-			[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] Type t,
-			string method, Type[] argTypes)
+		// A Code function called the way Visual Basic calls it: if the exact argument types do
+		// not match, accept a public method whose name differs only in case and whose parameters
+		// the arguments can convert to (for example integer literals passed to Decimal).
+		static internal MethodInfo GetCodeMethod(Type t, string method, Type[] argTypes)
 		{
 			MethodInfo mInfo = GetMethod(t, method, argTypes);
-			if (mInfo == null)
-				mInfo = GetParamArrayMethod(t, method, argTypes);
-			return mInfo;
+			if (mInfo != null || t == null || method == null)
+				return mInfo;
+			mInfo = GetParamArrayMethod(t, method, argTypes);
+			if (mInfo != null)
+				return mInfo;
+			foreach (MethodInfo m in t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+			{
+				if (!string.Equals(m.Name, method, StringComparison.OrdinalIgnoreCase) || m.ContainsGenericParameters)
+					continue;
+				ParameterInfo[] ps = m.GetParameters();
+				if (ps.Length != argTypes.Length)
+					continue;
+				bool ok = true;
+				for (int i = 0; i < ps.Length; i++)
+					if (!CanConvertArgument(argTypes[i], ps[i].ParameterType))
+					{
+						ok = false;
+						break;
+					}
+				if (ok)
+					return m;
+			}
+			return null;
+		}
+
+		static bool CanConvertArgument(Type from, Type to)
+		{
+			if (from == null || to == null)
+				return false;
+			to = Nullable.GetUnderlyingType(to) ?? to;
+			from = Nullable.GetUnderlyingType(from) ?? from;
+			if (to == typeof(object) || to.IsAssignableFrom(from) || to == from)
+				return true;
+			if (to == typeof(string))
+				return true;
+			if (from == typeof(string))
+				return to == typeof(DateTime) || to == typeof(bool) || to == typeof(char) || IsNumericType(to);
+			return IsNumericType(from) && IsNumericType(to);
+		}
+
+		static bool IsNumericType(Type t)
+		{
+			switch (Type.GetTypeCode(t))
+			{
+				case TypeCode.SByte:
+				case TypeCode.Byte:
+				case TypeCode.Int16:
+				case TypeCode.UInt16:
+				case TypeCode.Int32:
+				case TypeCode.UInt32:
+				case TypeCode.Int64:
+				case TypeCode.UInt64:
+				case TypeCode.Single:
+				case TypeCode.Double:
+				case TypeCode.Decimal:
+					return true;
+				default:
+					return false;
+			}
 		}
 
 		// A VB ParamArray function takes a variable number of arguments after its fixed
