@@ -930,6 +930,13 @@ namespace Majorsilence.Reporting.Rdl
 				}
 
 				wc.Data = new Rows(rpt, _TableGroups, gr, srt);
+				if (srt != null && (_TableGroups != null || gr != null))
+				{
+					// Number the rows in the detail sort order before the group expressions see them.
+					var pre = new Rows(rpt, null, null, srt);
+					pre.Data = saveData;
+					await pre.SortAsync().ConfigureAwait(false);
+				}
 				wc.Data.Data = saveData;
 				await wc.Data.SortAsync().ConfigureAwait(false);
                 await PrepGroups(rpt, wc).ConfigureAwait(false);

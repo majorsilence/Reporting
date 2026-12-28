@@ -691,7 +691,7 @@ namespace Majorsilence.Reporting.Rdl
 			
 			bool isAggregate = IsAggregate(method, bOnePart);
 			bool isLookupFunction = bOnePart && IsLookupFunction(method);
-			if (_NoAggregate && isAggregate)
+			if (_NoAggregate && isAggregate && method.ToLowerInvariant() != "rownumber")
 				throw new ParserException(string.Format(Strings.Parser_ErrorP_AggregateCannotUsedWithinGrouping, method));
 			if (_InAggregate && isAggregate)
 				throw new ParserException(string.Format(Strings.Parser_ErrorP_AggregateCannotNestedInAnotherAggregate, method));
@@ -1032,6 +1032,15 @@ namespace Majorsilence.Reporting.Rdl
 					break;
 				case "rownumber":
 					(scope, bSimple) = await ResolveAggrScope(args, 1).ConfigureAwait(false);
+					if (_NoAggregate)
+					{
+						bool scopeAllowed = scope == null
+							|| scope is DataSetDefn
+							|| scope is DataRegion
+							|| (scope is Grouping scopedGroup && !ReferenceEquals(scopedGroup, idLookup.LookupGrouping()));
+						if (!scopeAllowed)
+							throw new ParserException(string.Format(Strings.Parser_ErrorP_AggregateCannotUsedWithinGrouping, method));
+					}
 					result = new FunctionAggrRowNumber(_DataCache, RunningScope(scope));
 					break;
 				case "runningvalue":

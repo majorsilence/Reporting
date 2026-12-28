@@ -197,6 +197,13 @@ namespace Majorsilence.Reporting.Rdl
 				sort != null)		// fix up the data
 			{
 				Rows saveData = wc.Data;
+				if (sort != null && _Grouping != null)
+				{
+					// Number the rows in the detail sort order before the group expressions see them.
+					var pre = new Rows(rpt, null, null, sort);
+					pre.Data = saveData.Data;
+					await pre.SortAsync().ConfigureAwait(false);
+				}
 				wc.Data = new Rows(rpt, null, _Grouping, sort);
 				wc.Data.Data = saveData.Data;
 				await wc.Data.SortAsync().ConfigureAwait(false);
