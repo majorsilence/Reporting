@@ -68,7 +68,7 @@ namespace ReportTests
             table.Columns.Add("Header", typeof(string));
             table.Columns.Add("Qty", typeof(int));
             table.Columns.Add("When", typeof(DateTime));
-            table.Rows.Add("To LY Depot", 5, new DateTime(2026, 1, 2));
+            table.Rows.Add("To Main Depot", 5, new DateTime(2026, 1, 2));
             return table;
         }
 
@@ -76,10 +76,10 @@ namespace ReportTests
         public async Task MemberCallsOnValues_AreBoundToTheValuesType()
         {
             string[] texts = await Texts(Report(
-                @"=IIf(Replace(""Post Haste"", "" "", """").ToLower() = ""posthaste"", ""MATCH"", ""NO"")",
+                @"=IIf(Replace(""Acme Express"", "" "", """").ToLower() = ""acmeexpress"", ""MATCH"", ""NO"")",
                 @"=""a,b,c"".Split("","")(1)",
                 @"=""Page "" &amp; Len(""abc"").ToString()",
-                @"=IIf(Fields!Header.Value.ToLowerInvariant().Contains(""to ly""), ""YES"", ""NO"")",
+                @"=IIf(Fields!Header.Value.ToLowerInvariant().Contains(""to main""), ""YES"", ""NO"")",
                 @"=""a,b,c"".Split("","").Length",
                 @"=""a,b,c"".Split("","")(0)",
                 @"=IIf(Fields!Qty.Value.Equals(5), ""FIVE"", ""OTHER"")",
@@ -92,7 +92,7 @@ namespace ReportTests
 
             Assert.That(texts, Is.EqualTo(new[]
             {
-                "MATCH", "b", "Page 3", "YES", "3", "a", "FIVE", "To", "True", "2026", "3", "TO LY DEPOT", "To"
+                "MATCH", "b", "Page 3", "YES", "3", "a", "FIVE", "To", "True", "2026", "3", "TO MAIN DEPOT", "To"
             }));
         }
     }
