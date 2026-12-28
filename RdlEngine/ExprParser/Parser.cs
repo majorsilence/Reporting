@@ -552,14 +552,26 @@ namespace Majorsilence.Reporting.Rdl
 					{
 						f = inAggregateDataSet.Fields == null ? null : inAggregateDataSet.Fields[method];
 						if (f == null)
-							throw new ParserException(string.Format(Strings.Parser_ErrorP_FieldNotInDataSet, method, inAggregateDataSet.Name.Nm));
+						{
+							ReportDefn owner = idLookup.Context?.OwnerReport ?? inAggregateDataSet.OwnerReport;
+							owner?.rl?.LogError(4, "Field '" + method + "' is not in the dataset; it is treated as Nothing.");
+							f = inAggregateDataSet.Fields != null
+								? inAggregateDataSet.Fields.AddMissingField(method)
+								: new Field(owner, idLookup.Context, method);
+						}
 					}
 					else
 					{
 						f = idLookup.LookupField(method);
 						if (f == null)
 						{
-							throw new ParserException(string.Format(Strings.Parser_ErrorP_FieldNotFound, method));
+							if (!idLookup.InDataRegion && idLookup.ImplicitDataSet == null)
+								throw new ParserException(string.Format(Strings.Parser_ErrorP_FieldNotFound, method));
+							ReportDefn owner = idLookup.Context?.OwnerReport;
+							owner?.rl?.LogError(4, "Field '" + method + "' is not in the dataset; it is treated as Nothing.");
+							f = idLookup.ContextDataSet?.Fields != null
+								? idLookup.ContextDataSet.Fields.AddMissingField(method)
+								: new Field(owner, idLookup.Context, method);
 						}
 					}
 

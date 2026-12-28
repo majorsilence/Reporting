@@ -70,6 +70,8 @@ namespace Majorsilence.Reporting.Rdl
 			object o;
 			if (f.Value != null)
 				o = await f.Value.Evaluate(rpt, row).ConfigureAwait(false);
+			else if (f.ColumnNumber < 0 || f.ColumnNumber >= row.Data.Length)
+				o = null;
 			else
 				o = row.Data[f.ColumnNumber];
 
@@ -93,7 +95,8 @@ namespace Majorsilence.Reporting.Rdl
 				return false;
 			}
 
-			value = Normalize(row.Data[f.ColumnNumber]);
+			value = (f.ColumnNumber < 0 || f.ColumnNumber >= row.Data.Length)
+				? null : Normalize(row.Data[f.ColumnNumber]);
 			return true;
 		}
 
