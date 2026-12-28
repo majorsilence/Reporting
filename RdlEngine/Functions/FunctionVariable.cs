@@ -41,19 +41,31 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<double> EvaluateDouble(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
-			return v == null ? double.NaN : Convert.ToDouble(v);
+			if (v == null)
+				return double.NaN;
+			if (v is string text)
+				return NumericText.ParseDouble(text, await NumericText.GetCulture(rpt, row).ConfigureAwait(false));
+			return Convert.ToDouble(v);
 		}
 
 		public async Task<decimal> EvaluateDecimal(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
-			return v == null ? decimal.MinValue : Convert.ToDecimal(v);
+			if (v == null)
+				return decimal.MinValue;
+			if (v is string text)
+				return NumericText.ParseDecimal(text, await NumericText.GetCulture(rpt, row).ConfigureAwait(false));
+			return Convert.ToDecimal(v);
 		}
 
 		public async Task<int> EvaluateInt32(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
-			return v == null ? int.MinValue : Convert.ToInt32(v);
+			if (v == null)
+				return int.MinValue;
+			if (v is string text)
+				return NumericText.ParseInt32(text, await NumericText.GetCulture(rpt, row).ConfigureAwait(false));
+			return Convert.ToInt32(v);
 		}
 
 		public async Task<string> EvaluateString(Report rpt, Row row)

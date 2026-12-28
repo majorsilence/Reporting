@@ -1,0 +1,109 @@
+using System;
+using System.Globalization;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Majorsilence.Reporting.Rdl
+{
+    /// <summary>
+    /// Converts text to numbers the way Visual Basic does for arithmetic: currency symbols,
+    /// group separators, surrounding spaces and accounting parentheses are accepted, using
+    /// the report's culture (ENG-06b).
+    /// </summary>
+    internal static class NumericText
+    {
+        private static readonly AsyncLocal<bool> ResolvingLanguage = new AsyncLocal<bool>();
+
+        internal static async Task<CultureInfo> GetCulture(Report rpt, Row row)
+        {
+            if (rpt?.ReportDefinition != null && !ResolvingLanguage.Value)
+            {
+                ResolvingLanguage.Value = true;
+                try
+                {
+                    string language = await rpt.ReportDefinition.EvalLanguage(rpt, row).ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(language))
+                    {
+                        try
+                        {
+                            return CultureInfo.GetCultureInfo(language);
+                        }
+                        catch (CultureNotFoundException)
+                        {
+                        }
+                    }
+                }
+                finally
+                {
+                    ResolvingLanguage.Value = false;
+                }
+            }
+            return CultureInfo.CurrentCulture;
+        }
+
+        internal static string RemoveFormatting(string value, NumberFormatInfo nfi)
+        {
+            if (value == null)
+                return null;
+            value = value.Trim();
+            if (value.Length == 0)
+                return value;
+
+            bool negative = false;
+            int open = value.IndexOf('(');
+            int close = value.LastIndexOf(')');
+            if (open >= 0 && close > open)
+            {
+                negative = true;
+                value = value.Remove(close, 1).Remove(open, 1);
+            }
+
+            if (!string.IsNullOrEmpty(nfi.CurrencySymbol))
+                value = value.Replace(nfi.CurrencySymbol, "");
+            if (!string.IsNullOrEmpty(nfi.CurrencyGroupSeparator))
+                value = value.Replace(nfi.CurrencyGroupSeparator, "");
+            if (!string.IsNullOrEmpty(nfi.NumberGroupSeparator))
+                value = value.Replace(nfi.NumberGroupSeparator, "");
+
+            var sb = new StringBuilder(value.Length);
+            foreach (char c in value)
+                if (!char.IsWhiteSpace(c))
+                    sb.Append(c);
+            value = sb.ToString();
+
+            if (negative)
+            {
+                if (value.StartsWith("+", StringComparison.Ordinal))
+                    value = "-" + value.Substring(1);
+                else if (!value.StartsWith("-", StringComparison.Ordinal))
+                    value = "-" + value;
+            }
+            return value;
+        }
+
+        internal static string RemoveFormatting(string value, CultureInfo culture)
+        {
+            culture = culture ?? CultureInfo.CurrentCulture;
+            return RemoveFormatting(value, culture.NumberFormat);
+        }
+
+        internal static double ParseDouble(string value, CultureInfo culture)
+        {
+            culture = culture ?? CultureInfo.CurrentCulture;
+            return double.Parse(RemoveFormatting(value, culture.NumberFormat), NumberStyles.Any, culture);
+        }
+
+        internal static decimal ParseDecimal(string value, CultureInfo culture)
+        {
+            culture = culture ?? CultureInfo.CurrentCulture;
+            return decimal.Parse(RemoveFormatting(value, culture.NumberFormat), NumberStyles.Any, culture);
+        }
+
+        internal static int ParseInt32(string value, CultureInfo culture)
+        {
+            culture = culture ?? CultureInfo.CurrentCulture;
+            return Convert.ToInt32(ParseDecimal(value, culture));
+        }
+    }
+}

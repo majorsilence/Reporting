@@ -42,6 +42,8 @@ namespace Majorsilence.Reporting.Rdl
 
 		public async Task<IExpr> ConstantOptimization()
 		{
+            if (_rhs.GetTypeCode() == TypeCode.String)
+                return this;
             await _rhs.ConstantOptimization().ConfigureAwait(false);
 			if (await _rhs.IsConstant().ConfigureAwait(false))
 				return new ConstantDouble(await EvaluateDouble(null, null).ConfigureAwait(false));
