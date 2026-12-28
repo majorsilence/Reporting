@@ -2,7 +2,9 @@
 
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -74,19 +76,8 @@ namespace Majorsilence.Reporting.Rdl
 
 			// get the results
 			object[] argResults = new object[_Args.Length];
-			int i=0;
-			bool bUseArg=true;
-            bool bNull = false;
-			foreach(IExpr a  in _Args)
-			{
-				argResults[i] = await a.Evaluate(rpt, row).ConfigureAwait(false);
-                if (argResults[i] == null)
-                    bNull = true;
-				else if (argResults[i].GetType() != _ArgTypes[i])
-					bUseArg = false;
-				i++;
-			}
-			Type[] argTypes = bUseArg || bNull? _ArgTypes: Type.GetTypeArray(argResults);
+			for (int i = 0; i < _Args.Length; i++)
+				argResults[i] = await _Args[i].Evaluate(rpt, row).ConfigureAwait(false);
 
 			// We can definitely optimize this by caching some info TODO
 
@@ -108,7 +99,7 @@ namespace Majorsilence.Reporting.Rdl
 				throw new PlatformNotSupportedException(
 					"The report's <Code> element was compiled at runtime, which Native AOT does not support. " +
 					"Register a code provider with RdlEngineConfig.RegisterCodeProvider instead.");
-			return InvokeCompiledCode(inst, argTypes, argResults);
+			return InvokeCompiledCode(inst, argResults);
 		}
 
 		[UnconditionalSuppressMessage("Trimming", "IL2026",
@@ -117,47 +108,212 @@ namespace Majorsilence.Reporting.Rdl
 			Justification = "Same instance as above: a type created by the runtime VB compiler.")]
 		[UnconditionalSuppressMessage("Trimming", "IL2072",
 			Justification = "Same instance as above: a type created by the runtime VB compiler.")]
-		object InvokeCompiledCode(object inst, Type[] argTypes, object[] argResults)
+		object InvokeCompiledCode(object inst, object[] argResults)
 		{
 			Type theClassType = inst.GetType();
-			MethodInfo mInfo = XmlUtil.GetCodeMethod(theClassType, _Func, argTypes);
-			if (mInfo == null)
+			var candidates = new List<(MethodInfo Method, int Score, object[] Args)>();
+			foreach (MethodInfo m in theClassType.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
 			{
-				throw new Exception(string.Format(Strings.FunctionCode_Error_MethodNotFound, _Func));
+				if (!string.Equals(m.Name, _Func, StringComparison.OrdinalIgnoreCase) || m.ContainsGenericParameters)
+					continue;
+				if (TryBind(m, argResults, out object[] bound, out int score))
+					candidates.Add((m, score, bound));
 			}
-			ParameterInfo[] ps = mInfo.GetParameters();
-			if (ps.Length > 0 && ps[ps.Length - 1].IsDefined(typeof(ParamArrayAttribute), false))
+			candidates.Sort((a, b) =>
 			{
-				int fixedCount = ps.Length - 1;
-				int varCount = Math.Max(0, argResults.Length - fixedCount);
-				Type elementType = ps[ps.Length - 1].ParameterType.GetElementType() ?? typeof(object);
-				Array array = Array.CreateInstance(elementType, varCount);
-				for (int i = 0; i < varCount; i++)
-					array.SetValue(ConvertArgument(argResults[fixedCount + i], elementType), i);
-				object[] invokeArgs = new object[ps.Length];
-				for (int i = 0; i < fixedCount; i++)
-					invokeArgs[i] = ConvertArgument(argResults[i], ps[i].ParameterType);
-				invokeArgs[fixedCount] = array;
-				return mInfo.Invoke(inst, invokeArgs);
+				int byScore = b.Score.CompareTo(a.Score);
+				return byScore != 0 ? byScore : a.Method.MetadataToken.CompareTo(b.Method.MetadataToken);
+			});
+			Exception last = null;
+			foreach (var candidate in candidates)
+			{
+				try
+				{
+					return candidate.Method.Invoke(inst, candidate.Args);
+				}
+				catch (TargetInvocationException tie)
+				{
+					throw tie.InnerException ?? tie;
+				}
+				catch (Exception ex) when (ex is ArgumentException || ex is InvalidCastException || ex is FormatException || ex is OverflowException)
+				{
+					last = ex;
+				}
 			}
-			object[] converted = new object[argResults.Length];
-			for (int i = 0; i < converted.Length; i++)
-				converted[i] = ConvertArgument(argResults[i], ps[i].ParameterType);
-			return mInfo.Invoke(inst, converted);
+			if (last != null)
+				throw last;
+			throw new Exception(string.Format(Strings.FunctionCode_Error_MethodNotFound, _Func));
 		}
 
-		static object ConvertArgument(object value, Type parameterType)
+		static bool TryBind(MethodInfo method, object[] values, out object[] invokeArgs, out int score)
 		{
-			if (value == null || parameterType.IsInstanceOfType(value))
-				return value;
-			Type target = Nullable.GetUnderlyingType(parameterType) ?? parameterType;
-			if (target.IsInstanceOfType(value))
-				return value;
+			invokeArgs = null;
+			score = 0;
+			ParameterInfo[] ps = method.GetParameters();
+			bool hasVarArgs = ps.Length > 0 && ps[ps.Length - 1].IsDefined(typeof(ParamArrayAttribute), false);
+			int fixedCount = hasVarArgs ? ps.Length - 1 : ps.Length;
+			int required = 0;
+			for (int i = 0; i < fixedCount; i++)
+				if (!ps[i].IsOptional && !ps[i].HasDefaultValue)
+					required++;
+			if (values.Length < required || (!hasVarArgs && values.Length > ps.Length))
+				return false;
+			invokeArgs = new object[ps.Length];
+			if (hasVarArgs)
+			{
+				if (values.Length == fixedCount + 1 && values[fixedCount] is Array direct && ps[ps.Length - 1].ParameterType.IsInstanceOfType(direct))
+				{
+					invokeArgs[ps.Length - 1] = direct;
+				}
+				else
+				{
+					Type elementType = ps[ps.Length - 1].ParameterType.GetElementType() ?? typeof(object);
+					int varCount = Math.Max(0, values.Length - fixedCount);
+					Array array = Array.CreateInstance(elementType, varCount);
+					for (int i = 0; i < varCount; i++)
+					{
+						if (!TryConvert(values[fixedCount + i], elementType, out object item, out int itemScore))
+							return false;
+						array.SetValue(item, i);
+						score += itemScore;
+					}
+					invokeArgs[ps.Length - 1] = array;
+				}
+			}
+			for (int i = 0; i < fixedCount; i++)
+			{
+				if (i < values.Length)
+				{
+					if (!TryConvert(values[i], ps[i].ParameterType, out object converted, out int argScore))
+						return false;
+					invokeArgs[i] = converted;
+					score += argScore;
+				}
+				else if (ps[i].IsOptional || ps[i].HasDefaultValue)
+					invokeArgs[i] = DefaultArgument(ps[i]);
+				else
+					return false;
+			}
+			if (hasVarArgs || values.Length < ps.Length)
+				score--;
+			return true;
+		}
+
+		static object DefaultArgument(ParameterInfo p)
+		{
+			if (p.HasDefaultValue)
+			{
+				object dv = p.DefaultValue;
+				if (dv != DBNull.Value && dv != Missing.Value)
+					return dv;
+			}
+			Type target = Nullable.GetUnderlyingType(p.ParameterType) ?? p.ParameterType;
+			return target.IsValueType ? Activator.CreateInstance(target) : null;
+		}
+
+		static bool TryConvert(object value, Type parameterType, out object converted, out int score)
+		{
+			converted = null;
+			score = 0;
+			Type underlying = Nullable.GetUnderlyingType(parameterType);
+			Type target = underlying ?? parameterType;
+			if (value == null || value is DBNull)
+			{
+				if (parameterType == typeof(object))
+				{
+					score = 1;
+					return true;
+				}
+				if (underlying != null || !target.IsValueType)
+				{
+					score = 2;
+					return true;
+				}
+				converted = Activator.CreateInstance(target);
+				score = 1;
+				return true;
+			}
+			Type actual = value.GetType();
+			if (actual == parameterType || actual == target)
+			{
+				converted = value;
+				score = 5;
+				return true;
+			}
+			if (parameterType.IsAssignableFrom(actual))
+			{
+				converted = value;
+				score = parameterType == typeof(object) ? 1 : 4;
+				return true;
+			}
+			if (target == typeof(object))
+			{
+				converted = value;
+				score = 1;
+				return true;
+			}
 			if (target == typeof(string))
-				return value.ToString();
+			{
+				converted = value is IFormattable formattable
+					? formattable.ToString(null, CultureInfo.InvariantCulture)
+					: value.ToString();
+				score = 2;
+				return true;
+			}
+			if (target.IsEnum)
+			{
+				try
+				{
+					converted = value is string enumText
+						? Enum.Parse(target, enumText, true)
+						: Enum.ToObject(target, Convert.ChangeType(value, Enum.GetUnderlyingType(target), CultureInfo.InvariantCulture));
+					score = 2;
+					return true;
+				}
+				catch { }
+			}
+			if (value is string s)
+			{
+				if (target == typeof(bool) && bool.TryParse(s, out bool b))
+				{
+					converted = b;
+					score = 2;
+					return true;
+				}
+				if (target == typeof(char) && s.Length > 0)
+				{
+					converted = s[0];
+					score = 2;
+					return true;
+				}
+				if (target == typeof(DateTime) && DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dt))
+				{
+					converted = dt;
+					score = 2;
+					return true;
+				}
+				if (XmlUtil.IsNumericType(target) && decimal.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal dec))
+				{
+					try
+					{
+						converted = Convert.ChangeType(dec, target, CultureInfo.InvariantCulture);
+						score = 2;
+						return true;
+					}
+					catch { }
+				}
+			}
 			if (value is IConvertible && typeof(IConvertible).IsAssignableFrom(target))
-				return Convert.ChangeType(value, target, System.Globalization.CultureInfo.InvariantCulture);
-			return value;
+			{
+				try
+				{
+					converted = Convert.ChangeType(value, target, CultureInfo.InvariantCulture);
+					score = 2;
+					return true;
+				}
+				catch { }
+			}
+			return false;
 		}
 
 		public async Task<double> EvaluateDouble(Report rpt, Row row)

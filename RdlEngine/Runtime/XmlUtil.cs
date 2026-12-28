@@ -333,51 +333,87 @@ namespace Majorsilence.Reporting.Rdl
 
 		// A Code function called the way Visual Basic calls it: if the exact argument types do
 		// not match, accept a public method whose name differs only in case and whose parameters
-		// the arguments can convert to (for example integer literals passed to Decimal).
+		// the arguments can convert to (for example integer literals passed to Decimal), with
+		// optional arguments left out and a trailing ParamArray packed.
 		static internal MethodInfo GetCodeMethod(Type t, string method, Type[] argTypes)
 		{
 			MethodInfo mInfo = GetMethod(t, method, argTypes);
-			if (mInfo != null || t == null || method == null)
+			if (mInfo != null || t == null || method == null || argTypes == null)
 				return mInfo;
-			mInfo = GetParamArrayMethod(t, method, argTypes);
-			if (mInfo != null)
-				return mInfo;
+			MethodInfo best = null;
+			int bestScore = -1;
 			foreach (MethodInfo m in t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
 			{
 				if (!string.Equals(m.Name, method, StringComparison.OrdinalIgnoreCase) || m.ContainsGenericParameters)
 					continue;
-				ParameterInfo[] ps = m.GetParameters();
-				if (ps.Length != argTypes.Length)
-					continue;
-				bool ok = true;
-				for (int i = 0; i < ps.Length; i++)
-					if (!CanConvertArgument(argTypes[i], ps[i].ParameterType))
-					{
-						ok = false;
-						break;
-					}
-				if (ok)
-					return m;
+				if (ScoreCodeMethod(m, argTypes, out int score) && score > bestScore)
+				{
+					best = m;
+					bestScore = score;
+				}
 			}
-			return null;
+			return best;
+		}
+
+		static bool ScoreCodeMethod(MethodInfo m, Type[] argTypes, out int score)
+		{
+			score = 0;
+			ParameterInfo[] ps = m.GetParameters();
+			bool hasVarArgs = ps.Length > 0 && ps[ps.Length - 1].IsDefined(typeof(ParamArrayAttribute), false);
+			int fixedCount = hasVarArgs ? ps.Length - 1 : ps.Length;
+			int required = 0;
+			for (int i = 0; i < fixedCount; i++)
+				if (!ps[i].IsOptional && !ps[i].HasDefaultValue)
+					required++;
+			if (argTypes.Length < required || (!hasVarArgs && argTypes.Length > ps.Length))
+				return false;
+			for (int i = 0; i < argTypes.Length; i++)
+			{
+				Type parameterType;
+				if (hasVarArgs && i >= fixedCount)
+					parameterType = ps[ps.Length - 1].ParameterType.GetElementType() ?? typeof(object);
+				else if (i < ps.Length)
+					parameterType = ps[i].ParameterType;
+				else
+					return false;
+				if (!CanConvertArgument(argTypes[i], parameterType))
+					return false;
+				score += ExactScore(argTypes[i], parameterType);
+			}
+			if (hasVarArgs || argTypes.Length < ps.Length)
+				score--;
+			return true;
+		}
+
+		static int ExactScore(Type from, Type to)
+		{
+			from = Nullable.GetUnderlyingType(from) ?? from;
+			Type target = Nullable.GetUnderlyingType(to) ?? to;
+			if (from == target)
+				return 5;
+			if (target.IsAssignableFrom(from))
+				return target == typeof(object) ? 1 : 3;
+			return from == typeof(object) ? 2 : 1;
 		}
 
 		static bool CanConvertArgument(Type from, Type to)
 		{
 			if (from == null || to == null)
-				return false;
+				return true;
 			to = Nullable.GetUnderlyingType(to) ?? to;
 			from = Nullable.GetUnderlyingType(from) ?? from;
-			if (to == typeof(object) || to.IsAssignableFrom(from) || to == from)
+			if (from == typeof(object) || to == typeof(object) || to.IsAssignableFrom(from) || to == from)
 				return true;
 			if (to == typeof(string))
 				return true;
+			if (to.IsEnum)
+				return from == typeof(string) || IsNumericType(from);
 			if (from == typeof(string))
 				return to == typeof(DateTime) || to == typeof(bool) || to == typeof(char) || IsNumericType(to);
 			return IsNumericType(from) && IsNumericType(to);
 		}
 
-		static bool IsNumericType(Type t)
+		static internal bool IsNumericType(Type t)
 		{
 			switch (Type.GetTypeCode(t))
 			{
@@ -396,53 +432,6 @@ namespace Majorsilence.Reporting.Rdl
 				default:
 					return false;
 			}
-		}
-
-		// A VB ParamArray function takes a variable number of arguments after its fixed
-		// parameters. Find one when the exact parameter list did not match, and let the caller
-		// pack the extra arguments into the final array parameter.
-		static MethodInfo GetParamArrayMethod(Type t, string method, Type[] argTypes)
-		{
-			if (t == null || method == null || argTypes == null)
-				return null;
-			for (Type type = t; type != null; type = type.BaseType)
-			{
-				foreach (MethodInfo m in type.GetMethods(BindingFlags.IgnoreCase | BindingFlags.Public |
-					BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
-				{
-					if (!string.Equals(m.Name, method, StringComparison.OrdinalIgnoreCase))
-						continue;
-					ParameterInfo[] ps = m.GetParameters();
-					if (ps.Length == 0 || !ps[ps.Length - 1].IsDefined(typeof(ParamArrayAttribute), false))
-						continue;
-					int fixedCount = ps.Length - 1;
-					if (argTypes.Length < fixedCount)
-						continue;
-					Type elementType = ps[ps.Length - 1].ParameterType.GetElementType() ?? typeof(object);
-					bool ok = true;
-					for (int i = 0; i < fixedCount && ok; i++)
-						ok = CanPassArgument(argTypes[i], ps[i].ParameterType);
-					for (int i = fixedCount; i < argTypes.Length && ok; i++)
-						ok = CanPassArgument(argTypes[i], elementType);
-					if (ok)
-						return m;
-				}
-			}
-			return null;
-		}
-
-		static bool CanPassArgument(Type argType, Type parameterType)
-		{
-			if (argType == null || parameterType == null)
-				return false;
-			if (parameterType.IsAssignableFrom(argType) || parameterType == typeof(object) || argType == typeof(object))
-				return true;
-			Type target = Nullable.GetUnderlyingType(parameterType) ?? parameterType;
-			if (target.IsAssignableFrom(argType))
-				return true;
-			if (target == typeof(string) || argType == typeof(string))
-				return true;
-			return target.IsPrimitive && argType.IsPrimitive || target == typeof(decimal) && argType.IsPrimitive;
 		}
 
         static internal Type GetTypeFromTypeCode(TypeCode tc)
