@@ -2053,6 +2053,27 @@ namespace Majorsilence.Reporting.Rdl
 				pgs.CurrentPage.YOffset = b.Bottom;
 		}
 
+		// Every built instance of a grouping, at any nesting depth.
+		internal List<GroupEntry> GroupEntriesOf(Grouping group, Report rpt)
+		{
+			var found = new List<GroupEntry>();
+			TableWorkClass wc = GetValue(rpt);
+			CollectGroupEntries(wc.Groups, group, found);
+			return found;
+		}
+
+		private static void CollectGroupEntries(List<GroupEntry> entries, Grouping group, List<GroupEntry> found)
+		{
+			if (entries == null)
+				return;
+			foreach (GroupEntry ge in entries)
+			{
+				if (ge.Group == group)
+					found.Add(ge);
+				CollectGroupEntries(ge.NestedGroup, group, found);
+			}
+		}
+
 		private TableWorkClass GetValue(Report rpt)
 		{
 			TableWorkClass wc = rpt.Cache.Get(this, "wc") as TableWorkClass;

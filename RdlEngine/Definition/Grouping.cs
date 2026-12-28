@@ -346,7 +346,16 @@ namespace Majorsilence.Reporting.Rdl
 			set {  _DataElementOutput = value; }
 		}
 
-		internal int GetIndex(Report rpt)
+        // The built group entries of this grouping in the table that owns it.
+        internal List<GroupEntry> GroupEntries(Report rpt)
+        {
+            ReportLink p = Parent;
+            while (p != null && !(p is Table))
+                p = p.Parent;
+            return (p as Table)?.GroupEntriesOf(this, rpt);
+        }
+
+        internal int GetIndex(Report rpt)
 		{
 			WorkClass wc = GetValue(rpt);
 			return wc.index;

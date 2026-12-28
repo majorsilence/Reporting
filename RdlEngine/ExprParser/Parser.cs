@@ -709,10 +709,11 @@ namespace Majorsilence.Reporting.Rdl
 			bool isLookupFunction = bOnePart && IsLookupFunction(method);
 			if (_NoAggregate && isAggregate && method.ToLowerInvariant() != "rownumber")
 				throw new ParserException(string.Format(Strings.Parser_ErrorP_AggregateCannotUsedWithinGrouping, method));
-			if (_InAggregate && isAggregate)
-				throw new ParserException(string.Format(Strings.Parser_ErrorP_AggregateCannotNestedInAnotherAggregate, method));
-			_InAggregate = isAggregate;
-			if (_InAggregate)
+			bool aggregateBefore = _InAggregate;
+			DataSetDefn aggregateDataSetBefore = inAggregateDataSet;
+			if (isAggregate)
+				_InAggregate = true;
+			if (isAggregate)
 			{
 				int level = 0;
 				bool nextScope = false;
@@ -775,8 +776,10 @@ namespace Majorsilence.Reporting.Rdl
 						// city's footer is the country's total -- and then the fields resolve as they
 						// would with no scope; ResolveAggrScope finds the grouping. Only a name that
 						// is none of these is an error.
-						inAggregateDataSet = this.idLookup.ScopeDataSet(scopeToken.Value);
-						if (inAggregateDataSet == null && !isRunningValue && this.idLookup.LookupScope(scopeToken.Value) == null)
+						DataSetDefn scopedDataSet = this.idLookup.ScopeDataSet(scopeToken.Value);
+						if (scopedDataSet != null)
+							inAggregateDataSet = scopedDataSet;
+						else if (!isRunningValue && this.idLookup.LookupScope(scopeToken.Value) == null)
 							throw new ParserException(string.Format(Strings.Parser_ErrorP_ScopeNotKnownDataSet, scopeToken.Value));
 					}
 					else if (!isRunningValue)
@@ -830,11 +833,8 @@ namespace Majorsilence.Reporting.Rdl
 				largs.Add(e);
 				argCount++;
 			}
-			if (_InAggregate)
-			{
-				inAggregateDataSet = null;
-				_InAggregate = false;
-			}
+			inAggregateDataSet = aggregateDataSetBefore;
+			_InAggregate = aggregateBefore;
 
             IExpr[] args = largs.ToArray();
 

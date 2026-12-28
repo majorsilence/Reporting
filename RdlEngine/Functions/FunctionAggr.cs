@@ -173,9 +173,13 @@ namespace Majorsilence.Reporting.Rdl
 					}
 					else
 					{
-						if (row == null || row.R.CurrentGroups == null)     // currentGroups can be null when reference Textbox in header/footer that has a scoped aggr function reference (TODO: this is a problem!)
+						if (row == null)
 							return null;
-						GroupEntry ge = row.R.CurrentGroups[g.GetIndex(rpt)];
+						GroupEntry ge = row.GroupEntry != null && row.GroupEntry.Group == g
+							? row.GroupEntry
+							: (row.R.CurrentGroups == null ? null : row.R.CurrentGroups[g.GetIndex(rpt)]);
+						if (ge == null)
+							return null;
 						re = new RowEnumerable (ge.StartRow, ge.EndRow, row.R.Data, _LevelCheck);
 					}
 				}
@@ -231,7 +235,39 @@ namespace Majorsilence.Reporting.Rdl
 				re = new RowEnumerable (0, row.R.Data.Count-1, row.R.Data, false);
 			}
 
+			if (re != null && _Expr is FunctionAggr)
+			{
+				bSave = false;
+				re = CollapseNestedScopes(rpt, re, _Expr as FunctionAggr);
+			}
 			return re;
+			}
+
+		// An aggregate of an aggregate evaluates the inner one once per instance of its scope:
+		// the outer rows are replaced by one representative row for each inner group entry.
+		private RowEnumerable CollapseNestedScopes(Report rpt, RowEnumerable re, FunctionAggr inner)
+		{
+			Grouping g = inner._Scope as Grouping;
+			if (g == null)
+				return re;
+			List<GroupEntry> entries = g.GroupEntries(rpt);
+			if (entries == null || entries.Count == 0)
+				return re;
+			var reps = new List<Row>();
+			foreach (GroupEntry ge in entries)
+			{
+				if (ge.EndRow < re.FirstRow || ge.StartRow > re.LastRow)
+					continue;
+				int at = Math.Max(ge.StartRow, re.FirstRow);
+				if (at < 0 || at > re.LastRow || at >= re.Data.Count)
+					continue;
+				Row dataRow = re.Data[at];
+				var rep = new Row(dataRow.R ?? re.Data[at].R, dataRow);
+				rep.RowNumber = dataRow.RowNumber;
+				rep.GroupEntry = ge;
+				reps.Add(rep);
+			}
+			return new RowEnumerable(0, reps.Count - 1, reps, false);
 		}
 	}
 
