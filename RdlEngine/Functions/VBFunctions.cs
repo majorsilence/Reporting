@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using System.Collections;
 using System.IO;
@@ -1346,9 +1346,15 @@ namespace Majorsilence.Reporting.Rdl
             return FormatCurrency(value, 2);
         }
 
+		private static int Digits(object digits)
+		{
+			int count = (int)Convert.ToDouble(digits);
+			return count < 0 ? 2 : count;
+		}
+
         static public string FormatCurrency(object value, object digits)
         {
-            return EmptyNumber.Is(value) ? "" : Convert.ToDouble(value).ToString("C" + (int)Convert.ToDouble(digits));
+            return EmptyNumber.Is(value) ? "" : Style.FormatDouble(Convert.ToDouble(value), "C" + Digits(digits), System.Globalization.CultureInfo.CurrentCulture);
         }
 
         /// <summary>VB FormatNumber.</summary>

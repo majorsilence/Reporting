@@ -1462,10 +1462,10 @@ namespace Majorsilence.Reporting.Rdl
 				case TypeCode.Single when o is float single:
 					return UnsignedZero(single.ToString(format, ci), float.IsNegative(single), format, ci);
 				case TypeCode.Double when o is double dbl:
-					return UnsignedZero(dbl.ToString(format, ci), double.IsNegative(dbl), format, ci);
+					return FormatDouble(dbl, format, ci);
 				default:
 					if (o is double d)
-						return UnsignedZero(d.ToString(format, ci), double.IsNegative(d), format, ci);
+						return FormatDouble(d, format, ci);
 					if (o is float f)
 						return UnsignedZero(f.ToString(format, ci), float.IsNegative(f), format, ci);
 					return (o is IFormattable fmt)
@@ -1475,6 +1475,43 @@ namespace Majorsilence.Reporting.Rdl
 		}
 
 		private static readonly char[] Digits = "0123456789".ToCharArray();
+
+		// .NET Framework and Reporting Services round a double's halves away from zero, while
+		// modern .NET's double formatting rounds to even. Formatting through decimal for the
+		// numeric formats (and custom numeric formats) keeps the Reports Services result.
+		internal static string FormatDouble(double value, string format, CultureInfo ci)
+		{
+			if (UseDecimalRounding(format, value))
+			{
+				try
+				{
+					decimal dec = Convert.ToDecimal(value);
+					return UnsignedZero(dec.ToString(format, ci), double.IsNegative(value), format, ci);
+				}
+				catch (OverflowException)
+				{
+				}
+			}
+			return UnsignedZero(value.ToString(format, ci), double.IsNegative(value), format, ci);
+		}
+
+		private static bool UseDecimalRounding(string format, double value)
+		{
+			if (string.IsNullOrEmpty(format) || double.IsNaN(value) || double.IsInfinity(value))
+				return false;
+			switch (char.ToUpperInvariant(format[0]))
+			{
+				case 'E':
+				case 'G':
+				case 'R':
+				case 'X':
+				case 'B':
+				case 'D':
+					return false;
+				default:
+					return true;
+			}
+		}
 
 		// A negative double that is zero at the format's precision (-0.0, or a remainder like -1E-13)
 		// keeps its minus sign in .NET ("-0.00", "-$0.00"); it prints as the format's zero, as Excel and
