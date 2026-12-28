@@ -151,7 +151,10 @@ namespace Majorsilence.Reporting.Rdl
 			object[] result = await _DefaultValue.GetValue(rpt).ConfigureAwait(false);
 			if (result == null)
 				return null;
-			rtv = ConvertToDataType(result[0]);
+			object v = result[0];
+			if (v == null || v is DBNull)
+				return null;
+			rtv = ConvertToDataType(v);
 			if (rpt != null)
 				rpt.Cache.Add(this, RuntimeValueKey, rtv);
 
