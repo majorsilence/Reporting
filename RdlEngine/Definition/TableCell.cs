@@ -172,7 +172,12 @@ namespace Majorsilence.Reporting.Rdl
 			if (await tc.IsHidden(pgs.Report, row).ConfigureAwait(false))	// column visible?
 				return;                                                 //  no nothing to do
 
+			float width = 0;
+			for (int ci = _ColIndex; ci < _ColIndex + _ColSpan; ci++)
+				width += _OwnerTable.TableColumns[ci].Width.Points;
+			LayoutBlock around = pgs.BeginCell(tc.GetXPosition(pgs.Report), width);
             await _ReportItems.Items[0].RunPage(pgs, row).ConfigureAwait(false);
+			pgs.CurrentBlock = around;
 			return;
 		}
 

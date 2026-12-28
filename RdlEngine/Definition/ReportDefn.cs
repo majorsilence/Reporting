@@ -272,6 +272,7 @@ namespace Majorsilence.Reporting.Rdl
 						string expressionErrorText = CustomValue(_Customer, "ExpressionErrorText");
 						if (expressionErrorText != null)
 							_ExpressionErrorText = !string.Equals(expressionErrorText, "false", StringComparison.OrdinalIgnoreCase);
+						_HorizontalPaging = !string.Equals(CustomValue(_Customer, "HorizontalPaging"), "false", StringComparison.OrdinalIgnoreCase);
 						_DashPattern = DashPatternOf("DashPattern");
 						_HairlineDashPattern = DashPatternOf("HairlineDashPattern");
 						break;
@@ -293,7 +294,10 @@ namespace Majorsilence.Reporting.Rdl
 			}
 
 			if (_Width == null)
+			{
+				WidthAssumed = true;
 				rl.LogError(4, "Width not specified for report.  Assuming page width.");
+			}
 
 			if (rl.MaxSeverity <= 4)	// don't do final pass if already have serious errors
 			{
@@ -516,6 +520,7 @@ namespace Majorsilence.Reporting.Rdl
 
  				if (pgs.LastPage.IsEmpty()&& pgs.PageCount > 1)	// get rid of extraneous pages which
 					pgs.RemoveLastPage();			//   can be caused by region page break at end
+				pgs.SplitAcross(this);
 				await pgs.RunHiddenByPage().ConfigureAwait(false);	// the page count is known now
 				await pgs.RunTotalPagesTexts().ConfigureAwait(false);
 
@@ -663,6 +668,14 @@ namespace Majorsilence.Reporting.Rdl
 		/// &lt;/ExpressionErrorText&gt;&lt;/Custom&gt;</c> restores the blank.
 		/// </summary>
 		internal bool ExpressionErrorText => _ExpressionErrorText;
+		bool _HorizontalPaging = true;
+
+		/// <summary>
+		/// The report's <c>&lt;Custom&gt;&lt;HorizontalPaging&gt;false&lt;/HorizontalPaging&gt;&lt;/Custom&gt;</c>:
+		/// content wider than the page is clipped at the right margin instead of being carried to
+		/// further pages across. On by default, as Reporting Services prints it.
+		/// </summary>
+		internal bool HorizontalPaging => _HorizontalPaging;
 
 		(float Dash, float Gap)? _DashPattern;
 		(float Dash, float Gap)? _HairlineDashPattern;
@@ -714,6 +727,9 @@ namespace Majorsilence.Reporting.Rdl
 			get { return _Name == null? null: _Name.Nm; }
 			set { _Name = new Name(value); }
 		}
+
+		/// <summary>The report gives no Width: the page's stands in, and says nothing of the design.</summary>
+		internal bool WidthAssumed { get; private set; }
 
 		internal RSize Width
 		{

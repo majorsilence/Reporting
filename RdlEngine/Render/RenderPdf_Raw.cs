@@ -123,6 +123,14 @@ namespace Majorsilence.Reporting.Rdl
             _clippedToMargins = true;
         }
 
+        protected internal override void BeginClipAcross(float x, float width)
+        {
+            _currentPage.SaveState();
+            _currentPage.ClipRectangle(x, 0, width, PageSize.yHeight);
+        }
+
+        protected internal override void EndClipAcross() => _currentPage.RestoreState();
+
         private bool _clippedToMargins;
 
         protected internal override void AfterProcessPage()

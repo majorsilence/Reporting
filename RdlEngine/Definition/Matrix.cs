@@ -106,6 +106,9 @@ namespace Majorsilence.Reporting.Rdl
                     case "fyi:columnset":
                         _ExtraColumnSets.Add(ParseColumnSet(r, xNodeLoop));
                         break;
+                    case "repeatrowheaders":    // from a Tablix (Rdl2008Normalizer)
+                        RepeatRowHeaders = XmlUtil.Boolean(xNodeLoop.InnerText, OwnerReport.rl);
+                        break;
                     case "layoutdirection":
                         _LayoutDirection = MatrixLayoutDirection.GetStyle(xNodeLoop.InnerText, OwnerReport.rl);
                         break;
@@ -299,12 +302,14 @@ namespace Majorsilence.Reporting.Rdl
         {
         	int documentMap = await BeginDocumentMap(pgs.Report, row).ConfigureAwait(false);
         	DrawingContainer around = pgs.BeginContents(DrawnZIndex(pgs.Report), false);
+		LayoutBlock block = pgs.BeginBlock(LayoutBlock.BlockKind.Grid, KeepTogether);
         	try
         	{
         		await RunPageContents(pgs, row).ConfigureAwait(false);
         	}
         	finally
         	{
+        		pgs.CurrentBlock = block;
         		pgs.Container = around;
         		EndDocumentMap(pgs.Report, documentMap);
         	}
@@ -569,7 +574,9 @@ namespace Majorsilence.Reporting.Rdl
                 SetGroupingValues(rpt, mce);
                 mce.DisplayItem.SetMC(rpt, mce);    // set for use by the display item
                 mce.XPosition = xpos;
+                LayoutBlock around = pgs.BeginCell(xpos, mce.Width, RepeatRowHeaders && iColumn < RowHeaderCount);
                 await mce.DisplayItem.RunPage(pgs, lrow).ConfigureAwait(false);
+                pgs.CurrentBlock = around;
                 xpos += mce.Width;
                 iColumn += (mce.ColSpan - 1);           // skip columns already accounted for
             }
@@ -654,6 +661,15 @@ namespace Majorsilence.Reporting.Rdl
             }
             return (merged, rows, cols);
         }
+
+        /// <summary>
+        /// Whether the row headers print again on each page across that the columns go on to. A 2005
+        /// Matrix always repeats them; a Tablix does where its RepeatRowHeaders asks for it.
+        /// </summary>
+        private protected bool RepeatRowHeaders { get; set; } = true;
+
+        /// <summary>The row-header columns, at the left of the grid.</summary>
+        private protected virtual int RowHeaderCount => _RowGroupings.Items.Count;
 
         /// <summary>The most column-header rows in any column set; repeated at the top of each page.</summary>
         private protected virtual int HeaderRowCount

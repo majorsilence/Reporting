@@ -74,6 +74,84 @@ namespace Majorsilence.Reporting.Rdl
             return around;
         }
 
+        // The container now printing (Rectangle, Table, ...), which the items added are marked with.
+        internal LayoutBlock CurrentBlock { get; set; }
+
+        internal LayoutBlock BeginBlock(LayoutBlock.BlockKind kind, bool keepTogether = false)
+        {
+            LayoutBlock around = CurrentBlock;
+            CurrentBlock = new LayoutBlock { Parent = around, Kind = kind, KeepTogether = keepTogether };
+            return around;
+        }
+
+        internal LayoutBlock BeginCell(float left, float width, bool rowHeader = false)
+        {
+            LayoutBlock around = BeginBlock(LayoutBlock.BlockKind.Cell);
+            CurrentBlock.Left = left;
+            CurrentBlock.Width = width;
+            CurrentBlock.RowHeader = rowHeader;
+            return around;
+        }
+
+        /// <summary>
+        /// Puts what does not fit between the margins on further pages across (HorizontalPaging).
+        /// Called once the body is laid out, before anything that needs the page count.
+        /// </summary>
+        internal void SplitAcross(ReportDefn rd)
+        {
+            float width = rd.PageWidth.Points - rd.LeftMargin.Points - rd.RightMargin.Points;
+            // A body in columns has its own way across the page, and a report that asks to be cut
+            // at its margins is not to go on past them.
+            if (width <= 0 || rd.Body.Columns > 1 || rd.ClipToMargins || !rd.HorizontalPaging)
+                return;
+
+            // The body's own background and border (Body.RunPage) are as wide as the body, not content.
+            float right = 0;
+            foreach (Page p in _pages)
+                foreach (PageItem pi in p)
+                    if (!HorizontalPaging.IsBodyFrame(pi))
+                        right = Math.Max(right, (pi is PageLine pl ? Math.Max(pl.X, pl.X2) : pi.X + pi.W) - rd.LeftMargin.Points);
+
+            right += rd.Body.SpaceRightOfItems;
+            if (right <= width + HorizontalPaging.Tolerance)
+                return;
+
+            var paging = new HorizontalPaging(rd.LeftMargin.Points, width, right);
+            var pages = new List<Page>(_pages.Count);
+            bool split = false;
+            foreach (Page p in _pages)
+            {
+                List<Page> across = paging.Split(p, ItemCopied);
+                if (across == null)
+                {
+                    pages.Add(p);
+                    continue;
+                }
+                split = true;
+                for (int i = 0; i < across.Count; i++)
+                    across[i].EndNumberingAfter(i == across.Count - 1);
+                pages.AddRange(across);
+            }
+            if (!split)
+                return;
+            _pages = pages;
+            for (int i = 0; i < _pages.Count; i++)
+                _pages[i].PageNumber = i + 1;
+            _currentPage = LastPage;
+        }
+
+        // A copy of a box is worked out for the page it is on, as the box is (RunTotalPagesTexts,
+        // RunHiddenByPage).
+        private void ItemCopied(PageItem item, PageItem copy)
+        {
+            for (int i = (_totalPagesTexts?.Count ?? 0) - 1; i >= 0; i--)
+                if (_totalPagesTexts[i].Text == item)
+                    _totalPagesTexts.Add((_totalPagesTexts[i].Textbox, (PageText)copy, _totalPagesTexts[i].Row));
+            for (int i = (_hiddenByPage?.Count ?? 0) - 1; i >= 0; i--)
+                if (_hiddenByPage[i].Drawn == item)
+                    _hiddenByPage.Add((_hiddenByPage[i].Item, copy, _hiddenByPage[i].Row));
+        }
+
         public Page this[int index]
         {
             get { return _pages[index]; }

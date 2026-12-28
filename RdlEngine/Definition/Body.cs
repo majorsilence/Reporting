@@ -171,6 +171,34 @@ namespace Majorsilence.Reporting.Rdl
 				pr.SI.BackgroundImage.H = pr.H;
 		}
 
+		// The space the design leaves to the right of the body's items. SSRS keeps it, and not the
+		// report's designed Width, as it does the space below them (ShrinkToContents): with columns
+		// hidden or a list without rows the body is that much narrower, and a matrix that grows
+		// pushes the space on ahead of it.
+		internal float SpaceRightOfItems
+		{
+			get
+			{
+				if (OwnerReport.WidthAssumed)
+					return 0;
+				float width = OwnerReport.Width.Points;
+				float right = 0;
+				foreach (ReportItem ri in _ReportItems?.Items ?? new System.Collections.Generic.List<ReportItem>())
+				{
+					float left = ri.Left == null ? 0 : ri.Left.Points;
+					if (ri is Table t)
+					{
+						foreach (TableColumn tc in t.TableColumns)
+							left += tc.Width.Points;
+						right = Math.Max(right, left);
+					}
+					else	// without a Width it takes the rest of the body's
+						right = Math.Max(right, ri.Width == null ? width : left + ri.Width.Points);
+				}
+				return Math.Max(0, width - right);
+			}
+		}
+
 		internal ReportItems ReportItems
 		{
 			get { return  _ReportItems; }

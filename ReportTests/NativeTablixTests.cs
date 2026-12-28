@@ -52,7 +52,7 @@ namespace ReportTests
     </Fields></DataSet></DataSets>
   <Body><Height>1.5in</Height><ReportItems>{items}</ReportItems></Body>
   <Width>7in</Width>
-  <Page><PageHeight>4in</PageHeight><PageWidth>8in</PageWidth><TopMargin>0.25in</TopMargin><BottomMargin>0.25in</BottomMargin>
+  <Page><PageHeight>4in</PageHeight><PageWidth>20in</PageWidth><TopMargin>0.25in</TopMargin><BottomMargin>0.25in</BottomMargin>
     <PageFooter><Height>0.25in</Height><PrintOnFirstPage>true</PrintOnFirstPage><PrintOnLastPage>true</PrintOnLastPage>
       <ReportItems>{Tb("PageNo", "=Globals!PageNumber &amp; \" of \" &amp; Globals!TotalPages", "<Top>0in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")}</ReportItems></PageFooter>
   </Page>

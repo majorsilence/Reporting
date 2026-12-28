@@ -86,6 +86,10 @@ namespace Majorsilence.Reporting.Rdl
         internal abstract protected void AfterProcessPage();
         internal abstract protected void AddBookmark(PageText pt);
 
+        /// <summary>Cuts what is drawn until EndClipAcross to a band down the page.</summary>
+        internal virtual protected void BeginClipAcross(float x, float width) { }
+        internal virtual protected void EndClipAcross() { }
+
         /// <summary>
         /// A document-map entry on the current page, in report order: label, nesting level (0 at
         /// the top; at most one below the entry before) and the top of the item it points at.
@@ -268,6 +272,17 @@ namespace Majorsilence.Reporting.Rdl
         {
             foreach (PageItem pi in items)
             {
+                // An item on more than one page across is cut at the margins of each.
+                if (pi.ClipAcross is var (clipX, clipWidth))
+                {
+                    pi.ClipAcross = null;
+                    BeginClipAcross(clipX, clipWidth);
+                    await ProcessPage(pgs, new[] { pi }).ConfigureAwait(false);
+                    EndClipAcross();
+                    pi.ClipAcross = (clipX, clipWidth);
+                    continue;
+                }
+
                 if (pi is PageTextHtml)
                 {   // its first piece is the box itself, with its background and borders
                     PageTextHtml pth = pi as PageTextHtml;

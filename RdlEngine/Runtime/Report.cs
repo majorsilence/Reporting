@@ -548,6 +548,7 @@ namespace Majorsilence.Reporting.Rdl
 
 				if (pgs.LastPage.IsEmpty() && pgs.PageCount > 1) // get rid of extraneous pages which
 					pgs.RemoveLastPage();			//   can be caused by region page break at end
+				pgs.SplitAcross(_Report);
 				await pgs.RunHiddenByPage().ConfigureAwait(false);	// the page count is known now
 				await pgs.RunTotalPagesTexts().ConfigureAwait(false);
 

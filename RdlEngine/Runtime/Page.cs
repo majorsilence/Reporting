@@ -85,6 +85,7 @@ namespace Majorsilence.Reporting.Rdl
 		private void AddObjectInternal(PageItem pi)
 		{
 			pi.Page = this;
+			pi.Block = Owner?.CurrentBlock;
 			Owner?.Report.TakePendingDocumentMap(pi);
 			pi.ItemNumber = _items.Count;
 			pi.Container = Owner?.Container;
@@ -191,6 +192,46 @@ namespace Majorsilence.Reporting.Rdl
 		public int PageNumber
 		{
 			get { return _pageno; }
+			internal set { _pageno = value; }	// Pages.SplitAcross puts pages in between
+		}
+
+		// Another page across, for what does not fit the width of this one (HorizontalPaging). It has
+		// this page's name and rows for page header and footer expressions, and the numbering ends
+		// after the last of them.
+		internal Page NewPageAcross()
+		{
+			Page p = new Page(_pageno)
+			{
+				PageName = PageName,
+				Owner = Owner,
+				_needSort = _needSort,
+				_PageExprReferences = _PageExprReferences,
+				_numberingEnds = _numberingEnds
+			};
+			return p;
+		}
+
+		internal void EndNumberingAfter(bool ends)
+		{
+			if (!ends)
+				_numberingEnds = null;
+		}
+
+		// Takes off what the page header or footer put past the right edge of the paper, as SSRS does.
+		internal void RemoveItemsPast(float right, int from)
+		{
+			for (int i = _items.Count - 1; i >= from; i--)
+				if (_items[i].X >= right && !(_items[i] is PageLine pl && pl.X2 < right))
+					_items.RemoveAt(i);
+		}
+
+		internal void TakeItems() => _items = new List<PageItem>(_items.Count);
+
+		// Adds an item that is already where it goes on the page.
+		internal void Place(PageItem pi)
+		{
+			pi.Page = this;
+			_items.Add(pi);
 		}
 
 		/// <summary>Page numbering starts again at 1 on this page (PageBreak/ResetPageNumber).</summary>

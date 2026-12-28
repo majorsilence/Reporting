@@ -290,6 +290,38 @@ namespace Majorsilence.Reporting.Rdl
 			}
 		}
 
+		/// <summary>What the item was drawn inside; null for the body's own items.</summary>
+		internal LayoutBlock Block { get; set; }
+
+		/// <summary>
+		/// Left edge and width, in points on the page, that an item too wide for its page is cut to
+		/// (HorizontalPaging); null for one drawn whole.
+		/// </summary>
+		internal (float X, float Width)? ClipAcross { get; set; }
+
+		// A copy for another page across. Links to the item go to the first page it is on.
+		internal PageItem CopyForPageAcross()
+		{
+			PageItem copy = (PageItem)MemberwiseClone();
+			copy.documentMap = null;
+			copy.bookmark = null;
+			if (copy is PagePolygon pp)
+				pp.Points = (System.Drawing.PointF[])pp.Points.Clone();
+			else if (copy is PageCurve pc)
+				pc.Points = (System.Drawing.PointF[])pc.Points.Clone();
+			return copy;
+		}
+
+		internal void MoveAcross(float dx)
+		{
+			x += dx;
+			if (this is PageLine pl)
+				pl.X2 += dx;
+			System.Drawing.PointF[] points = this is PagePolygon pp ? pp.Points : this is PageCurve pc ? pc.Points : null;
+			for (int i = 0; points != null && i < points.Length; i++)
+				points[i].X += dx;
+		}
+
 		#region ICloneable Members
 
 		public object Clone()

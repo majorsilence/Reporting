@@ -92,6 +92,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		internal TablixPivot(ReportDefn r, ReportLink p, XmlNode xNode) : base(r, p, xNode, true)
 		{
+			RepeatRowHeaders = false;
 			XmlNode body = null, columnHierarchy = null, rowHierarchy = null, corner = null;
 			foreach (XmlNode xNodeLoop in xNode.ChildNodes)
 			{
@@ -103,9 +104,9 @@ namespace Majorsilence.Reporting.Rdl
 					case "tablixcolumnhierarchy": columnHierarchy = xNodeLoop; break;
 					case "tablixrowhierarchy": rowHierarchy = xNodeLoop; break;
 					case "tablixcorner": corner = xNodeLoop; break;
+					case "repeatrowheaders": RepeatRowHeaders = XmlUtil.Boolean(xNodeLoop.InnerText, OwnerReport.rl); break;
 					// Interactive only, or a layout option paginated output does not need.
 					case "repeatcolumnheaders":
-					case "repeatrowheaders":
 					case "fixedcolumnheaders":
 					case "fixedrowheaders":
 					case "groupsbeforerowheaders":
@@ -304,6 +305,8 @@ namespace Majorsilence.Reporting.Rdl
 		}
 
 		private protected override int HeaderRowCount => _Columns.HeaderLevels;
+
+		private protected override int RowHeaderCount => _Rows.HeaderLevels;
 
 		#endregion
 
