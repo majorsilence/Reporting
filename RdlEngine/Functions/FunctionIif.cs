@@ -92,7 +92,7 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<string> EvaluateString(Report rpt, Row row)
 		{
 			object result = await Evaluate(rpt, row).ConfigureAwait(false);
-			return Convert.ToString(result);
+			return await ValueText.ToString(result, rpt, row).ConfigureAwait(false);
 		}
 
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row)

@@ -226,7 +226,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (rtv == null)
 				return null;
 
-			return rtv.ToString();
+			return await ValueText.ToString(rtv, rpt, row).ConfigureAwait(false);
 		}
 
 		public virtual async Task<DateTime> EvaluateDateTime(Report rpt, Row row)

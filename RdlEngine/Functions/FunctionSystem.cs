@@ -76,7 +76,10 @@ namespace Majorsilence.Reporting.Rdl
 			}
 			if (_Cls == "System.Convert" && _Func == "ToString" && EmptyNumber.Is(argResults[0]))
 				return "";
-
+			if (argResults.Length == 1 &&
+			    string.Equals(_Cls, typeof(VBFunctions).FullName, StringComparison.Ordinal) &&
+			    string.Equals(_Func, "CStr", StringComparison.OrdinalIgnoreCase))
+				return ValueText.ToString(argResults[0], await ValueText.GetCulture(rpt, row).ConfigureAwait(false));
 			Type[] argTypes;
             if (bNull)
             {
@@ -177,7 +180,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		public async Task<string> EvaluateString(Report rpt, Row row)
 		{
-			return Convert.ToString(await Evaluate(rpt, row).ConfigureAwait(false));
+			return await ValueText.ToString(await Evaluate(rpt, row).ConfigureAwait(false), rpt, row).ConfigureAwait(false);
 		}
 
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row)

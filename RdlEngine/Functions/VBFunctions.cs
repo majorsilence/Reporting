@@ -390,7 +390,7 @@ namespace Majorsilence.Reporting.Rdl
 		/// <returns></returns>
 		static public string CStr(object o)
 		{
-			return EmptyNumber.Text(o);
+			return ValueText.ToString(o, System.Globalization.CultureInfo.CurrentCulture);
 		}
 		/// <summary>
 		/// Crystal's own 2-argument CStr — formats a value either to a fixed number of
