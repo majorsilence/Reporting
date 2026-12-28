@@ -68,9 +68,11 @@ namespace Majorsilence.Pdf
             // ── resolve font source ───────────────────────────────────────────
 
             // Explicit file path always wins.
-            FontSource? primarySource = style.FontFilePath != null
-                ? FontSource.FromPath(style.FontFilePath)
-                : _registry?.Resolve(style.FontFamily, style.IsBold, style.IsItalic);
+			FontSource? primarySource = style.StandardOnly
+				? null
+				: style.FontFilePath != null
+					? FontSource.FromPath(style.FontFilePath)
+					: _registry?.Resolve(style.FontFamily, style.IsBold, style.IsItalic);
 
             // Right-to-left and complex-script text in an embedded font is laid out by the
             // bidirectional algorithm and the shaper (see PdfCanvas.ComplexText.cs). The standard

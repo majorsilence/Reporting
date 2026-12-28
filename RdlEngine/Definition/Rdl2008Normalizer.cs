@@ -456,30 +456,34 @@ namespace Majorsilence.Reporting.Rdl
                 : string.Join ("\n", texts);
             textbox.AppendChild (valueElement);
 
-            // Least specific first: the box's own style is the base, the paragraph overrides it
-            // (alignment), and the run wins outright (font, colour) -- the order the 2008 renderer
-            // resolves them in.
-            MergeStyleInto (textbox, firstParagraphStyle);
-            MergeStyleInto (textbox, firstRunStyle);
+			// Mixed runs, lists and paragraph indents go through the engine's html text path. Keep
+			// the joined Value above for exports and expressions that read the box. Build the html
+			// before the box style is merged with the first run's, so a run that has no FontFamily
+			// inherits the box's own family rather than the first run's.
+			var rich = !forEditing && (totalRuns > 1 || anyListOrIndentOrSpace ||
+				runStyleKeys.Count > 1 || paragraphStyleKeys.Count > 1);
+			var html = rich ? BuildHtml (infos, boxStyle) : null;
 
-            // Mixed runs, lists and paragraph indents go through the engine's html text path. Keep
-            // the joined Value above for exports and expressions that read the box.
-            var rich = !forEditing && (totalRuns > 1 || anyListOrIndentOrSpace ||
-                runStyleKeys.Count > 1 || paragraphStyleKeys.Count > 1);
-            if (rich) {
-                var htmlElement = doc.CreateElement ("HtmlValue", textbox.NamespaceURI);
-                htmlElement.InnerText = BuildHtml (infos, boxStyle);
-                textbox.AppendChild (htmlElement);
-            }
+			// Least specific first: the box's own style is the base, the paragraph overrides it
+			// (alignment), and the run wins outright (font, colour) -- the order the 2008 renderer
+			// resolves them in.
+			MergeStyleInto (textbox, firstParagraphStyle);
+			MergeStyleInto (textbox, firstRunStyle);
 
-            // A single HTML run is the engine's Format=html path; mixed runs are ENG-01.
-            if (totalRuns == 1 && htmlRuns == 1) {
-                var format = doc.CreateElement ("Format", textbox.NamespaceURI);
-                format.InnerText = "html";
-                var htmlStyle = doc.CreateElement ("Style", textbox.NamespaceURI);
-                htmlStyle.AppendChild (format);
-                MergeStyleInto (textbox, htmlStyle);
-            }
+			if (rich) {
+				var htmlElement = doc.CreateElement ("HtmlValue", textbox.NamespaceURI);
+				htmlElement.InnerText = html;
+				textbox.AppendChild (htmlElement);
+			}
+
+			// A single HTML run is the engine's Format=html path; mixed runs are ENG-01.
+			if (totalRuns == 1 && htmlRuns == 1) {
+				var format = doc.CreateElement ("Format", textbox.NamespaceURI);
+				format.InnerText = "html";
+				var htmlStyle = doc.CreateElement ("Style", textbox.NamespaceURI);
+				htmlStyle.AppendChild (format);
+				MergeStyleInto (textbox, htmlStyle);
+			}
         }
 
         private static string StyleKey (XmlElement style)

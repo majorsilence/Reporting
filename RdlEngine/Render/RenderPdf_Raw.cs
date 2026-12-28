@@ -1211,9 +1211,10 @@ namespace Majorsilence.Reporting.Rdl
             if (base.Report().PdfConformance != PdfConformance.None)
                 return baseStyle.WithFamily(EmbeddedStandIn(_fontRegistry, face));
 
-            // Symbol and ZapfDingbats have no TTF equivalent — use standard Type-1
-            if (face == "Symbol")       return baseStyle.WithFamily("Symbol");
-            if (face == "ZapfDingbats" || face == "Wingdings") return baseStyle.WithFamily("ZapfDingbats");
+			// Symbol and ZapfDingbats have no TTF equivalent — use standard Type-1, even when a
+			// host font has the same family name as their glyphs may use a different encoding.
+			if (face == "Symbol")       return baseStyle.WithStandardFont("Symbol");
+			if (face == "ZapfDingbats" || face == "Wingdings") return baseStyle.WithStandardFont("ZapfDingbats");
 
             // Final fallback: standard Helvetica Type-1 (no embedding, WinAnsi only)
             string helvName = bold && italic ? "Helvetica-BoldOblique"

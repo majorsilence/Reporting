@@ -39,7 +39,13 @@ namespace Majorsilence.Pdf
         /// embedded in the PDF and <see cref="FontFamily"/> is used only as metadata.
         /// When <c>null</c>, a standard Type-1 font derived from <see cref="FontFamily"/> is used.
         /// </summary>
-        public string? FontFilePath { get; private set; }
+		public string? FontFilePath { get; private set; }
+
+		/// <summary>
+		/// When true, <see cref="FontFamily"/> names a standard Type-1 font even if a font family
+		/// of the same name is registered in the document's <c>FontRegistry</c>.
+		/// </summary>
+		internal bool StandardOnly { get; private set; }
 
         /// <summary>Font size in PDF points (1 pt = 1/72 inch).</summary>
         public float FontSize { get; private set; } = 12f;
@@ -134,10 +140,20 @@ namespace Majorsilence.Pdf
         // ── fluent mutators ───────────────────────────────────────────────────
 
         /// <summary>Use a standard Type-1 font by family name (e.g. "Helvetica", "Times-Roman", "Courier").</summary>
-        public TextStyle WithFamily(string family)
-        {
-            var s = Clone(); s.FontFamily = family ?? "Helvetica"; s.FontFilePath = null; return s;
-        }
+		public TextStyle WithFamily(string family)
+		{
+			var s = Clone(); s.FontFamily = family ?? "Helvetica"; s.FontFilePath = null; s.StandardOnly = false; return s;
+		}
+
+		/// <summary>
+		/// Use the standard Type-1 font named <paramref name="family"/> without looking up a
+		/// registered font family of the same name. Used for Symbol and ZapfDingbats, whose
+		/// installed TrueType files may map their glyphs differently from the standard encoding.
+		/// </summary>
+		public TextStyle WithStandardFont(string family)
+		{
+			var s = Clone(); s.FontFamily = family ?? "Helvetica"; s.FontFilePath = null; s.StandardOnly = true; return s;
+		}
 
         /// <summary>
         /// Embed the TrueType / OpenType font at <paramref name="path"/>.
