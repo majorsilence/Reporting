@@ -765,6 +765,8 @@ namespace Majorsilence.Reporting.Rdl
 		/// <param name="pgs"></param>
 		internal void SetPagePositionBegin(Pages pgs)
 		{
+			if (PlacedAtPageTop)
+				return;
 			// Update the current page
 			if (this._YParents != null)
 			{	
@@ -839,6 +841,8 @@ namespace Majorsilence.Reporting.Rdl
 		/// </summary>
 		internal float Gap(Report rpt)
 		{
+			if (PlacedAtPageTop)
+				return 0;
 			float top = _Top == null? 0: _Top.Points;
 			ReportItem saveri=GetReportItemAbove(rpt);
 			if (saveri == null)
@@ -863,6 +867,8 @@ namespace Majorsilence.Reporting.Rdl
 		/// </summary>
 		internal float RelativeY(Report rpt)
 		{
+			if (PlacedAtPageTop)
+				return 0;
 			float top = _Top == null? 0: _Top.Points;
 			ReportItem saveri=GetReportItemAbove(rpt);
 			if (saveri == null)
@@ -1063,6 +1069,44 @@ namespace Majorsilence.Reporting.Rdl
                 return container is Body;
             }
         }
+
+        // Where an item began on its page, and what the page held then, so that a layout that ran
+        // past the bottom can be taken off again and run at the top of the next page (KeepTogether).
+        internal sealed class PagePlace
+        {
+            internal Page Page;
+            internal float X, Y;
+            internal Page.Contents Contents;
+        }
+
+        internal static PagePlace MarkPlace(Pages pgs)
+        {
+            Page p = pgs.CurrentPage;
+            return new PagePlace { Page = p, X = p.XOffset, Y = p.YOffset, Contents = p.MarkContents() };
+        }
+
+        internal static void ReturnToPlace(Pages pgs, PagePlace place)
+        {
+            while (pgs.LastPage != place.Page)
+                pgs.RemoveLastPage();
+            pgs.CurrentPage = place.Page;
+            place.Page.RemoveContentsAfter(place.Contents);
+            place.Page.XOffset = place.X;
+            place.Page.YOffset = place.Y;
+        }
+
+        // Whether an item that ran on a page starts its own next page at the top: taken back and
+        // moved for KeepTogether.
+        internal void StartNextPageAtTop(Pages pgs)
+        {
+            pgs.NextOrNew();
+            pgs.CurrentPage.YOffset = OwnerReport.TopOfPage;
+            pgs.CurrentPage.XOffset = 0;
+        }
+
+        // A kept-together item that was taken back to its first page is run again at the top of
+        // the next one: its own Top is ignored, it starts at the page's top (KeepTogether).
+        internal bool PlacedAtPageTop { get; set; }
 
         // Whether an item in the body's flow that runs past the bottom of the page moves to the
         // next one. Not from an empty page, where it would print no higher. Nor, in a rectangle,

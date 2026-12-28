@@ -2491,8 +2491,11 @@ namespace Majorsilence.Reporting.Rdl
         private static void RemoveVersionOnlyElements (XmlElement report)
         {
             foreach (var name in VersionOnlyElements) {
-                foreach (var element in FindDescendants (report, name))
+                foreach (var element in FindDescendants (report, name)) {
+                    if (name == "KeepTogether" && KeepsKeepTogether (element))
+                        continue;
                     element.ParentNode?.RemoveChild (element);
+                }
             }
 
             // Designer-namespace (rd:) elements are authoring metadata with no runtime meaning.
@@ -2502,6 +2505,27 @@ namespace Majorsilence.Reporting.Rdl
             CollectDesignerElements (report, designerElements);
             foreach (var element in designerElements)
                 element.ParentNode?.RemoveChild (element);
+        }
+
+        // KeepTogether on a Rectangle or a data region (Table, Tablix, List, Matrix) is a
+        // property the parser reads and the engine acts on (ENG-21b, ENG-29). On a Textbox, a
+        // TablixMember, a Subreport and the rest it has no counterpart in the shape the parser
+        // reads: remove it so it does not become an "unknown element" warning.
+        private static bool KeepsKeepTogether (XmlElement element)
+        {
+            var parent = element.ParentNode as XmlElement;
+            if (parent == null)
+                return false;
+            switch (parent.LocalName) {
+                case "Rectangle":
+                case "Table":
+                case "Tablix":
+                case "List":
+                case "Matrix":
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         private static void CollectDesignerElements (XmlElement parent, List<XmlElement> found)

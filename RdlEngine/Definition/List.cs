@@ -183,6 +183,45 @@ namespace Majorsilence.Reporting.Rdl
 				return;
 			}
 
+            if (!(KeepTogether && Parent?.Parent is Body))
+            {
+                await RunPageOnce(pgs, row).ConfigureAwait(false);
+                return;
+            }
+
+            // KeepTogether: the List's height is known only once it has run. Run it; if it ran
+            // past the bottom of a page that holds something above it, take it off and run it
+            // from the top of the next page. A List taller than a page stays where it was.
+            SetPagePositionBegin(pgs);
+            PagePlace place = MarkPlace(pgs);
+            var first = await RunPageOnce(pgs, row).ConfigureAwait(false);
+            if (!first.Overflowed || first.StartedEmpty)
+                return;
+
+            ReturnToPlace(pgs, place);
+            StartNextPageAtTop(pgs);
+            PlacedAtPageTop = true;
+            bool overflowedAtTop;
+            try
+            {
+                overflowedAtTop = (await RunPageOnce(pgs, row).ConfigureAwait(false)).Overflowed;
+            }
+            finally
+            {
+                PlacedAtPageTop = false;
+            }
+            if (!overflowedAtTop)
+                return;
+
+            ReturnToPlace(pgs, place);
+            await RunPageOnce(pgs, row).ConfigureAwait(false);
+        }
+
+		private async Task<(bool Overflowed, bool StartedEmpty)> RunPageOnce(Pages pgs, Row row)
+		{
+            bool overflowed = false;
+            bool startedEmpty = false;
+			Report r = pgs.Report;
 			WorkClass wc = GetValue(r);
 			wc.Data = await GetFilteredData(r, row).ConfigureAwait(false);
 
@@ -192,7 +231,8 @@ namespace Majorsilence.Reporting.Rdl
 				return;
 			}
 
-			SetPagePositionBegin(pgs);
+			if (!PlacedAtPageTop)
+				SetPagePositionBegin(pgs);
 
 			(bool hasRows, bool printedNoRows) = await AnyRowsPageResult(pgs, wc.Data).ConfigureAwait(false);
 			if (!hasRows)		// if no rows return
@@ -200,20 +240,24 @@ namespace Majorsilence.Reporting.Rdl
 				if (!printedNoRows)
 					SetPagePositionEndHidden(pgs, RelativeY(r));
 				RemoveValue(r);
-				return;						//   nothing left to do
+				return (false, false);						//   nothing left to do
 			}
 
 			await RunPageRegionBegin(pgs).ConfigureAwait(false);
+            Page startPage = pgs.CurrentPage;
+            startedEmpty = startPage.IsEmpty();
 
             await RunSetGrouping(pgs.Report, wc).ConfigureAwait(false);
 
-            await RunPageGroups(pgs, wc, wc.Groups).ConfigureAwait(false);
+            overflowed = await RunPageGroups(pgs, wc, wc.Groups).ConfigureAwait(false);
+            if (pgs.CurrentPage == startPage && startPage.YOffset > pgs.BottomOfPage + 0.5f)
+                overflowed = true;
 
 			await RunPageRegionEnd(pgs).ConfigureAwait(false);
 			SetPagePositionEnd(pgs, pgs.CurrentPage.YOffset);
 			RemoveValue(r);
 
-			return;
+			return (overflowed, startedEmpty);
 		}
 
 		private async Task RunSetGrouping(Report rpt, WorkClass wc)
@@ -405,8 +449,9 @@ namespace Majorsilence.Reporting.Rdl
 			}
 		}
 
-		private async Task RunPageGroups(Pages pgs, WorkClass wc, List<GroupEntry> groupEntries)
+		private async Task<bool> RunPageGroups(Pages pgs, WorkClass wc, List<GroupEntry> groupEntries)
 		{
+            bool overflowed = false;
 			Report rpt = pgs.Report;
 			Page p = pgs.CurrentPage;
 			float pagebottom = OwnerReport.BottomOfPage;
@@ -442,7 +487,10 @@ namespace Majorsilence.Reporting.Rdl
 						height = await HeightOfList(rpt, pgs.G, row).ConfigureAwait(false);
                         
                         if (p.YOffset + height > pagebottom && !p.IsEmpty())		// need another page for this row?
+                        {
+                            overflowed = true;
                             p = RunPageNew(pgs, p);					// yes; if at end this page is empty
+                        }
 
                         float saveYoffset = p.YOffset;              // this can be affected by other page items
                         PageRectangle border = null;
@@ -455,6 +503,8 @@ namespace Majorsilence.Reporting.Rdl
                         int firstItem = p.Count;
                         if (_ReportItems != null)
                             await _ReportItems.RunPage(pgs, row, listoffset).ConfigureAwait(false);
+                        if (p != pgs.CurrentPage)
+                            overflowed = true;
 
                         if (p == pgs.CurrentPage)       // did subitems force new page?
                         {   // no use the height of the list
@@ -484,7 +534,10 @@ namespace Majorsilence.Reporting.Rdl
 					height = await HeightOfList(rpt, pgs.G, row).ConfigureAwait(false);
                     
                     if (p.YOffset + height > pagebottom && !p.IsEmpty())		// need another page for this row?
+                    {
+                        overflowed = true;
                         p = RunPageNew(pgs, p);					// yes; if at end this page is empty
+                    }
                     float saveYoffset = p.YOffset;              // this can be affected by other page items
 
                     int firstItem = p.Count;
@@ -500,6 +553,8 @@ namespace Majorsilence.Reporting.Rdl
                             rpt.EndDocumentMapScope(documentMap);
                         }
                     }
+                    if (p != pgs.CurrentPage)
+                        overflowed = true;
 
 
                     if (p == pgs.CurrentPage)       // did subitems force new page?
@@ -520,11 +575,16 @@ namespace Majorsilence.Reporting.Rdl
 					if ((ge.Group.PageBreakAtEnd && !p.IsEmpty() && (!between || !last)) ||
 							(!last && p.YOffset + height > pagebottom))
 					{
+                        bool doesNotFit = p.YOffset + height > pagebottom;
+                        Page before = p;
 						p = RunPageNew(pgs, p);						// yes; if at end empty page will be cleaned up later
+                        if (doesNotFit && !ge.Group.PageBreakAtEnd && p != before)
+                            overflowed = true;
 					}
 				}
                 RemoveWC(rpt);
 			}
+            return overflowed;
 		}
 
         internal override void RemoveWC(Report rpt)

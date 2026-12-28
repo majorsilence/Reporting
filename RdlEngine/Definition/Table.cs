@@ -453,6 +453,46 @@ namespace Majorsilence.Reporting.Rdl
 				return;
 			}
 
+            if (!(KeepTogether && Parent?.Parent is Body))
+            {
+                await RunPageOnce(pgs, row).ConfigureAwait(false);
+                return;
+            }
+
+            // KeepTogether: the table's height is known only once it has run. Run it; if it ran
+            // past the bottom of a page that holds something above it, take it off and run it
+            // from the top of the next page. A table taller than a page stays where it was.
+            SetPagePositionBegin(pgs);
+            PageMark mark = MarkPage(pgs);
+            var first = await RunPageOnce(pgs, row).ConfigureAwait(false);
+            if (!first.Overflowed || first.StartedEmpty)
+                return;
+
+            TakeBackTo(pgs, mark);
+            StartNextPageAtTop(pgs);
+            PlacedAtPageTop = true;
+            bool overflowedAtTop;
+            try
+            {
+                overflowedAtTop = (await RunPageOnce(pgs, row).ConfigureAwait(false)).Overflowed;
+            }
+            finally
+            {
+                PlacedAtPageTop = false;
+            }
+            if (!overflowedAtTop)
+                return;
+
+            TakeBackTo(pgs, mark);
+            await RunPageOnce(pgs, row).ConfigureAwait(false);
+        }
+
+		private async Task<(bool Overflowed, bool StartedEmpty)> RunPageOnce(Pages pgs, Row row)
+		{
+            bool overflowed = false;
+            bool startedEmpty = false;
+			Report r = pgs.Report;
+
 			TableWorkClass wc = GetValue(r);
             if (_IsGrid)
                 wc.Data = Rows.CreateOneRow(r);
@@ -465,7 +505,8 @@ namespace Majorsilence.Reporting.Rdl
 				return;
 			}
 
-			SetPagePositionBegin(pgs);
+			if (!PlacedAtPageTop)
+				SetPagePositionBegin(pgs);
 
 			(bool hasRows, bool printedNoRows) = await AnyRowsPageResult(pgs, wc.Data).ConfigureAwait(false);
 			if (!hasRows)		// if no rows return
@@ -481,7 +522,7 @@ namespace Majorsilence.Reporting.Rdl
 					SetPagePositionEndHidden(pgs, RelativeY(r));
 				}
 				RemoveValue(r);
-				return;
+				return (false, false);
 			}
 
             await RunPrep(r, row, wc).ConfigureAwait(false);
@@ -490,6 +531,7 @@ namespace Majorsilence.Reporting.Rdl
 			await RunPageRegionBegin(pgs).ConfigureAwait(false);
 
 			Page p = pgs.CurrentPage;
+            startedEmpty = p.IsEmpty();
 			p.YOffset += this.RelativeY(r);
 			if (Parent?.Parent is Body)
 				p.ColumnTop = p.YOffset;	// the body's later columns can start here (ReportItem.RunPageNew)
@@ -548,11 +590,13 @@ namespace Majorsilence.Reporting.Rdl
             if (Parent?.Parent is Body && pgs.CurrentPage == headerPage && headerPage.EmptyItems > emptyItems)
                 headerPage.EmptyItems = emptyItems;
 
+            overflowed = pgs.CurrentPage != p || pgs.CurrentPage.YOffset > pgs.BottomOfPage + 0.5f;
+
 			await RunPageRegionEnd(pgs).ConfigureAwait(false);
 
 			SetPagePositionEnd(pgs, pgs.CurrentPage.YOffset);
 			RemoveValue(r);
-			return;
+			return (overflowed, startedEmpty);
 		}
 
         // The header and footer bands of a table that has no rows. Their expressions see no

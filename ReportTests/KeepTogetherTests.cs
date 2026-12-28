@@ -1,0 +1,168 @@
+#if NET8_0_OR_GREATER
+using Majorsilence.Reporting.Rdl;
+using NUnit.Framework;
+using System.Collections.Generic;
+using System.Data;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace ReportTests
+{
+    /// <summary>
+    /// A Rectangle or a table with KeepTogether true that does not fit in what is left of its
+    /// page moves whole to the top of the next page (ENG-21b, ENG-29). One that is taller than
+    /// a page stays where it is and runs across the break.
+    /// </summary>
+    [TestFixture(true)]
+    [TestFixture(false)]
+    public class KeepTogetherTests
+    {
+        private const string Ns2005 = "http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition";
+        private const string Ns = "http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition";
+        private const float Cm = 72f / 2.54f;
+        private readonly bool _native;
+
+        public KeepTogetherTests(bool native) => _native = native;
+
+        [OneTimeSetUp]
+        public void Init() => RdlEngineConfig.RdlEngineConfigInit();
+
+        private const string DataSets = @"
+  <DataSources><DataSource Name=""DS1""><ConnectionProperties><DataProvider>SQLite</DataProvider><ConnectString>Data Source=none.db</ConnectString></ConnectionProperties></DataSource></DataSources>
+  <DataSets><DataSet Name=""Data""><Query><DataSourceName>DS1</DataSourceName><CommandText>/* Local Query */</CommandText></Query>
+    <Fields><Field Name=""Name""><DataField>Name</DataField><TypeName>System.String</TypeName></Field></Fields>
+  </DataSet></DataSets>";
+
+        private static string Report(string body) => $@"<?xml version=""1.0"" encoding=""utf-8""?>
+<Report xmlns=""{Ns}"">
+  {DataSets}
+  <ReportSections><ReportSection><Body><ReportItems>{body}</ReportItems><Height>36cm</Height></Body><Width>18cm</Width>
+  <Page><PageHeight>29.7cm</PageHeight><PageWidth>21cm</PageWidth><LeftMargin>1cm</LeftMargin><RightMargin>1cm</RightMargin><TopMargin>1cm</TopMargin><BottomMargin>1cm</BottomMargin></Page></ReportSection></ReportSections>
+  <Language>en-US</Language>
+</Report>";
+
+        private const string Above =
+            @"<Textbox Name=""Z""><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>ABOVE</Value><Style><FontFamily>Arial</FontFamily><FontSize>10pt</FontSize></Style></TextRun></TextRuns></Paragraph></Paragraphs><Top>0cm</Top><Left>0cm</Left><Height>0.6cm</Height><Width>6cm</Width><Style></Style></Textbox>";
+
+        private static string TextBox(string name, string text, string top) =>
+            $@"<Textbox Name=""{name}""><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>{text}</Value><Style><FontFamily>Arial</FontFamily><FontSize>10pt</FontSize></Style></TextRun></TextRuns></Paragraph></Paragraphs><Top>{top}</Top><Left>0cm</Left><Height>0.6cm</Height><Width>6cm</Width><Style></Style></Textbox>";
+
+        // rectangle-keep-together.rdl: the rectangle at 15 cm with a 20 cm height does not fit
+        // under ABOVE and fits on an empty page.
+        private static readonly string RectangleKeptTogether = Report(Above +
+            @"<Rectangle Name=""R""><ReportItems>" + TextBox("A", "FIRST", "0cm") + TextBox("B", "LAST", "19cm") +
+            @"</ReportItems><KeepTogether>true</KeepTogether><Top>15cm</Top><Left>0cm</Left><Height>20cm</Height><Width>10cm</Width></Rectangle>");
+
+        private static string TablixRow(string height) =>
+            $@"<TablixRow><Height>{height}</Height><TablixCells><TablixCell><CellContents><Textbox Name=""A""><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Name.Value</Value><Style><FontFamily>Arial</FontFamily><FontSize>10pt</FontSize></Style></TextRun></TextRuns></Paragraph></Paragraphs><Style></Style></Textbox></CellContents></TablixCell></TablixCells></TablixRow>";
+
+        private static string TablixKeptTogether(string rowHeight, string top = "20cm", string height = "3cm") => Report(Above +
+            $@"<Tablix Name=""T""><TablixBody><TablixColumns><TablixColumn><Width>6cm</Width></TablixColumn></TablixColumns>
+<TablixRows>{TablixRow(rowHeight)}</TablixRows></TablixBody>
+<TablixColumnHierarchy><TablixMembers><TablixMember/></TablixMembers></TablixColumnHierarchy>
+<TablixRowHierarchy><TablixMembers><TablixMember><Group Name=""D""/></TablixMember></TablixMembers></TablixRowHierarchy>
+<DataSetName>Data</DataSetName><Top>{top}</Top><Left>0cm</Left><Height>{height}</Height><Width>6.0cm</Width><KeepTogether>true</KeepTogether></Tablix>");
+
+        // U-21b-grow: the rectangle at 5 cm, 20 cm high, holds a 4-row Tablix of 1 cm design
+        // height and 2 cm rows at its foot: it grows to 27 cm, too tall for page 1, and fits
+        // on page 2.
+        private static readonly string RectangleThatGrowsPastThePage = Report(Above +
+            @"<Rectangle Name=""R""><ReportItems>" + TextBox("A", "FIRST", "0cm") +
+            $@"<Tablix Name=""T2""><TablixBody><TablixColumns><TablixColumn><Width>6cm</Width></TablixColumn></TablixColumns>
+<TablixRows>{TablixRow("2cm")}</TablixRows></TablixBody>
+<TablixColumnHierarchy><TablixMembers><TablixMember/></TablixMembers></TablixColumnHierarchy>
+<TablixRowHierarchy><TablixMembers><TablixMember><Group Name=""D""/></TablixMember></TablixMembers></TablixRowHierarchy>
+<DataSetName>Data</DataSetName><Top>19cm</Top><Left>0cm</Left><Height>1cm</Height><Width>6.0cm</Width></Tablix>" +
+            @"</ReportItems><KeepTogether>true</KeepTogether><Top>5cm</Top><Left>0cm</Left><Height>20cm</Height><Width>10cm</Width></Rectangle>");
+
+        private static string Table2005(string rowHeight, string top, string height) => $@"<?xml version=""1.0"" encoding=""utf-8""?>
+<Report xmlns=""{Ns2005}"">
+  <Width>18cm</Width><PageHeight>29.7cm</PageHeight><PageWidth>21cm</PageWidth>
+  <LeftMargin>1cm</LeftMargin><RightMargin>1cm</RightMargin><TopMargin>1cm</TopMargin><BottomMargin>1cm</BottomMargin>
+  {DataSets}
+  <Body><Height>36cm</Height><ReportItems>
+    <Textbox Name=""Z""><Top>0cm</Top><Left>0cm</Left><Height>0.6cm</Height><Width>6cm</Width><Value>ABOVE</Value></Textbox>
+    <Table Name=""T""><KeepTogether>true</KeepTogether><DataSetName>Data</DataSetName><Top>{top}</Top><Left>0cm</Left><Width>6cm</Width><Height>{height}</Height>
+      <TableColumns><TableColumn><Width>6cm</Width></TableColumn></TableColumns>
+      <Details><TableRows><TableRow><Height>{rowHeight}</Height><TableCells><TableCell><ReportItems>
+        <Textbox Name=""A""><Value>=Fields!Name.Value</Value></Textbox>
+      </ReportItems></TableCell></TableCells></TableRow></TableRows></Details>
+    </Table>
+  </ReportItems></Body>
+</Report>";
+
+        private async Task<List<(int Page, string Text, float X, float Y)>> Printed(string rdl)
+        {
+            var parser = new RDLParser(rdl) { SkipDatabaseSchemaValidation = true, NativeTablix = _native };
+            var report = await parser.Parse();
+            Assert.That(report.ErrorMaxSeverity, Is.LessThanOrEqualTo(4),
+                string.Join(" | ", report.ErrorItems?.Cast<object>() ?? Enumerable.Empty<object>()));
+            var table = new DataTable();
+            table.Columns.Add("Name", typeof(string));
+            table.Rows.Add("a");
+            table.Rows.Add("b");
+            table.Rows.Add("c");
+            table.Rows.Add("d");
+            await report.DataSets["Data"].SetData(table);
+            await report.RunGetData(null);
+            var pages = await report.BuildPages();
+            return pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>().OfType<PageText>()
+                .Where(t => !string.IsNullOrEmpty(t.Text))
+                .Select(t => (p.PageNumber, t.Text, t.X, t.Y))).ToList();
+        }
+
+        [Test]
+        public async Task ARectangleKeptTogether_MovesWholeToTheNextPage()
+        {
+            var items = await Printed(RectangleKeptTogether);
+            var above = items.Single(i => i.Text == "ABOVE");
+            var first = items.Single(i => i.Text == "FIRST");
+            var last = items.Single(i => i.Text == "LAST");
+
+            Assert.That((above.Page, first.Page, last.Page), Is.EqualTo((1, 2, 2)));
+            Assert.That(first.Y, Is.EqualTo(1 * Cm).Within(0.1f));
+            Assert.That(last.Y - first.Y, Is.EqualTo(19 * Cm).Within(0.1f));
+        }
+
+        [Test]
+        public async Task ATablixKeptTogether_MovesWholeToTheNextPage()
+        {
+            var items = await Printed(TablixKeptTogether("3cm"));
+            Assert.That(items.Select(i => (i.Text, i.Page)),
+                Is.EqualTo(new[] { ("ABOVE", 1), ("a", 2), ("b", 2), ("c", 2), ("d", 2) }));
+        }
+
+        [Test]
+        public async Task ATablixTallerThanAPage_StartsWhereItIs()
+        {
+            // At 5 cm down, a first row fits on page 1, the fourth does not: the table is taller
+            // than a page, so KeepTogether leaves it where it is to run across the break.
+            var items = await Printed(TablixKeptTogether("9cm", top: "5cm", height: "9cm"));
+            Assert.That(items.Single(i => i.Text == "a").Page, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task A2005TableKeptTogether_MovesWholeToTheNextPage()
+        {
+            var items = await Printed(Table2005("3cm", "20cm", "3cm"));
+            Assert.That(items.Select(i => (i.Text, i.Page)),
+                Is.EqualTo(new[] { ("ABOVE", 1), ("a", 2), ("b", 2), ("c", 2), ("d", 2) }));
+        }
+
+        [Test]
+        public async Task A2005TableTallerThanAPage_StartsWhereItIs()
+        {
+            var items = await Printed(Table2005("9cm", "5cm", "9cm"));
+            Assert.That(items.Single(i => i.Text == "a").Page, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task ARectangleThatGrowsPastThePage_MovesWholeToTheNextPage()
+        {
+            var items = await Printed(RectangleThatGrowsPastThePage);
+            Assert.That(items.Where(i => i.Text != "ABOVE").Select(i => i.Page),
+                Is.All.EqualTo(2));
+        }
+    }
+}
+#endif
