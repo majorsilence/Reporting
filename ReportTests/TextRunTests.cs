@@ -1,0 +1,259 @@
+#if NET8_0_OR_GREATER
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Majorsilence.Reporting.Rdl;
+using NUnit.Framework;
+using ReportTests.Utils;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
+
+namespace ReportTests
+{
+    /// <summary>
+    /// A 2008 Textbox keeps its paragraphs and text runs: each run keeps its own font, size and
+    /// weight, paragraphs keep their alignment and indentation, and lists keep their marks.
+    /// Plain consumers (exports, Me, ReportItems) still read the joined text.
+    /// </summary>
+    [TestFixture]
+    public class TextRunTests
+    {
+        [SetUp]
+        public void Prepare() => RdlEngineConfig.RdlEngineConfigInit();
+
+        private static string Report(string reportItems) => $@"<?xml version=""1.0"" encoding=""utf-8""?>
+<Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition"">
+  <DataSources><DataSource Name=""DS1""><ConnectionProperties><DataProvider>SQLite</DataProvider><ConnectString>Data Source=none.db</ConnectString></ConnectionProperties></DataSource></DataSources>
+  <DataSets><DataSet Name=""Data""><Query><DataSourceName>DS1</DataSourceName><CommandText>/* Local Query */</CommandText></Query><Fields>
+    <Field Name=""Name""><DataField>Name</DataField></Field>
+    <Field Name=""Qty""><DataField>Qty</DataField></Field>
+  </Fields></DataSet></DataSets>
+  <ReportSections><ReportSection><Body><ReportItems>
+    {reportItems}
+  </ReportItems><Height>10cm</Height></Body><Width>18cm</Width>
+  <Page><PageHeight>29.7cm</PageHeight><PageWidth>21cm</PageWidth><LeftMargin>1cm</LeftMargin><RightMargin>1cm</RightMargin><TopMargin>1cm</TopMargin><BottomMargin>1cm</BottomMargin></Page></ReportSection></ReportSections>
+  <Language>en-US</Language>
+</Report>";
+
+        private static string Textbox(string name, string paragraphs, string top = "0cm") => $@"
+    <Textbox Name=""{name}""><CanGrow>true</CanGrow><Paragraphs>{paragraphs}</Paragraphs><Top>{top}</Top><Left>0cm</Left><Height>0.6cm</Height><Width>14cm</Width><Style /></Textbox>";
+
+        private static string Run(string value, string style = "", string markup = "") =>
+            $"<TextRun><Value>{System.Security.SecurityElement.Escape(value)}</Value>{markup}<Style>{style}</Style></TextRun>";
+
+        private static async Task<Report> Parse(string rdl, string rowName = null, int qty = 0)
+        {
+            var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true }.Parse();
+            Assert.That(report.ErrorMaxSeverity, Is.LessThanOrEqualTo(4),
+                string.Join(" | ", report.ErrorItems?.Cast<object>() ?? Enumerable.Empty<object>()));
+            report.ErrorReset();
+            if (rowName != null)
+            {
+                var data = new System.Data.DataTable();
+                data.Columns.Add("Name", typeof(string));
+                data.Columns.Add("Qty", typeof(int));
+                data.Rows.Add(rowName, qty);
+                await report.DataSets["Data"].SetData(data);
+            }
+            await report.RunGetData(null);
+            return report;
+        }
+
+        private static async Task<UglyToad.PdfPig.Content.Page[]> Pdf(string rdl, string name, string rowName = null, int qty = 0)
+        {
+            var outputFolder = GeneralUtils.OutputTestsFolder();
+            Directory.CreateDirectory(outputFolder.LocalPath);
+            string output = Path.Combine(outputFolder.LocalPath, name + "_" + Guid.NewGuid().ToString("N") + ".pdf");
+            using (var report = await Parse(rdl, rowName, qty))
+            {
+                report.Folder = outputFolder.LocalPath;
+                using var sg = new OneFileStreamGen(output, true);
+                await report.RunRender(sg, OutputPresentationType.PDF);
+            }
+            using var pdf = PdfDocument.Open(output);
+            var pages = pdf.GetPages().ToArray();
+            File.Delete(output);
+            return pages;
+        }
+
+        [Test]
+        public async Task TextRuns_KeepTheirOwnTextAndStyle()
+        {
+            string runs = Textbox("A", "<Paragraph><TextRuns>" +
+                Run("Exchange?", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run(" (please", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("Bold", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
+                "</TextRuns></Paragraph>") +
+                Textbox("B", "<Paragraph><TextRuns>" +
+                Run("Small", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("Big", "<FontFamily>Arial</FontFamily><FontSize>20pt</FontSize>") +
+                "</TextRuns></Paragraph>", "1cm");
+
+            var page = (await Pdf(Report(runs), "TextRuns")).Single();
+            var words = page.GetWords().Select(w => w.Text).ToArray();
+            Letter[] letters = page.Letters.ToArray();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(words, Does.Contain("Exchange?").And.Contain("(pleaseBold"));
+                Assert.That(letters.First(l => l.Value == "B" && l.PointSize < 15).FontName, Does.Contain("Bold"));
+                Assert.That(letters.First(l => l.Value == "S").PointSize, Is.EqualTo(10).Within(0.1));
+                Assert.That(letters.Where(l => l.Value == "g").Select(l => l.PointSize), Has.Some.EqualTo(20).Within(0.1));
+            });
+        }
+
+        [Test]
+        public async Task ListParagraphs_HaveTheirNumbersAndBullets()
+        {
+            string paragraphs =
+                "<Paragraph><TextRuns>" + Run("alpha") + "</TextRuns><ListStyle>Numbered</ListStyle><ListLevel>1</ListLevel><Style /></Paragraph>" +
+                "<Paragraph><TextRuns>" + Run("beta") + "</TextRuns><ListStyle>Numbered</ListStyle><ListLevel>1</ListLevel><Style /></Paragraph>" +
+                "<Paragraph><TextRuns>" + Run("gamma") + "</TextRuns><ListStyle>Bulleted</ListStyle><ListLevel>1</ListLevel><Style /></Paragraph>";
+
+            var page = (await Pdf(Report(Textbox("A", paragraphs)), "ListParagraphs")).Single();
+            var words = page.GetWords().Select(w => w.Text).ToArray();
+
+            Assert.That(words, Is.EqualTo(new[] { "1.", "alpha", "2.", "beta", "\u2022", "gamma" }));
+        }
+
+        [Test]
+        public async Task HtmlOutput_KeepsRichMarkup()
+        {
+            string runs = Textbox("A", "<Paragraph><TextRuns>" +
+                Run("Exchange?", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("Bold", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
+                "</TextRuns></Paragraph>");
+
+            using var ms = new MemoryStreamGen();
+            using (var report = await Parse(Report(runs)))
+            {
+                await report.RunRender(ms, OutputPresentationType.HTML);
+            }
+            string html = ms.GetText();
+
+            Assert.That(html, Does.Contain("Exchange?"));
+            Assert.That(html, Does.Contain("font-weight:bold"));
+            Assert.That(html, Does.Not.Contain("&lt;span"));
+        }
+
+        [Test]
+        public async Task PlainExport_StillGetsTheJoinedText()
+        {
+            string runs = Textbox("A", "<Paragraph><TextRuns>" +
+                Run("Exchange?", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run(" (please", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("Bold", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
+                "</TextRuns></Paragraph>");
+
+            var outputFolder = GeneralUtils.OutputTestsFolder();
+            Directory.CreateDirectory(outputFolder.LocalPath);
+            string output = Path.Combine(outputFolder.LocalPath, "TextRuns_" + Guid.NewGuid().ToString("N") + ".csv");
+            using (var report = await Parse(Report(runs)))
+            {
+                report.Folder = outputFolder.LocalPath;
+                using var sg = new OneFileStreamGen(output, true);
+                await report.RunRender(sg, OutputPresentationType.CSV);
+            }
+            string csv = File.ReadAllText(output);
+            File.Delete(output);
+
+            Assert.That(csv, Does.Contain("Exchange? (pleaseBold"));
+            Assert.That(csv, Does.Not.Contain("<span"));
+        }
+
+        [Test]
+        public async Task AnEmptyParagraph_KeepsItsLine()
+        {
+            string paragraphs =
+                "<Paragraph><TextRuns>" + Run("One", "<FontSize>10pt</FontSize><FontWeight>Normal</FontWeight>") + "</TextRuns><Style /></Paragraph>" +
+                "<Paragraph><TextRuns>" + Run("", "<FontSize>10pt</FontSize>") + "</TextRuns><Style /></Paragraph>" +
+                "<Paragraph><TextRuns>" + Run("Two", "<FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") + "</TextRuns><Style /></Paragraph>";
+
+            var page = (await Pdf(Report(Textbox("A", paragraphs)), "EmptyParagraph")).Single();
+            Letter one = page.Letters.First(l => l.Value == "O");
+            Letter two = page.Letters.First(l => l.Value == "T");
+
+            Assert.That(one.StartBaseLine.Y - two.StartBaseLine.Y, Is.GreaterThan(20f));
+        }
+
+        [Test]
+        public async Task ParagraphAlignmentIndentAndSpacing_AreKept()
+        {
+            string paragraphs =
+                "<Paragraph><TextRuns>" + Run("Centered", "<FontSize>10pt</FontSize><FontWeight>Normal</FontWeight>") + "</TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph>" +
+                "<Paragraph><TextRuns>" + Run("Indented", "<FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") + "</TextRuns><LeftIndent>20pt</LeftIndent><SpaceBefore>8pt</SpaceBefore><Style><TextAlign>Left</TextAlign></Style></Paragraph>";
+
+            string rdl = Report(Textbox("A", paragraphs));
+            using var report = await Parse(rdl);
+            var pages = await report.BuildPages();
+            var box = pages.Cast<Majorsilence.Reporting.Rdl.Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await box.Build(pages.G);
+            var runs = box.Cast<PageItem>().OfType<PageText>().Where(t => t.Text.Trim().Length > 0).ToArray();
+            PageText centered = runs.First(t => t.Text.Contains("Centered"));
+            PageText indented = runs.First(t => t.Text.Contains("Indented"));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(centered.X, Is.GreaterThan(box.X + 100f), "the first paragraph is centred");
+                Assert.That(indented.X - box.X, Is.EqualTo(20f).Within(0.5f), "the left indent");
+                Assert.That(indented.Y - centered.Y, Is.GreaterThan(18f), "the space before the second paragraph");
+            });
+        }
+
+        [Test]
+        public async Task ExpressionRuns_AreEscapedAndFormatted()
+        {
+            string paragraphs = "<Paragraph><TextRuns>" +
+                Run("Value: ") +
+                Run("=Fields!Name.Value", "<FontWeight>Bold</FontWeight>") +
+                Run(" Qty ") +
+                Run("=Fields!Qty.Value", "<Format>0.0</Format>") +
+                "</TextRuns><Style /></Paragraph>";
+
+            var page = (await Pdf(Report(Textbox("A", paragraphs)), "ExpressionRuns", "<b>A&B</b>", 12)).Single();
+            var words = page.GetWords().Select(w => w.Text).ToArray();
+
+            Assert.That(words, Does.Contain("<b>A&B</b>").And.Contain("12.0"));
+        }
+
+        [Test]
+        public async Task MixedHtmlAndPlainRuns_KeepMarkupAndEscapeThePlainPart()
+        {
+            string paragraphs = "<Paragraph><TextRuns>" +
+                Run("<b>Bold</b>", markup: "<MarkupType>HTML</MarkupType>") +
+                Run(" <i>plain</i>") +
+                "</TextRuns><Style /></Paragraph>";
+
+            using var report = await Parse(Report(Textbox("A", paragraphs)));
+            var pages = await report.BuildPages();
+            var box = pages.Cast<Majorsilence.Reporting.Rdl.Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await box.Build(pages.G);
+            var runs = box.Cast<PageItem>().OfType<PageText>().Where(t => t.Text.Trim().Length > 0).ToArray();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(runs.Any(r => r.Text.Contains("Bold") && r.SI.FontWeight >= FontWeightEnum.Bold), "the HTML run is bold");
+                Assert.That(runs.Any(r => r.Text.Contains("<i>plain</i>")), "the plain run is escaped, not markup");
+            });
+        }
+
+        [Test]
+        public async Task ReportItemsReference_ReadsThePlainText()
+        {
+            string runs = Textbox("A", "<Paragraph><TextRuns>" +
+                Run("Exchange?", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run(" (please", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("Bold", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
+                "</TextRuns></Paragraph>") +
+                Textbox("B", "<Paragraph><TextRuns><TextRun><Value>=ReportItems!A.Value</Value><Style /></TextRun></TextRuns></Paragraph>", "2cm");
+
+            var page = (await Pdf(Report(runs), "TextRunsReference")).Single();
+            var words = page.GetWords().Select(w => w.Text).ToArray();
+
+            Assert.That(words, Does.Contain("Exchange?").And.Contain("(pleaseBold"));
+            Assert.That(words, Has.None.Contains("<"));
+        }
+    }
+}
+#endif

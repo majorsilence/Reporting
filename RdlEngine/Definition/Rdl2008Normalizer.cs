@@ -80,7 +80,7 @@ namespace Majorsilence.Reporting.Rdl
                 UnwrapPage (report);
                 NormalizeBorders (report);
             }
-            NormalizeTextboxes (report, rl);
+            NormalizeTextboxes (report, rl, forEditing);
             if (!forEditing)
                 ReplaceUnsupportedItems (report, rl);
             if (forEditing)
@@ -308,25 +308,53 @@ namespace Majorsilence.Reporting.Rdl
         /// <summary>
         /// Collapses the 2008 Paragraphs/TextRuns tree back to a single Value plus a merged Style.
         /// </summary>
-        private static void NormalizeTextboxes (XmlElement root, ReportLog rl)
+        private static void NormalizeTextboxes (XmlElement root, ReportLog rl, bool forEditing)
         {
             foreach (var textbox in FindDescendants (root, "Textbox"))
-                NormalizeTextbox (textbox, rl);
+                NormalizeTextbox (textbox, rl, forEditing);
         }
 
-        private static void NormalizeTextbox (XmlElement textbox, ReportLog rl)
+        private sealed class TextRunInfo
+        {
+            public string Value;
+            public XmlElement Style;
+            public bool IsHtml;
+            public string StyleKey;
+        }
+
+        private sealed class ParagraphInfo
+        {
+            public List<TextRunInfo> Runs = new List<TextRunInfo> ();
+            public XmlElement Style;
+            public string StyleKey;
+            public string ListStyle = "";
+            public int ListLevel = 1;
+            public string LeftIndent = "";
+            public string HangingIndent = "";
+            public string SpaceBefore = "";
+            public string SpaceAfter = "";
+        }
+
+        private static void NormalizeTextbox (XmlElement textbox, ReportLog rl, bool forEditing)
         {
             var paragraphs = FindChild (textbox, "Paragraphs");
             if (paragraphs == null)
                 return;
 
+            var boxStyle = FindChild (textbox, "Style");
             var texts = new List<string> ();
+            var infos = new List<ParagraphInfo> ();
+            var runStyleKeys = new HashSet<string> ();
+            var paragraphStyleKeys = new HashSet<string> ();
             XmlElement firstParagraphStyle = null;
             XmlElement firstRunStyle = null;
-            var droppedRuns = false;
             var anyParagraphIsExpression = false;
             var totalRuns = 0;
             var htmlRuns = 0;
+            var anyListOrIndentOrSpace = false;
+            var orderedCount = 0;
+            var previousListStyle = "";
+            var previousListLevel = 1;
 
             foreach (var paragraph in ChildrenNamed (paragraphs, "Paragraph")) {
                 firstParagraphStyle ??= FindChild (paragraph, "Style");
@@ -335,46 +363,80 @@ namespace Majorsilence.Reporting.Rdl
                 if (runs == null)
                     continue;
 
+                var info = new ParagraphInfo {
+                    Style = FindChild (paragraph, "Style"),
+                    ListStyle = (FindChild (paragraph, "ListStyle")?.InnerText ?? "").Trim (),
+                    LeftIndent = (FindChild (paragraph, "LeftIndent")?.InnerText ?? "").Trim (),
+                    HangingIndent = (FindChild (paragraph, "HangingIndent")?.InnerText ?? "").Trim (),
+                    SpaceBefore = (FindChild (paragraph, "SpaceBefore")?.InnerText ?? "").Trim (),
+                    SpaceAfter = (FindChild (paragraph, "SpaceAfter")?.InnerText ?? "").Trim (),
+                };
+                int.TryParse ((FindChild (paragraph, "ListLevel")?.InnerText ?? "").Trim (), out int level);
+                if (level > 0)
+                    info.ListLevel = level;
+                info.ListStyle = info.ListStyle.ToLowerInvariant ();
+                info.StyleKey = StyleKey (info.Style);
+                paragraphStyleKeys.Add (info.StyleKey);
+                if (info.ListStyle.Length > 0 || NonZeroLength (info.LeftIndent) || NonZeroLength (info.HangingIndent) ||
+                    NonZeroLength (info.SpaceBefore) || NonZeroLength (info.SpaceAfter))
+                    anyListOrIndentOrSpace = true;
+
                 var runValues = new List<string> ();
                 var runIsExpression = false;
 
                 foreach (var run in ChildrenNamed (runs, "TextRun")) {
                     firstRunStyle ??= FindChild (run, "Style");
                     totalRuns++;
-                    if (string.Equals (FindChild (run, "MarkupType")?.InnerText?.Trim (), "HTML", StringComparison.OrdinalIgnoreCase))
+                    var isHtml = string.Equals (FindChild (run, "MarkupType")?.InnerText?.Trim (), "HTML", StringComparison.OrdinalIgnoreCase);
+                    if (isHtml)
                         htmlRuns++;
+                    var runInfo = new TextRunInfo {
+                        Value = FindChild (run, "Value")?.InnerText ?? string.Empty,
+                        Style = FindChild (run, "Style"),
+                        IsHtml = isHtml,
+                    };
+                    runInfo.StyleKey = StyleKey (runInfo.Style);
+                    runStyleKeys.Add (runInfo.StyleKey);
+                    info.Runs.Add (runInfo);
 
-                    var value = FindChild (run, "Value")?.InnerText ?? string.Empty;
-                    if (Expression.IsExpression (value))
+                    if (Expression.IsExpression (runInfo.Value))
                         runIsExpression = true;
-
-                    runValues.Add (value);
+                    runValues.Add (runInfo.Value);
                 }
 
                 if (runValues.Count == 0)
                     continue;
 
+                string marker = "";
+                if (info.ListStyle == "numbered") {
+                    orderedCount = previousListStyle == "numbered" && previousListLevel == info.ListLevel ? orderedCount + 1 : 1;
+                    marker = orderedCount + ". ";
+                } else if (info.ListStyle == "bulleted") {
+                    marker = "• ";
+                }
+                previousListStyle = info.ListStyle;
+                previousListLevel = info.ListLevel;
+
                 // A 2005 Textbox has one Value, so several runs have to become one string. Plain
                 // literals just concatenate; once any run is an expression the whole thing has to
                 // become a single expression, with the literals quoted and joined by '&'.
                 string paragraphText;
-                if (runValues.Count > 1) {
-                    droppedRuns = true;
+                if (runValues.Count > 1)
                     paragraphText = runIsExpression ? CombineAsExpression (runValues) : string.Concat (runValues);
-                } else {
+                else
                     paragraphText = runValues[0];
+
+                if (marker.Length > 0) {
+                    if (paragraphText.StartsWith ("=", StringComparison.Ordinal))
+                        paragraphText = "=" + QuoteExpressionLiteral (marker) + " & (" + paragraphText.Substring (1) + ")";
+                    else
+                        paragraphText = marker + paragraphText;
                 }
 
                 if (Expression.IsExpression (paragraphText))
                     anyParagraphIsExpression = true;
                 texts.Add (paragraphText);
-            }
-
-            if (droppedRuns) {
-                // The text survives; only the per-run formatting is lost, since the merged Style
-                // below can hold just one font/colour for the whole textbox.
-                rl?.LogError (4, $"Textbox '{textbox.GetAttribute ("Name")}' has several TextRuns in a " +
-                    "paragraph; their text is combined but per-run formatting is not supported.");
+                infos.Add (info);
             }
 
             textbox.RemoveChild (paragraphs);
@@ -400,6 +462,16 @@ namespace Majorsilence.Reporting.Rdl
             MergeStyleInto (textbox, firstParagraphStyle);
             MergeStyleInto (textbox, firstRunStyle);
 
+            // Mixed runs, lists and paragraph indents go through the engine's html text path. Keep
+            // the joined Value above for exports and expressions that read the box.
+            var rich = !forEditing && (totalRuns > 1 || anyListOrIndentOrSpace ||
+                runStyleKeys.Count > 1 || paragraphStyleKeys.Count > 1);
+            if (rich) {
+                var htmlElement = doc.CreateElement ("HtmlValue", textbox.NamespaceURI);
+                htmlElement.InnerText = BuildHtml (infos, boxStyle);
+                textbox.AppendChild (htmlElement);
+            }
+
             // A single HTML run is the engine's Format=html path; mixed runs are ENG-01.
             if (totalRuns == 1 && htmlRuns == 1) {
                 var format = doc.CreateElement ("Format", textbox.NamespaceURI);
@@ -408,6 +480,248 @@ namespace Majorsilence.Reporting.Rdl
                 htmlStyle.AppendChild (format);
                 MergeStyleInto (textbox, htmlStyle);
             }
+        }
+
+        private static string StyleKey (XmlElement style)
+        {
+            if (style == null || !style.HasChildNodes)
+                return "";
+            var sb = new StringBuilder ();
+            foreach (var p in Children (style))
+                sb.Append (p.LocalName).Append ('=').Append (p.InnerText.Trim ()).Append (';');
+            return sb.ToString ();
+        }
+
+        private static bool NonZeroLength (string value)
+        {
+            if (string.IsNullOrEmpty (value))
+                return false;
+            try {
+                return new RSize (null, value).Points != 0f;
+            } catch {
+                return false;
+            }
+        }
+
+        private static string QuoteExpressionLiteral (string value) =>
+            "\"" + value.Replace ("\"", "\"\"") + "\"";
+
+        private static string PointsString (string value)
+        {
+            if (string.IsNullOrEmpty (value))
+                return "";
+            try {
+                return new RSize (null, value).Points.ToString ("0.###", CultureInfo.InvariantCulture) + "pt";
+            } catch {
+                return "";
+            }
+        }
+
+        private static string StyleProperty (XmlElement style, string name) =>
+            FindChild (style, name)?.InnerText?.Trim () ?? "";
+
+        private static string EffectiveProperty (string name, XmlElement boxStyle, XmlElement paragraphStyle, XmlElement runStyle)
+        {
+            string value = StyleProperty (runStyle, name);
+            if (value.Length == 0)
+                value = StyleProperty (paragraphStyle, name);
+            if (value.Length == 0)
+                value = StyleProperty (boxStyle, name);
+            return value;
+        }
+
+        private static string FontWeightCss (string value)
+        {
+            switch (value.Trim ().ToLowerInvariant ()) {
+                case "thin": return "100";
+                case "extralight": return "200";
+                case "light": return "300";
+                case "normal": return "normal";
+                case "medium": return "500";
+                case "semibold": return "600";
+                case "bold": return "bold";
+                case "extrabold": return "800";
+                case "heavy":
+                case "black": return "900";
+                case "bolder": return "bolder";
+                case "lighter": return "lighter";
+                default: return value.Trim ();
+            }
+        }
+
+        private static string RunCss (TextRunInfo run, ParagraphInfo paragraph, XmlElement boxStyle)
+        {
+            var parts = new List<string> ();
+            string family = EffectiveProperty ("FontFamily", boxStyle, paragraph.Style, run.Style);
+            if (family.Length > 0 && !family.StartsWith ("=", StringComparison.Ordinal))
+                parts.Add ("font-family:" + family);
+            string size = PointsString (EffectiveProperty ("FontSize", boxStyle, paragraph.Style, run.Style));
+            if (size.Length > 0)
+                parts.Add ("font-size:" + size);
+            string weight = EffectiveProperty ("FontWeight", boxStyle, paragraph.Style, run.Style);
+            if (weight.Length > 0 && !weight.StartsWith ("=", StringComparison.Ordinal))
+                parts.Add ("font-weight:" + FontWeightCss (weight));
+            else
+                parts.Add ("font-weight:normal");
+            string fontStyle = EffectiveProperty ("FontStyle", boxStyle, paragraph.Style, run.Style).ToLowerInvariant ();
+            if (fontStyle.Length == 0)
+                fontStyle = "normal";
+            if (fontStyle == "italic" || fontStyle == "normal")
+                parts.Add ("font-style:" + fontStyle);
+            string decoration = EffectiveProperty ("TextDecoration", boxStyle, paragraph.Style, run.Style).ToLowerInvariant ();
+            switch (decoration) {
+                case "underline": parts.Add ("text-decoration:underline"); break;
+                case "overline": parts.Add ("text-decoration:overline"); break;
+                case "linethrough": parts.Add ("text-decoration:line-through"); break;
+                case "none": parts.Add ("text-decoration:none"); break;
+            }
+            string color = EffectiveProperty ("Color", boxStyle, paragraph.Style, run.Style);
+            if (color.Length > 0 && !color.StartsWith ("=", StringComparison.Ordinal))
+                parts.Add ("color:" + color);
+            return string.Join (";", parts.ToArray ());
+        }
+
+        private static string ParagraphCss (ParagraphInfo paragraph, XmlElement boxStyle)
+        {
+            var parts = new List<string> ();
+            string align = StyleProperty (paragraph.Style, "TextAlign");
+            if (align.Length == 0)
+                align = StyleProperty (boxStyle, "TextAlign");
+            if (align.Length == 0)
+                align = "Left";
+            switch (align.ToLowerInvariant ()) {
+                case "left": parts.Add ("text-align:left"); break;
+                case "center": parts.Add ("text-align:center"); break;
+                case "right": parts.Add ("text-align:right"); break;
+                case "justified":
+                case "justify": parts.Add ("text-align:justify"); break;
+                case "general": parts.Add ("text-align:left"); break;
+            }
+            string lineHeight = StyleProperty (paragraph.Style, "LineHeight");
+            if (lineHeight.Length == 0)
+                lineHeight = StyleProperty (boxStyle, "LineHeight");
+            string points = PointsString (lineHeight);
+            if (points.Length > 0)
+                parts.Add ("line-height:" + points);
+            float left = 0f, hanging = 0f, before = 0f, after = 0f;
+            try { left = new RSize (null, paragraph.LeftIndent).Points; } catch { }
+            try { hanging = new RSize (null, paragraph.HangingIndent).Points; } catch { }
+            try { before = new RSize (null, paragraph.SpaceBefore).Points; } catch { }
+            try { after = new RSize (null, paragraph.SpaceAfter).Points; } catch { }
+            if (left != 0f)
+                parts.Add ("margin-left:" + left.ToString ("0.###", CultureInfo.InvariantCulture) + "pt");
+            if (hanging != 0f)
+                parts.Add ("text-indent:" + hanging.ToString ("0.###", CultureInfo.InvariantCulture) + "pt");
+            if (before != 0f)
+                parts.Add ("margin-top:" + before.ToString ("0.###", CultureInfo.InvariantCulture) + "pt");
+            if (after != 0f)
+                parts.Add ("margin-bottom:" + after.ToString ("0.###", CultureInfo.InvariantCulture) + "pt");
+            return string.Join (";", parts.ToArray ());
+        }
+
+        private sealed class HtmlPiece
+        {
+            public bool Expression;
+            public string Text;
+        }
+
+        private static void AppendPiece (List<HtmlPiece> pieces, bool expression, string text)
+        {
+            if (string.IsNullOrEmpty (text))
+                return;
+            if (!expression && pieces.Count > 0 && !pieces[pieces.Count - 1].Expression) {
+                pieces[pieces.Count - 1].Text += text;
+                return;
+            }
+            pieces.Add (new HtmlPiece { Expression = expression, Text = text });
+        }
+
+        private static void AppendRuns (List<HtmlPiece> pieces, ParagraphInfo paragraph, XmlElement boxStyle)
+        {
+            foreach (var run in paragraph.Runs) {
+                string css = RunCss (run, paragraph, boxStyle);
+                if (css.Length > 0) {
+                    AppendPiece (pieces, false, "<span style=\"" + css.Replace ("\"", "&quot;") + "\">");
+                }
+                if (run.Value.StartsWith ("=", StringComparison.Ordinal)) {
+                    string body = "(" + run.Value.Substring (1) + ")";
+                    string format = EffectiveProperty ("Format", boxStyle, paragraph.Style, run.Style);
+                    if (string.Equals (format, "html", StringComparison.OrdinalIgnoreCase))
+                        format = "";
+                    if (!run.IsHtml && format.Length > 0)
+                        body = "Format(" + body + ", " + QuoteExpressionLiteral (format) + ")";
+                    if (!run.IsHtml)
+                        body = "HtmlEncode(" + body + ")";
+                    AppendPiece (pieces, true, body);
+                } else {
+                    AppendPiece (pieces, false, run.IsHtml ? run.Value : FunctionHtmlEncode.Escape (run.Value));
+                }
+                if (css.Length > 0)
+                    AppendPiece (pieces, false, "</span>");
+            }
+        }
+
+        private static bool ParagraphHasNoText (ParagraphInfo paragraph)
+        {
+            foreach (var run in paragraph.Runs)
+                if (run.Value.Length > 0)
+                    return false;
+            return true;
+        }
+
+        private static string BuildHtml (List<ParagraphInfo> paragraphs, XmlElement boxStyle)
+        {
+            var pieces = new List<HtmlPiece> ();
+            string openList = null;
+            int openLevel = 0;
+            foreach (var paragraph in paragraphs) {
+                string list = paragraph.ListStyle;
+                if (list != openList || (list.Length > 0 && paragraph.ListLevel != openLevel)) {
+                    if (openList != null)
+                        AppendPiece (pieces, false, openList == "numbered" ? "</ol>" : "</ul>");
+                    openList = list.Length > 0 ? list : null;
+                    openLevel = paragraph.ListLevel;
+                    if (openList == "numbered")
+                        AppendPiece (pieces, false, "<ol>");
+                    else if (openList == "bulleted")
+                        AppendPiece (pieces, false, "<ul>");
+                }
+                if (openList != null) {
+                    AppendPiece (pieces, false, "<li>");
+                    if (ParagraphHasNoText (paragraph))
+                        AppendPiece (pieces, false, "&nbsp;");
+                    AppendRuns (pieces, paragraph, boxStyle);
+                    AppendPiece (pieces, false, "</li>");
+                    continue;
+                }
+                string css = ParagraphCss (paragraph, boxStyle);
+                AppendPiece (pieces, false, css.Length > 0 ? "<div style=\"" + css + "\">" : "<div>");
+                if (ParagraphHasNoText (paragraph))
+                    AppendPiece (pieces, false, "&nbsp;");
+                AppendRuns (pieces, paragraph, boxStyle);
+                AppendPiece (pieces, false, "</div>");
+            }
+            if (openList != null)
+                AppendPiece (pieces, false, openList == "numbered" ? "</ol>" : "</ul>");
+
+            bool anyExpression = pieces.Exists (p => p.Expression);
+            if (!anyExpression) {
+                var literal = new StringBuilder ();
+                foreach (var p in pieces)
+                    literal.Append (p.Text);
+                return literal.ToString ();
+            }
+            var sb = new StringBuilder ("=");
+            bool first = true;
+            foreach (var p in pieces) {
+                if (p.Text.Length == 0)
+                    continue;
+                if (!first)
+                    sb.Append (" & ");
+                first = false;
+                sb.Append (p.Expression ? p.Text : QuoteExpressionLiteral (p.Text));
+            }
+            return sb.ToString ();
         }
 
         /// <summary>

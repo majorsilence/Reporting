@@ -173,6 +173,8 @@ namespace Majorsilence.Reporting.Rdl
 			// The margins of the division the text is in (margin-left and margin-right in its
 			// style, in points): its lines start blockLeft in and break blockRight short.
 			float blockLeft = 0, blockRight = 0;
+			float lineLeft = 0;
+			float blockAfter = 0;
 			_blockLeft = _blockRight = 0;
 			foreach (string token in tokens)
 			{
@@ -306,7 +308,7 @@ namespace Majorsilence.Reporting.Rdl
 						// not its paragraph's last line: justified, it is spread
 						NormalizeLineHeight(lineItems, maxLineHeight, maxDescent, g);
 						maxDescent = maxLineHeight = 0;
-						xPos = lineXPos = blockLeft;
+						xPos = lineXPos = lineLeft;
 						bFirstInLine = true;
 						bWhiteSpace = false;
 					}
@@ -321,7 +323,7 @@ namespace Majorsilence.Reporting.Rdl
 						yPos += LinePitch(maxLineHeight, lineItems, cs);
 						NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
 						maxDescent = maxLineHeight = 0;
-						xPos = lineXPos = blockLeft;
+						xPos = lineXPos = lineLeft;
 						bFirstInLine = true;
 						bWhiteSpace = false;
 					}
@@ -379,7 +381,11 @@ namespace Majorsilence.Reporting.Rdl
 						if (ltoken == "</div>")
 						{
 							PopStyle();
+							if (blockAfter != 0)
+								yPos += blockAfter;
+							blockAfter = 0;
 							blockLeft = blockRight = _blockLeft = _blockRight = 0;
+							lineLeft = 0;
 							xPos = lineXPos = 0;
 						}
 						else
@@ -388,8 +394,13 @@ namespace Majorsilence.Reporting.Rdl
 							// Its margins, and its first line's indent from the left one: negative
 							// for a hanging first line, as a bullet's is.
 							string blockStyle = StyleOf(token.Substring(1));
+							float marginTop = StylePoints(blockStyle, "margin-top");
+							if (marginTop != 0)
+								yPos += marginTop;
+							blockAfter = StylePoints(blockStyle, "margin-bottom");
 							_blockLeft = blockLeft = StylePoints(blockStyle, "margin-left");
 							_blockRight = blockRight = StylePoints(blockStyle, "margin-right");
+							lineLeft = blockLeft;
 							xPos = lineXPos = Math.Max(0, blockLeft + StylePoints(blockStyle, "text-indent"));
 						}
 					}
@@ -442,24 +453,51 @@ namespace Majorsilence.Reporting.Rdl
 
                         bIsOrderedList = ltoken.StartsWith("<ol");
                     }
-                    else if (ltoken.StartsWith("<li"))
-                    {
-                        yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));
-                        NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
-                        maxLineHeight = xPos = lineXPos = maxDescent = 0;
-                        bFirstInLine = true;
-                        bWhiteSpace = false;
+					else if (ltoken.StartsWith("<li"))
+					{
+						yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));
+						NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
+						maxLineHeight = maxDescent = 0;
+						bFirstInLine = true;
+						bWhiteSpace = false;
 
-                        if (OlLiCount == null)
-                            OlLiCount = 0;
-                        if(bIsOrderedList)
-                            OlLiCount++;
-                    }
-                    else if (ltoken.StartsWith("</ol") || ltoken.StartsWith("</ul"))
-                    {
-                        bIsOrderedList = false;
-                        OlLiCount = null;
-                    }                    
+						if (OlLiCount == null)
+							OlLiCount = 0;
+						if (bIsOrderedList)
+							OlLiCount++;
+
+						// The marker hangs 12pt in from the division and the item's text starts
+						// 30pt in, with wrapped lines under the text as a list has them.
+						lineLeft = blockLeft + 30f;
+						xPos = lineXPos = lineLeft;
+						string marker = bIsOrderedList ? OlLiCount + ". " : "• ";
+						StyleInfo markerStyle = CurrentStyle(si).Clone() as StyleInfo;
+						PageText markerPt = new PageText(marker);
+						markerPt.AllowSelect = false;
+						markerPt.Page = this.Page;
+						markerPt.HtmlParent = this;
+						markerPt.NoClip = true;
+						markerPt.CanGrow = false;
+						markerPt.SI = markerStyle;
+						markerPt.X = this.X + padLeft + blockLeft + 12f;
+						markerPt.Y = this.Y + padTop + yPos;
+						markerPt.W = this.MeasureString(marker, markerStyle, g, out descent).Width;
+						markerPt.H = this.MeasureString(marker, markerStyle, g, out descent).Height;
+						_items.Add(markerPt);
+						lineItems.Add(markerPt);
+						maxLineHeight = Math.Max(maxLineHeight, markerPt.H);
+						maxDescent = Math.Max(maxDescent, descent);
+					}
+					else if (ltoken == "</li>")
+					{
+						lineLeft = blockLeft;
+					}
+					else if (ltoken.StartsWith("</ol") || ltoken.StartsWith("</ul"))
+					{
+						bIsOrderedList = false;
+						OlLiCount = null;
+						lineLeft = blockLeft;
+					}
                     continue;
 				}
 				if (token == PageTextHtmlLexer.WHITESPACE)
@@ -483,14 +521,6 @@ namespace Majorsilence.Reporting.Rdl
 					ms = this.MeasureString(ntoken, CurrentStyle(si), g, out descent);
 					if (xPos + ms.Width < textWidth - blockRight)
 					{
-                        if (bFirstInLine)
-                        {
-                            if (OlLiCount == 0)                        //Adds UL bullet
-                                sb.Append("•   ");
-                            else if (OlLiCount > 0)                        //Adds OL numeric prefix
-                                sb.AppendFormat("{0})   ", OlLiCount);
-                        }
-
                         bFirstInLine = false;
 						sb.Append(ntoken);
 
@@ -547,12 +577,12 @@ namespace Majorsilence.Reporting.Rdl
 				yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));	// Increment y position
 				// A line the next word did not fit on is not its paragraph's last: justified, it is spread.
 				NormalizeLineHeight(lineItems, maxLineHeight, maxDescent, token != PageTextHtmlLexer.EOF ? g : null);
-				maxLineHeight = maxDescent = 0;	// start line height over
-				lineXPos = blockLeft;
+					maxLineHeight = maxDescent = 0;	// start line height over
+					lineXPos = lineLeft;
 
-				// Now set the xPos just after the current token
-				ms = this.MeasureString(token, CurrentStyle(si), g, out descent);
-				xPos = blockLeft + ms.Width;
+					// Now set the xPos just after the current token
+					ms = this.MeasureString(token, CurrentStyle(si), g, out descent);
+					xPos = lineLeft + ms.Width;
 			}
 		
 			// A box that may not grow shows the lines that fit in it and no more, as plain text

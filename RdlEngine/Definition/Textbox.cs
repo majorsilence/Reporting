@@ -20,6 +20,7 @@ namespace Majorsilence.Reporting.Rdl
 	internal class Textbox : ReportItem
 	{
 		Expression _Value;	// (Variant) An expression, the value of which is
+		Expression _HtmlValue;	// rich text converted to html, when the box has one; plain _Value is kept for exports and references
 							// displayed in the text-box.
 							// This can be a constant expression for constant labels.
 		bool _CanGrow;		// Indicates the Textbox size can
@@ -88,6 +89,9 @@ namespace Majorsilence.Reporting.Rdl
 				{
 					case "value":
 						_Value = new Expression(r, this, xNodeLoop, ExpressionType.Variant);
+						break;
+					case "htmlvalue":
+						_HtmlValue = new Expression(r, this, xNodeLoop, ExpressionType.Variant);
 						break;
 					case "cangrow":
 						_CanGrow = XmlUtil.Boolean(xNodeLoop.InnerText, OwnerReport.rl);
@@ -254,10 +258,13 @@ namespace Majorsilence.Reporting.Rdl
 		{
             await base.FinalPass().ConfigureAwait(false);
             await _Value.FinalPass().ConfigureAwait(false);
+			if (_HtmlValue != null)
+				await _HtmlValue.FinalPass().ConfigureAwait(false);
             ValueIsConstant = await _Value.IsConstant().ConfigureAwait(false);   // read by DataElementOutput
-			_TotalPagesLater = !InPageHeaderOrFooter() && _Value.Source != null &&
-				(_Value.Source.IndexOf("Globals!TotalPages", StringComparison.OrdinalIgnoreCase) >= 0
-				 || _Value.Source.IndexOf("Globals!OverallTotalPages", StringComparison.OrdinalIgnoreCase) >= 0);
+			string totalPagesSource = (_Value.Source ?? "") + (_HtmlValue?.Source ?? "");
+			_TotalPagesLater = !InPageHeaderOrFooter() &&
+				(totalPagesSource.IndexOf("Globals!TotalPages", StringComparison.OrdinalIgnoreCase) >= 0
+				 || totalPagesSource.IndexOf("Globals!OverallTotalPages", StringComparison.OrdinalIgnoreCase) >= 0);
 
 			if (this.DataElementName == null && this.Name == null)
 			{
@@ -350,7 +357,10 @@ namespace Majorsilence.Reporting.Rdl
 			TextboxRuntime tbr = TextboxRuntime.GetTextboxRuntime(rpt, this);
 
 			tbr.RunCount++;		// Increment the run count
-			if (!TryRunText(rpt, row, out string t))
+			string t;
+			if (_HtmlValue != null && (ip is RenderHtml || ip is RenderHtmlTable))
+				t = await RunHtmlTextAsync(rpt, row).ConfigureAwait(false);
+			else if (!TryRunText(rpt, row, out t))
 				t = await RunTextAsync(rpt, row).ConfigureAwait(false);
 			bool bDup =	RunTextIsDuplicate(tbr, t, null);
 			if (bDup)
@@ -379,6 +389,8 @@ namespace Majorsilence.Reporting.Rdl
 			string t;
             if (bHidden)
                 t = "";
+            else if (_HtmlValue != null)
+                t = await RunHtmlTextAsync(r, row).ConfigureAwait(false);
             else
             {
                 if (!TryRunText(r, row, out t))
@@ -394,7 +406,7 @@ namespace Majorsilence.Reporting.Rdl
 			}
 			PageText pt;
 			PageTextHtml pth=null;
-			bool html = TryIsHtml(out bool pageIsHtml) ? pageIsHtml : await IsHtml(r, row).ConfigureAwait(false);
+			bool html = _HtmlValue != null || (TryIsHtml(out bool pageIsHtml) ? pageIsHtml : await IsHtml(r, row).ConfigureAwait(false));
 			if (!html && t != null)
 				t = LineBreaksAsLineFeeds(t);
 			string drawn = t;
@@ -937,6 +949,14 @@ namespace Majorsilence.Reporting.Rdl
 			return t;
 		}
 
+		internal async Task<string> RunHtmlTextAsync(Report rpt, Row row)
+		{
+			if (_HtmlValue == null)
+				return await RunTextAsync(rpt, row).ConfigureAwait(false);
+			string t = await _HtmlValue.EvaluateString(rpt, row).ConfigureAwait(false);
+			return t ?? string.Empty;
+		}
+
 		internal ValueTask<float> RunTextCalcHeight(Report rpt, Graphics g, Row row)
 		{
 			return RunTextCalcHeight(rpt, g, row, null);
@@ -965,14 +985,17 @@ namespace Majorsilence.Reporting.Rdl
 				else
 					wrapPoints -= await Style.EvalPaddingLeft(rpt, row).ConfigureAwait(false) + await Style.EvalPaddingRight(rpt, row).ConfigureAwait(false);
 
-				if (TryIsHtml(out bool isHtml) ? isHtml : await IsHtml(rpt, row).ConfigureAwait(false))
-				{
-					if (pth == null)
+					if (_HtmlValue != null || (TryIsHtml(out bool isHtml) ? isHtml : await IsHtml(rpt, row).ConfigureAwait(false)))
 					{
-						pth = new PageTextHtml(o==null? "": o.ToString());
-						await SetPagePositionAndStyle(rpt, pth, row).ConfigureAwait(false);
-					}
-					PrepareHtml(pth);
+						if (pth == null)
+						{
+							string htmlText = _HtmlValue != null
+								? await RunHtmlTextAsync(rpt, row).ConfigureAwait(false)
+								: (o == null ? "" : o.ToString());
+							pth = new PageTextHtml(htmlText);
+							await SetPagePositionAndStyle(rpt, pth, row).ConfigureAwait(false);
+						}
+						PrepareHtml(pth);
 					await pth.Build(g).ConfigureAwait(false);
 					// In whole pixels rounded up, as plain text's height is (Style.WrappedHeight); cut
 					// down, nine lines 12pt apart came out 107.25pt high, short of the last line.
@@ -1086,6 +1109,8 @@ namespace Majorsilence.Reporting.Rdl
 			get { return  _HideDuplicates; }
 			set {  _HideDuplicates = value; }
 		}
+
+		internal bool HasRichHtmlValue => _HtmlValue != null;
 
 		// Whether the Format says html, when the Format is absent or a constant.
 		internal bool TryIsHtml(out bool isHtml)
