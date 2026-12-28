@@ -325,6 +325,8 @@ namespace Majorsilence.Reporting.Rdl
             XmlElement firstRunStyle = null;
             var droppedRuns = false;
             var anyParagraphIsExpression = false;
+            var totalRuns = 0;
+            var htmlRuns = 0;
 
             foreach (var paragraph in ChildrenNamed (paragraphs, "Paragraph")) {
                 firstParagraphStyle ??= FindChild (paragraph, "Style");
@@ -338,6 +340,9 @@ namespace Majorsilence.Reporting.Rdl
 
                 foreach (var run in ChildrenNamed (runs, "TextRun")) {
                     firstRunStyle ??= FindChild (run, "Style");
+                    totalRuns++;
+                    if (string.Equals (FindChild (run, "MarkupType")?.InnerText?.Trim (), "HTML", StringComparison.OrdinalIgnoreCase))
+                        htmlRuns++;
 
                     var value = FindChild (run, "Value")?.InnerText ?? string.Empty;
                     if (Expression.IsExpression (value))
@@ -394,6 +399,15 @@ namespace Majorsilence.Reporting.Rdl
             // resolves them in.
             MergeStyleInto (textbox, firstParagraphStyle);
             MergeStyleInto (textbox, firstRunStyle);
+
+            // A single HTML run is the engine's Format=html path; mixed runs are ENG-01.
+            if (totalRuns == 1 && htmlRuns == 1) {
+                var format = doc.CreateElement ("Format", textbox.NamespaceURI);
+                format.InnerText = "html";
+                var htmlStyle = doc.CreateElement ("Style", textbox.NamespaceURI);
+                htmlStyle.AppendChild (format);
+                MergeStyleInto (textbox, htmlStyle);
+            }
         }
 
         /// <summary>
