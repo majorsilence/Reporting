@@ -14,6 +14,7 @@ namespace Majorsilence.Reporting.Rdl
 	{
 		private TokenList tokens;
 		private CharReader reader;
+		private Token lastToken;
 
 		/// <summary>
 		/// Initializes a new instance of the Lexer class with the specified
@@ -49,9 +50,12 @@ namespace Majorsilence.Reporting.Rdl
 			Token token = GetNextToken();
 			while(true)
 			{
-				if(token != null)
-					tokens.Add(token);
-				else
+			if(token != null)
+			{
+				tokens.Add(token);
+				lastToken = token;
+			}
+			else
 				{
 					tokens.Add(new Token(null, reader.Line, reader.Column, reader.Line, reader.Column, TokenTypes.EOF));
 					return tokens;
@@ -141,9 +145,16 @@ namespace Majorsilence.Reporting.Rdl
 							return new Token(ch.ToString(), reader.Line, reader.Column, reader.Line, reader.Column, TokenTypes.LESSTHAN);
 					case '*':
 						return new Token(ch.ToString(), reader.Line, reader.Column, reader.Line, reader.Column, TokenTypes.STAR);
-					case '"':
-					case '\'':
+				case '"':
+					return ReadQuoted(ch);
+				case '\'':
+					// Visual Basic: outside a string an apostrophe starts a comment to the end of the line.
+					// Keep the old single-quoted string form where a value is expected and a closing quote
+					// is on the same line, because reports from this engine's designer use it.
+					if (IsValueExpected() && HasClosingSingleQuoteOnLine())
 						return ReadQuoted(ch);
+					ReadLineComment();
+					continue;
 					case '“':	// Word-style smart quotes: authors paste format strings
 					case '”':	// from documents; either opens, either closes.
 						return ReadSmartQuoted();
@@ -345,6 +356,56 @@ namespace Majorsilence.Reporting.Rdl
 
 			// normal identifier
 			return new Token(identifier.ToString(), startLine, startCol, reader.Line, reader.Column, TokenTypes.IDENTIFIER);
+		}
+
+		private bool IsValueExpected()
+		{
+			if (lastToken == null)
+				return true;
+			switch (lastToken.Type)
+			{
+				case TokenTypes.QUOTE:
+				case TokenTypes.IDENTIFIER:
+				case TokenTypes.NUMBER:
+				case TokenTypes.DOUBLE:
+				case TokenTypes.INTEGER:
+				case TokenTypes.DATETIME:
+				case TokenTypes.RPAREN:
+				case TokenTypes.DOT:
+					return false;
+				default:
+					return true;
+			}
+		}
+
+		private bool HasClosingSingleQuoteOnLine()
+		{
+			for (int i = 0;; i++)
+			{
+				char c = reader.PeekAt(i);
+				if (c == '\0' || c == '\r' || c == '\n')
+					return false;
+				if (c == '\'')
+				{
+					if (reader.PeekAt(i + 1) == '\'')
+					{
+						i++;    // doubled quote inside a single-quoted string
+						continue;
+					}
+					return true;
+				}
+			}
+		}
+
+		private void ReadLineComment()
+		{
+			while (!reader.EndOfInput())
+			{
+				char c = reader.Peek();
+				if (c == '\r' || c == '\n')
+					return;
+				reader.GetNext();
+			}
 		}
 
 		// Quoted string like " asdf " or ' asdf '
