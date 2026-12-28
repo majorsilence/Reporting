@@ -102,13 +102,14 @@ namespace Majorsilence.Reporting.Rdl
 		// Handle parsing of function in final pass
 		async override internal Task FinalPass()
 		{
-            await base.FinalPass().ConfigureAwait(false);
-
             if (this is Table)
             {   // Grids don't have any data responsibilities
                 Table t = this as Table;
                 if (t.IsGrid)
+                {
+                    await base.FinalPass().ConfigureAwait(false);
                     return;
+                }
             }
 
 			// DataRegions aren't allowed in PageHeader or PageFooter; 
@@ -144,6 +145,8 @@ namespace Majorsilence.Reporting.Rdl
 				if (_DataSetDefn == null)
 					OwnerReport.rl.LogError(8, string.Format("{0} must specify a DataSetName.",this.Name == null? "DataRegions": this.Name.Nm));
 			}
+
+			await base.FinalPass().ConfigureAwait(false);
 
 			if (_NoRows != null)
                 await _NoRows.FinalPass().ConfigureAwait(false);

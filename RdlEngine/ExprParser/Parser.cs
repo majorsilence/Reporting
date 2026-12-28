@@ -1289,7 +1289,7 @@ namespace Majorsilence.Reporting.Rdl
 					// own rows: after its filters, and in a list or a table group just the rows of the
 					// current instance (#601). The dataset would be all of its rows.
 					if (scope == null)
-						scope = idLookup.ContextTable;
+						scope = idLookup.ContextRegion;
 					if (scope == null)
 						scope = idLookup.ScopeDataSet(null);
 				}

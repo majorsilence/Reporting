@@ -221,6 +221,9 @@ namespace Majorsilence.Reporting.Rdl
 		internal Table ContextTable { get; set; }
 		internal bool InTableDetails { get; set; }
 
+		// The data region an expression sits in, for an unscoped aggregate outside any group.
+		internal DataRegion ContextRegion { get; set; }
+
 		// The dataset of the table or list an expression sits in; null outside one.
 		internal DataSetDefn ContextDataSet { get; set; }
 

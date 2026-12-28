@@ -355,6 +355,12 @@ namespace Majorsilence.Reporting.Rdl
             else
 			    wc.Data = await GetFilteredData(r, row).ConfigureAwait(false);
 
+			if (await IsHidden(r, row).ConfigureAwait(false))
+			{
+				RemoveValue(r);
+				return;
+			}
+
 			if (!await AnyRows(ip, wc.Data).ConfigureAwait(false))		// if no rows return
 				return;                 //   nothing left to do
 
@@ -416,17 +422,26 @@ namespace Majorsilence.Reporting.Rdl
 			}
 		}
 
+		internal override Row FirstRowForHidden(Report rpt, Row row)
+		{
+			TableWorkClass wc = GetValue(rpt);
+			return wc.Data?.Data != null && wc.Data.Data.Count > 0 ? wc.Data.Data[0] : null;
+		}
+
 		private async Task RunPageContents(Pages pgs, Row row)
 		{	
 			Report r = pgs.Report;
-			if (await IsHidden(r, row).ConfigureAwait(false))
-				return;
-
 			TableWorkClass wc = GetValue(r);
             if (_IsGrid)
                 wc.Data = Rows.CreateOneRow(r);
             else
                 wc.Data = await GetFilteredData(r, row).ConfigureAwait(false);
+
+			if (await IsHidden(r, row).ConfigureAwait(false))
+			{
+				RemoveValue(r);
+				return;
+			}
 
 			SetPagePositionBegin(pgs);
 

@@ -495,6 +495,13 @@ namespace Majorsilence.Reporting.Rdl
 			return await _Visibility.IsHidden(rpt, r).ConfigureAwait(false);
 		}
 
+		// The row a data region's own Visibility is evaluated with: the first of the rows it
+		// shows, so CountRows() and RowNumber() in Hidden see the region's filtered rows.
+		internal virtual Row FirstRowForHidden(Report rpt, Row row)
+		{
+			return row;
+		}
+
 		internal void SetPageLeft(Report rpt)
 		{
 			if (this._TC != null)		
