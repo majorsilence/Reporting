@@ -14,6 +14,14 @@ using System.Threading.Tasks;
 
 namespace Majorsilence.Reporting.Rdl
 {
+	/// <summary>A scope naming one detail row, for an aggregate in a detail row with no scope.</summary>
+	[Serializable]
+	internal sealed class DetailRowScope
+	{
+		internal static readonly DetailRowScope Instance = new DetailRowScope();
+		private DetailRowScope() { }
+	}
+
 	/// <summary>
 	/// <p>Language parser.   Recursive descent parser.  Precedence of operators
 	/// is handled by starting with lowest precedence and calling down recursively
@@ -951,35 +959,35 @@ namespace Majorsilence.Reporting.Rdl
 					result = new FunctionUserCollection(idLookup.User, args[0]);
 					break;
 				case "sum":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrSum aggrFS = new FunctionAggrSum(_DataCache, args[0], scope);
 					aggrFS.LevelCheck = bSimple;
 					result = aggrFS;
 					break;
 				case "avg":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrAvg aggrFA = new FunctionAggrAvg(_DataCache, args[0], scope);
 					aggrFA.LevelCheck = bSimple;
 					result = aggrFA;
 					break;
 				case "min":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrMin aggrFMin = new FunctionAggrMin(_DataCache, args[0], scope);
 					aggrFMin.LevelCheck = bSimple;
 					result = aggrFMin;
 					break;
 				case "max":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrMax aggrFMax = new FunctionAggrMax(_DataCache, args[0], scope);
 					aggrFMax.LevelCheck = bSimple;
 					result = aggrFMax;
 					break;
 				case "first":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					result = new FunctionAggrFirst(_DataCache, args[0], scope);
 					break;
 				case "last":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					result = new FunctionAggrLast(_DataCache, args[0], scope);
 					break;
 				case "next":
@@ -999,25 +1007,25 @@ namespace Majorsilence.Reporting.Rdl
 					result = new FunctionInScope(scope, idLookup);
 					break;
                 case "aggregate":
-                    (scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+                    (scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
                     FunctionAggrArray aggr = new FunctionAggrArray(_DataCache, args[0], scope);
                     aggr.LevelCheck = bSimple;
                     result = aggr;
                     break;
                 case "count":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrCount aggrFC = new FunctionAggrCount(_DataCache, args[0], scope);
 					aggrFC.LevelCheck = bSimple;
 					result = aggrFC;
 					break;
 				case "countrows":
-					(scope, bSimple) = await ResolveAggrScope(args, 1).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 1, detailRow: true).ConfigureAwait(false);
 					FunctionAggrCountRows aggrFCR = new FunctionAggrCountRows(scope);
 					aggrFCR.LevelCheck = bSimple;
 					result = aggrFCR;
 					break;
                 case "countdistinct":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrCountDistinct aggrFCD = new FunctionAggrCountDistinct(_DataCache, args[0], scope);
 					aggrFCD.LevelCheck = bSimple;
 					result = aggrFCD;
@@ -1075,25 +1083,25 @@ namespace Majorsilence.Reporting.Rdl
 					}
 					break;
 				case "stdev":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrStdev aggrSDev = new FunctionAggrStdev(_DataCache, args[0], scope);
 					aggrSDev.LevelCheck = bSimple;
 					result = aggrSDev;
 					break;
 				case "stdevp":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrStdevp aggrSDevP = new FunctionAggrStdevp(_DataCache, args[0], scope);
 					aggrSDevP.LevelCheck = bSimple;
 					result = aggrSDevP;
 					break;
 				case "var":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrVar aggrVar = new FunctionAggrVar(_DataCache, args[0], scope);
 					aggrVar.LevelCheck = bSimple;
 					result = aggrVar;
 					break;
 				case "varp":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrVarp aggrVarP = new FunctionAggrVarp(_DataCache, args[0], scope);
 					aggrVarP.LevelCheck = bSimple;
 					result = aggrVarP;
@@ -1237,7 +1245,7 @@ namespace Majorsilence.Reporting.Rdl
 			return scope is DataSetDefn ds && ReferenceEquals(ds, idLookup.ContextDataSet) ? null : scope;
 		}
 
-		private async Task<(object scope, bool bSimple)> ResolveAggrScope(IExpr[] args, int indexOfScope)
+		private async Task<(object scope, bool bSimple)> ResolveAggrScope(IExpr[] args, int indexOfScope, bool detailRow = false)
 		{
 			object scope;
 			
@@ -1295,7 +1303,26 @@ namespace Majorsilence.Reporting.Rdl
 				}
 			}
 
+			if (detailRow && args.Length < indexOfScope && !idLookup.IsPageScope && InDetailRow())
+				scope = DetailRowScope.Instance;
+
 			return (scope, bSimple);
+		}
+
+		// Whether the expression sits in a detail row: the details of a table, or an entry of a
+		// List that has no Grouping (which runs one entry per data row). An aggregate there with
+		// no scope is over the row alone; the table's groups and its headers/footers keep
+		// aggregating over their scope.
+		private bool InDetailRow()
+		{
+			if (idLookup.InTableDetails && idLookup.LookupGrouping() == null)
+				return true;
+			for (ReportLink rl = idLookup.Context; rl != null; rl = rl.Parent)
+			{
+				if (rl is DataRegion)
+					return rl is List list && list.Grouping == null;
+			}
+			return false;
 		}
 
         private IExpr ResolveParametersMethod(string pname, string vf, IExpr[] args)

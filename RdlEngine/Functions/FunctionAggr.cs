@@ -144,6 +144,13 @@ namespace Majorsilence.Reporting.Rdl
 
 			if (this._Scope != null)
 			{
+				if (ReferenceEquals(this._Scope, DetailRowScope.Instance))
+				{
+					bSave = false;
+					return row == null
+						? null
+						: new RowEnumerable(0, 0, new List<Row> { row }, false);
+				}
 				Type t = this._Scope.GetType();
 
                 //150208AJM GJL Trying - And Succeeding!!! to get data from chart
