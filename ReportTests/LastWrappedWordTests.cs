@@ -13,9 +13,8 @@ namespace ReportTests
 {
     /// <summary>
     /// A Textbox that omits CanGrow still wraps its value and draws every line, as the
-    /// Windows renderer does: 016_OrdersToPlaceReport lost "Dress" and 29_WebShopProductLookup
-    /// lost "Tops" on the second line of a cell. An explicit CanGrow=false keeps the clipping
-    /// tested by CanGrowFalseClipTests.
+    /// Windows renderer does: a long cell value kept the last word on its second line.
+    /// An explicit CanGrow=false keeps the clipping tested by CanGrowFalseClipTests.
     /// </summary>
     [TestFixture]
     public class LastWrappedWordTests
@@ -82,19 +81,19 @@ namespace ReportTests
         public async Task OmittedCanGrow_DrawsTheWrappedLastWord()
         {
             string rdl = Rdl(
-                Box("A", "0.25in", "", "Core Midi Dress") +
-                Box("B", "0.5in", "", "Piccolo"));
+                Box("A", "0.25in", "", "Core Midi Shirt") +
+                Box("B", "0.5in", "", "Example"));
 
             var (letters, words) = await Render(rdl);
 
             Assert.Multiple(() =>
             {
-                Assert.That(words, Does.Contain("Core").And.Contain("Midi").And.Contain("Dress"));
-                Assert.That(words, Does.Contain("Piccolo"));
+                Assert.That(words, Does.Contain("Core").And.Contain("Midi").And.Contain("Shirt"));
+                Assert.That(words, Does.Contain("Example"));
                 Letter first = letters.First(l => l.Value == "C");
-                Letter last = letters.First(l => l.Value == "D");
-                Letter below = letters.First(l => l.Value == "P");
-                Assert.That(last.StartBaseLine.Y, Is.LessThan(first.StartBaseLine.Y), "Dress is on the next line");
+                Letter last = letters.First(l => l.Value == "S");
+                Letter below = letters.First(l => l.Value == "E");
+                Assert.That(last.StartBaseLine.Y, Is.LessThan(first.StartBaseLine.Y), "Shirt is on the next line");
                 Assert.That(below.StartBaseLine.Y, Is.LessThan(last.StartBaseLine.Y), "the box below is not moved");
             });
         }
@@ -103,13 +102,13 @@ namespace ReportTests
         public async Task ExplicitCanGrowFalse_StillClipsTheWrappedLastWord()
         {
             string rdl = Rdl(
-                Box("A", "0.25in", "<CanGrow>false</CanGrow>", "Core Midi Dress") +
-                Box("B", "0.5in", "<CanGrow>false</CanGrow>", "Piccolo"));
+                Box("A", "0.25in", "<CanGrow>false</CanGrow>", "Core Midi Shirt") +
+                Box("B", "0.5in", "<CanGrow>false</CanGrow>", "Example"));
 
             var (_, words) = await Render(rdl);
 
-            Assert.That(words, Does.Contain("Core").And.Contain("Midi").And.Not.Contain("Dress"));
-            Assert.That(words, Does.Contain("Piccolo"));
+            Assert.That(words, Does.Contain("Core").And.Contain("Midi").And.Not.Contain("Shirt"));
+            Assert.That(words, Does.Contain("Example"));
         }
     }
 }
