@@ -325,13 +325,15 @@ namespace Majorsilence.Reporting.Rdl
             // to the full width. Known only where the lines are wrapped here.
             List<bool> paragraphEnds = null;
 
-            // The actual TrueType font's own ascent/descent/lineGap, scaled to si.FontSize, rather
+            // The actual TrueType font's own ascent/descent, scaled to si.FontSize, rather
             // than treating the font size itself as the glyphs' height: a 10pt Arial's ascent and
             // descent together run taller than 10pt, which is why native GDI rendering spaces
-            // multiline text more generously than si.FontSize alone would.
-            (float ascent, float descent, float lineGap) metrics = _currentPage.GetFontMetrics(baseStyle);
+            // multiline text more generously than si.FontSize alone would. The font's line gap
+            // is not part of that distance: Reporting Services sets baselines ascent + descent
+            // apart, and it made the text 3% too tall down the page.
+            var metrics = _currentPage.GetFontMetrics(baseStyle);
             float emHeight = metrics.ascent + metrics.descent;
-            float pitch = LinePitch(si, emHeight, metrics.lineGap);
+            float pitch = LinePitch(si, emHeight);
             int maxLines = MaxLines(height, si, bWrap, bNoClip, emHeight, pitch);
 
             // bNoWrap: the box asked for its lines whole (Textbox, NoWrap); they are cut at its sides below.
@@ -358,8 +360,8 @@ namespace Majorsilence.Reporting.Rdl
             // drawing path hands the string to a layout rectangle and the graphics library
             // clips it. This renderer places each line itself, so it has to say so.
             //
-            // The pitch is si.FontSize because that is the pitch the loop below draws at,
-            // and never fewer than one line: a single line of text is routinely taller than
+            // The pitch is the line pitch above because that is the pitch the loop below draws
+            // at, and never fewer than one line: a single line of text is routinely taller than
             // the cell the report sizes for it, and dropping it would blank the report
             // rather than clip it.
             // Parts of a line are placed on their own where the value has a second one, drawn or not.
@@ -558,10 +560,10 @@ namespace Majorsilence.Reporting.Rdl
                 : si.TextAlign;
 
         // Distance between successive baselines: the style's explicit LineHeight when one is
-        // set, otherwise the font's own measured line height (ascent + descent + lineGap).
-        private static float LinePitch(StyleInfo si, float emHeight, float lineGap)
+        // set, otherwise the font's own ascent and descent, without its line gap.
+        private static float LinePitch(StyleInfo si, float emHeight)
         {
-            return si.LineHeight > 0 ? si.LineHeight : emHeight + lineGap;
+            return si.LineHeight > 0 ? si.LineHeight : emHeight;
         }
 
         // The lines a box that may not grow (bWrap false) shows, never fewer than one; 0, no

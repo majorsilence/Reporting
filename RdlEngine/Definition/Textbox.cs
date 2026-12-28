@@ -1000,9 +1000,9 @@ namespace Majorsilence.Reporting.Rdl
 						}
 						PrepareHtml(pth);
 					await pth.Build(g).ConfigureAwait(false);
-					// In whole pixels rounded up, as plain text's height is (Style.WrappedHeight); cut
-					// down, nine lines 12pt apart came out 107.25pt high, short of the last line.
-					height = RSize.PointsFromPixels(g, (int) Math.Ceiling(pth.TotalHeight * g.DpiX / 72f - 0.01f));
+					// To the point, as plain text's height is (Style.WrappedHeight): in whole pixels
+					// rounded up, nine lines 12pt apart came out 107.25pt high, short of the last line.
+					height = pth.TotalHeight;
 				}
 				else
 				{

@@ -765,13 +765,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		private static float HeightWith(Report rpt, MeasureSetup m, Draw2.Graphics g, string s, float wrapPoints)
 		{
-			if (m.OneLineG != g)
-			{
-				m.OneLineWrap = g.MeasureString("Xg", m.Font, int.MaxValue, m.Wrap).Height;
-				m.OneLineNoWrap = g.MeasureString("Xg", m.Font, int.MaxValue, m.NoWrap).Height;
-				m.OneLineG = g;
-			}
-			return WrappedHeight(g, m.Font, m.DrawnFont, s, wrapPoints, m.LineHeight, m.OneLineWrap, Kerned(rpt), Unkerned(rpt), StretchUnits(rpt));
+			return WrappedHeight(g, m.Font, m.DrawnFont, s, wrapPoints, m.LineHeight, Kerned(rpt), Unkerned(rpt), StretchUnits(rpt));
 		}
 
 		/// <summary>
@@ -787,11 +781,10 @@ namespace Majorsilence.Reporting.Rdl
 
 			string s = await GetFormatedString(rpt, this, r, o, tc).ConfigureAwait(false); // the string to draw
 			using (Draw2.Font drawFont = await GetFont(rpt, r).ConfigureAwait(false))
-			using (Draw2.StringFormat drawFormat = await GetStringFormat(rpt, r).ConfigureAwait(false))
 			{
 				var drawnFont = RenderPdf_Raw.DrawnFont(await EvalFontFamily(rpt, r).ConfigureAwait(false), drawFont.Bold, drawFont.Italic);
 				return WrappedHeight(g, drawFont, drawnFont, s, wrapPoints, await EvalLineHeight(rpt, r).ConfigureAwait(false),
-					g.MeasureString("Xg", drawFont, int.MaxValue, drawFormat).Height, Kerned(rpt), Unkerned(rpt), StretchUnits(rpt));
+					Kerned(rpt), Unkerned(rpt), StretchUnits(rpt));
 			}
 		}
 
@@ -800,17 +793,16 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			string s = await GetFormatedString(rpt, null, r, o, tc).ConfigureAwait(false); // the string to draw
 			using (Draw2.Font drawFont = new Draw2.Font("Arial", 10))
-			using (Draw2.StringFormat drawFormat = new Draw2.StringFormat())
 			{
-				drawFormat.Alignment = Draw2.StringAlignment.Near;
 				return WrappedHeight(g, drawFont, RenderPdf_Raw.DrawnFont("Arial", false, false), s, wrapPoints, 0,
-					g.MeasureString("Xg", drawFont, int.MaxValue, drawFormat).Height, Kerned(rpt), Unkerned(rpt), StretchUnits(rpt));
+					Kerned(rpt), Unkerned(rpt), StretchUnits(rpt));
 			}
 		}
 
 		// The box was measured by the graphics library wrapping the text with a "w" added to make room. It broke
 		// lines differently from the drawing - inside a word, and a "w" sooner - so a box whose text fits grew by
-		// a line it never drew. Without a line height the height is still taken in whole pixels, as it was.
+		// a line it never drew. Without a line height the box is its lines at the drawn font's ascent and descent,
+		// without its line gap, to the point, as the PDF spaces them.
 		// The widths are those of drawnFont, the font the PDF draws the text in, when it has every character of
 		// the text: the graphics library measures a family the machine lacks in the system's fallback font, so a
 		// box in a font only the PDF has, or in the PDF's substitute for a missing one, grew by other lines than
@@ -819,7 +811,7 @@ namespace Majorsilence.Reporting.Rdl
 		// has its lines measured kerned, as the PDF draws them, but for the pairs it leaves unkerned
 		// (ReportDefn.UnkernedCharacters).
 		private static float WrappedHeight(Draw2.Graphics g, Draw2.Font font, Majorsilence.Pdf.TrueTypeFont drawnFont, string s,
-			float wrapPoints, float lineHeight, float oneLinePx, bool kerning, string unkerned, int stretchUnits)
+			float wrapPoints, float lineHeight, bool kerning, string unkerned, int stretchUnits)
 		{
 			float pointsPerPixel = 72f / g.DpiX;
 			float size = font.SizeInPoints;
@@ -828,12 +820,15 @@ namespace Majorsilence.Reporting.Rdl
 					: drawnFont.GetWidthPoint(line, size, kerning, unkerned)
 				: line => g.MeasureRunWidth(line, font) * pointsPerPixel;
 			int lines = TextWrap.LineCount(s, Math.Max(wrapPoints, 1), width);
-			// With a line height the box is its lines at that height, to the point: taken up to a whole
-			// pixel, a box of four 9.25pt lines came out 37.5pt and each row of a list sat half a point
-			// lower than the one before.
+			// With a line height the box is its lines at that height; without one, at the font's
+			// ascent and descent, without its line gap. Both are to the point: taken up to a whole
+			// pixel, the lines drifted apart down a list.
 			if (lineHeight > 0)
 				return lines * lineHeight;
-			return RSize.PointsFromPixels(g, (int) Math.Ceiling(lines * oneLinePx));
+			float perPoint = drawnFont != null && drawnFont.UnitsPerEm > 0
+				? (float) (drawnFont.Ascender - drawnFont.Descender) / drawnFont.UnitsPerEm
+				: 0.905f + 0.212f;
+			return lines * size * perPoint;
 		}
 
 		private static bool Kerned(Report rpt) => rpt?.ReportDefinition?.Kerning ?? false;

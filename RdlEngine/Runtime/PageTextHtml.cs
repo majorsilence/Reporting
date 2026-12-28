@@ -1363,7 +1363,9 @@ namespace Majorsilence.Reporting.Rdl
 
 				System.Drawing.SizeF run = g.MeasureRun(s, cached.font);
 
-				ms.Height = RSize.PointsFromPixels(g, run.Height);	// convert to points from pixels
+				// The run's letters are as tall as the drawn font's ascent and descent, without
+				// its line gap; the graphics library's measured cell is taller and includes it.
+				ms.Height = si.FontSize * LettersPerPoint(cached.drawn);
 				// The width is that of the font the PDF draws the run in, as plain text's is
 				// (Style.WrappedHeight), where that font has every character of it. The graphics
 				// library can give each glyph whole pixels, as it does on Linux: a 9pt Arial line
@@ -1392,14 +1394,14 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			var key = (run.SI.FontFamily ?? "", run.SI.IsFontBold(), run.SI.FontStyle == FontStyleEnum.Italic);
 			float perPoint = _lettersPerPoint.GetOrAdd(key, k =>
-			{
-				var ttf = RenderPdf_Raw.DrawnFont(k.Item1, k.Item2, k.Item3);
-				return ttf != null && ttf.UnitsPerEm > 0
-					? (float) (ttf.Ascender - ttf.Descender) / ttf.UnitsPerEm
-					: 0.905f + 0.212f;
-			});
+				LettersPerPoint(RenderPdf_Raw.DrawnFont(k.Item1, k.Item2, k.Item3)));
 			return run.SI.FontSize * perPoint;
 		}
+
+		private static float LettersPerPoint(Majorsilence.Pdf.TrueTypeFont ttf) =>
+			ttf != null && ttf.UnitsPerEm > 0
+				? (float) (ttf.Ascender - ttf.Descender) / ttf.UnitsPerEm
+				: 0.905f + 0.212f;
 
 		private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, bool, bool), float> _lettersPerPoint =
 			new System.Collections.Concurrent.ConcurrentDictionary<(string, bool, bool), float>();
