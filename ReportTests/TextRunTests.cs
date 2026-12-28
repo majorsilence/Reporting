@@ -81,8 +81,8 @@ namespace ReportTests
         public async Task TextRuns_KeepTheirOwnTextAndStyle()
         {
             string runs = Textbox("A", "<Paragraph><TextRuns>" +
-                Run("Exchange?", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
-                Run(" (please", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("Alpha", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run(" (second", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
                 Run("Bold", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
                 "</TextRuns></Paragraph>") +
                 Textbox("B", "<Paragraph><TextRuns>" +
@@ -96,7 +96,7 @@ namespace ReportTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(words, Does.Contain("Exchange?").And.Contain("(pleaseBold"));
+                Assert.That(words, Does.Contain("Alpha").And.Contain("(secondBold"));
                 Assert.That(letters.First(l => l.Value == "B" && l.PointSize < 15).FontName, Does.Contain("Bold"));
                 Assert.That(letters.First(l => l.Value == "S").PointSize, Is.EqualTo(10).Within(0.1));
                 Assert.That(letters.Where(l => l.Value == "g").Select(l => l.PointSize), Has.Some.EqualTo(20).Within(0.1));
@@ -121,7 +121,7 @@ namespace ReportTests
         public async Task HtmlOutput_KeepsRichMarkup()
         {
             string runs = Textbox("A", "<Paragraph><TextRuns>" +
-                Run("Exchange?", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("Alpha", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
                 Run("Bold", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
                 "</TextRuns></Paragraph>");
 
@@ -132,7 +132,7 @@ namespace ReportTests
             }
             string html = ms.GetText();
 
-            Assert.That(html, Does.Contain("Exchange?"));
+            Assert.That(html, Does.Contain("Alpha"));
             Assert.That(html, Does.Contain("font-weight:bold"));
             Assert.That(html, Does.Not.Contain("&lt;span"));
         }
@@ -141,8 +141,8 @@ namespace ReportTests
         public async Task PlainExport_StillGetsTheJoinedText()
         {
             string runs = Textbox("A", "<Paragraph><TextRuns>" +
-                Run("Exchange?", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
-                Run(" (please", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("Alpha", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run(" (second", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
                 Run("Bold", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
                 "</TextRuns></Paragraph>");
 
@@ -158,7 +158,7 @@ namespace ReportTests
             string csv = File.ReadAllText(output);
             File.Delete(output);
 
-            Assert.That(csv, Does.Contain("Exchange? (pleaseBold"));
+            Assert.That(csv, Does.Contain("Alpha (secondBold"));
             Assert.That(csv, Does.Not.Contain("<span"));
         }
 
@@ -242,8 +242,8 @@ namespace ReportTests
         public async Task ReportItemsReference_ReadsThePlainText()
         {
             string runs = Textbox("A", "<Paragraph><TextRuns>" +
-                Run("Exchange?", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
-                Run(" (please", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("Alpha", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run(" (second", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
                 Run("Bold", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
                 "</TextRuns></Paragraph>") +
                 Textbox("B", "<Paragraph><TextRuns><TextRun><Value>=ReportItems!A.Value</Value><Style /></TextRun></TextRuns></Paragraph>", "2cm");
@@ -251,7 +251,7 @@ namespace ReportTests
             var page = (await Pdf(Report(runs), "TextRunsReference")).Single();
             var words = page.GetWords().Select(w => w.Text).ToArray();
 
-            Assert.That(words, Does.Contain("Exchange?").And.Contain("(pleaseBold"));
+            Assert.That(words, Does.Contain("Alpha").And.Contain("(secondBold"));
             Assert.That(words, Has.None.Contains("<"));
         }
     }
