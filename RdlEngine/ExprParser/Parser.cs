@@ -606,6 +606,22 @@ namespace Majorsilence.Reporting.Rdl
                     
                     result = r;
                     return (true, result);
+				case "me":
+					if (curToken.Type == TokenTypes.LPAREN || !string.Equals(method, "Value", StringComparison.OrdinalIgnoreCase) || thirdPart != null)
+						throw new ParserException("Me supports only the Value property.");
+					Textbox me = null;
+					for (ReportLink rl = idLookup.Context; rl != null; rl = rl.Parent)
+					{
+						if (rl is Textbox tb)
+						{
+							me = tb;
+							break;
+						}
+					}
+					if (me == null)
+						throw new ParserException("Me.Value is only available inside a report item.");
+					result = new FunctionTextbox(me, idLookup.ExpressionName);
+					return (true, result);
 				case "reportitems":
 					Textbox t = idLookup.LookupReportItem(method);
 					if (t == null)
