@@ -667,8 +667,16 @@ namespace Majorsilence.Reporting.Rdl
 					continue;
 				}
 				if (rl is PageHeader ||
-					rl is PageFooter ||
-					rl is Body)
+					rl is PageFooter)
+				{
+					float bodyWidth = OwnerReport.Width.Points - xloc;
+					if (bodyWidth > 0)
+						return bodyWidth;
+					float pageWidth = OwnerReport.PageWidth.Points - OwnerReport.LeftMargin.Points
+						- OwnerReport.RightMargin.Points - xloc;
+					return Math.Max(0, pageWidth);
+				}
+				if (rl is Body)
 				{
 					return OwnerReport.Width.Points - xloc;
 				}
