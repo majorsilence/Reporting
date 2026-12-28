@@ -24,7 +24,7 @@ namespace ReportTests
   <Width>18cm</Width>
   <Body><Height>10cm</Height><ReportItems>
     <Textbox Name=""A""><CanGrow>true</CanGrow><Top>0cm</Top><Left>0cm</Left><Height>0.6cm</Height><Width>3.3cm</Width>
-      <Value>www.max.co.nz/returns-policy</Value>
+      <Value>www.ex.example/returns-policy</Value>
       <Style><FontFamily>Arial</FontFamily><FontSize>8pt</FontSize></Style>
     </Textbox>
   </ReportItems></Body>
@@ -45,7 +45,7 @@ namespace ReportTests
             using var pdf = PdfPigDocument.Open(output);
             string[] words = pdf.GetPages().Single().GetWords().Select(w => w.Text).ToArray();
 
-            Assert.That(words, Is.EqualTo(new[] { "www.max.co.nz/returns-", "policy" }));
+            Assert.That(words, Is.EqualTo(new[] { "www.ex.example/returns-", "policy" }));
         }
     }
 }
