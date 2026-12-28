@@ -1,4 +1,4 @@
-
+﻿
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -158,14 +158,56 @@ namespace Majorsilence.Reporting.Rdl
 			DrawingContainer around = BeginContents(pgs);
 			try
 			{
+				// Inside a container (rectangle, list cell or table cell), every item with nothing above
+				// it starts at the container's own top, beside any taller item to its left. When all are
+				// run, the page is left at the furthest bottom any of them reached.
+				bool container = Parent is Rectangle || Parent is List || Parent is TableCell;
+				if (!container)
+				{
+					foreach (ReportItem ri in _Items)
+					{
+						await ri.RunPage(pgs, row).ConfigureAwait(false);
+					}
+					return;
+				}
+
+				Page startPage = pgs.CurrentPage;
+				float startOffset = startPage.YOffset;
+				Page furthestPage = null;
+				float furthestBottom = float.MinValue;
 				foreach (ReportItem ri in _Items)
 				{
+					if (ri.YParents == null)
+					{
+						pgs.CurrentPage = startPage;
+						startPage.YOffset = startOffset;
+					}
 					await ri.RunPage(pgs, row).ConfigureAwait(false);
+
+					if (!ri.TryGetPagePlacement(pgs.Report, out Page itemPage, out float itemBottom))
+					{
+						itemPage = pgs.CurrentPage;
+						itemBottom = itemPage.YOffset;
+					}
+					if (furthestPage == null || itemPage.PageNumber > furthestPage.PageNumber
+						|| (itemPage.PageNumber == furthestPage.PageNumber && itemBottom > furthestBottom))
+					{
+						furthestPage = itemPage;
+						furthestBottom = itemBottom;
+					}
 				}
+
+				if (furthestPage != null)
+				{
+					pgs.CurrentPage = furthestPage;
+					furthestPage.YOffset = furthestBottom;
+				}
+				return;
 			}
 			finally
 			{
 				pgs.Container = around;
+			}
 			}
 			return;
 		}

@@ -825,6 +825,21 @@ namespace Majorsilence.Reporting.Rdl
 			wc.BottomPosition = pos;
 		}
 
+		// The page and bottom this item ended at, when it recorded them.
+		internal bool TryGetPagePlacement(Report rpt, out Page page, out float bottom)
+		{
+			WorkClass wc = rpt == null ? null : rpt.Cache.Get(this, "riwc") as WorkClass;
+			if (wc == null || wc.CurrentPage == null || float.IsNaN(wc.BottomPosition))
+			{
+				page = null;
+				bottom = 0;
+				return false;
+			}
+			page = wc.CurrentPage;
+			bottom = wc.BottomPosition;
+			return true;
+		}
+
 		// A hidden item keeps its place: the items below it are placed from the bottom it would
 		// have had. Its position is relative to the page's offset, which only adding an item to
 		// the page applies, so the offset is added here. Without it the items placed below a
