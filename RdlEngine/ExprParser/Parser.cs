@@ -145,10 +145,6 @@ namespace Majorsilence.Reporting.Rdl
 				curToken = tokens.Extract();
 				IExpr rhs;
 				rhs = await MatchExprNot().ConfigureAwait(false);
-				bool bBool = (rhs.GetTypeCode() == TypeCode.Boolean &&
-					lhs.GetTypeCode() == TypeCode.Boolean);
-				if (!bBool)
-					throw new ParserException(Strings.Parser_ErrorP_AND_OR_RequiresBoolean + GetLocationInfo(curToken));
 
 				switch(t)
 				{
@@ -176,8 +172,6 @@ namespace Majorsilence.Reporting.Rdl
 			IExpr result = await MatchExprRelop().ConfigureAwait(false);
 			if (t == TokenTypes.NOT)
 			{
-				if (result.GetTypeCode() != TypeCode.Boolean)
-					throw new ParserException(Strings.Parser_ErrorP_NOTRequiresBoolean + GetLocationInfo(curToken));
 				result = new FunctionNot(result);
 			}
 			return result;
