@@ -227,6 +227,16 @@ namespace Majorsilence.Reporting.Rdl
 			return of == null? 0: of.f;
 		}
 
+		// An item that starts at or below a page header or footer's bottom is not printed.
+		internal static void RemoveItemsBelow(Page p, int firstItem, float bottom)
+		{
+			for (int i = p.Count - 1; i >= firstItem; i--)
+			{
+				if (p[i].Y >= bottom)
+					p.RemoveObject(p[i]);
+			}
+		}
+
 		internal void SetXOffset(Report rpt, float f)
 		{
 			OFloat of = rpt.Cache.Get(this, "xoffset") as OFloat;

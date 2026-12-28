@@ -105,9 +105,11 @@ namespace Majorsilence.Reporting.Rdl
 					continue;		// Don't put footer on the first page
                 if (pgs[i].PageNumber == pgs.Count && pgs.Count > 1 && !_PrintOnLastPage)
 					continue;       // Don't put footer on the last page
-				int before = pgs[i].Count;
+				int firstItem = pgs[i].Count;
                 await _ReportItems.RunPage(pgs, null, OwnerReport.LeftMargin.Points).ConfigureAwait(false);
-				pgs[i].RemoveItemsPast(OwnerReport.PageWidth.Points, before);
+				pgs[i].RemoveItemsPast(OwnerReport.PageWidth.Points, firstItem);
+                ReportItems.RemoveItemsBelow(pgs[i], firstItem,
+                    OwnerReport.PageHeight.Points - OwnerReport.BottomMargin.Points);
 			}
 		}
 
