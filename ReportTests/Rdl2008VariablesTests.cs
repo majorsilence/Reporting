@@ -150,6 +150,25 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task NestedVariableFailure_UsesOrdinaryFallbackButDirectTextboxErrors()
+        {
+            var texts = await Texts(Report(
+                share: "ok",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable><Variable Name=""A""><Value>=IsNothing(Variables!Bad.Value)</Value></Variable></Variables>",
+                bodyExtras: Tb("AValue", "=Variables!A.Value", "<Top>2in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>") +
+                    Tb("BadValue", "=Variables!Bad.Value", "<Top>3in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>") +
+                    Tb("Direct", "DIRECT", "<Visibility><Hidden>=IsNothing(Variables!Bad.Value)</Hidden></Visibility><Top>4in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>") +
+                    Tb("Dependent", "DEPENDENT", "<Visibility><Hidden>=Variables!A.Value</Hidden></Visibility><Top>5in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>") +
+                    Tb("Concat", "=\"prefix\" &amp; Variables!Bad.Value", "<Top>6in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")));
+
+            Assert.That(texts, Does.Contain("True"));
+            Assert.That(texts, Does.Contain("#Error"));
+            Assert.That(texts, Does.Not.Contain("DIRECT"));
+            Assert.That(texts, Does.Not.Contain("DEPENDENT"));
+            Assert.That(texts, Does.Not.Contain("prefixSystem.Object"));
+        }
+
+        [Test]
         public async Task AnUnknownVariable_IsAnError()
         {
             using var report = await Parse(Report(share: "=Variables!Missing.Value"));

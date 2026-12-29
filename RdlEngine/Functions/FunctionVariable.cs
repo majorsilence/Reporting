@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Majorsilence.Reporting.Rdl
@@ -13,6 +14,7 @@ namespace Majorsilence.Reporting.Rdl
 	internal class FunctionVariable : IExpr
 	{
 		private const string CacheKey = "variablevalue";
+		private static readonly AsyncLocal<int> _variableDepth = new AsyncLocal<int>();
 		private readonly Variable _Variable;
 
 		public FunctionVariable(Variable v)
@@ -33,23 +35,41 @@ namespace Majorsilence.Reporting.Rdl
 
 			if (rpt.Cache.Get(_Variable, CacheKey) is Box cached)
 				return Resolve(cached.Value);
-			object value = await _Variable.Value.EvaluateForTextbox(rpt, null).ConfigureAwait(false);
+			int depth = _variableDepth.Value;
+			_variableDepth.Value = depth + 1;
+			object value;
+			try
+			{
+				value = await _Variable.Value.EvaluateForTextbox(rpt, null).ConfigureAwait(false);
+			}
+			finally
+			{
+				_variableDepth.Value = depth;
+			}
 			rpt.Cache.AddReplace(_Variable, CacheKey, new Box(value));
 			return Resolve(value);
 		}
 
 		// A report variable is evaluated once. Its failure is cached as the sentinel and replayed
-		// as ErrorValue in a textbox or as the ordinary Nothing fallback elsewhere.
+		// as ErrorValue to a direct textbox consumer, or as the ordinary Nothing fallback elsewhere
+		// (including a nested read inside another variable).
 		private static object Resolve(object value)
 		{
 			if (ReferenceEquals(value, Expression.ErrorValue))
-				return Expression.InTextboxErrorContext ? value : null;
+				return _variableDepth.Value == 0 && Expression.InTextboxErrorContext ? value : null;
 			return value;
+		}
+
+		private static void ThrowIfError(object value)
+		{
+			if (ReferenceEquals(value, Expression.ErrorValue))
+				throw new InvalidOperationException("Variable evaluation failed.");
 		}
 
 		public async Task<double> EvaluateDouble(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
+			ThrowIfError(v);
 			if (v == null)
 				return double.NaN;
 			if (v is string text)
@@ -60,6 +80,7 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<decimal> EvaluateDecimal(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
+			ThrowIfError(v);
 			if (v == null)
 				return decimal.MinValue;
 			if (v is string text)
@@ -70,6 +91,7 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<int> EvaluateInt32(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
+			ThrowIfError(v);
 			if (v == null)
 				return int.MinValue;
 			if (v is string text)
@@ -80,18 +102,21 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<string> EvaluateString(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
+			ThrowIfError(v);
 			return v == null ? null : await ValueText.ToString(v, rpt, row).ConfigureAwait(false);
 		}
 
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
+			ThrowIfError(v);
 			return v == null ? DateTime.MinValue : Convert.ToDateTime(v);
 		}
 
 		public async Task<bool> EvaluateBoolean(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
+			ThrowIfError(v);
 			return v != null && Convert.ToBoolean(v);
 		}
 
