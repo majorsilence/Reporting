@@ -8,8 +8,8 @@
     <Platforms>AnyCPU</Platforms>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
     <PackageId>Majorsilence.Reporting.WebDesigner</PackageId>
-    <Description>Web-based RDL report viewer for Majorsilence Reporting — embeddable Web Component with Blazor, React, and Angular wrappers plus ASP.NET Core endpoints. Its report designer is deprecated: the new one runs in the browser as WebAssembly. Targets .NET 8 and .NET 10.</Description>
-    <PackageTags>rdl;rdlc;ssrs;reporting;report-designer;blazor;webcomponents;cross-platform;dotnet</PackageTags>
+    <Description>Web-based RDL report viewer for Majorsilence Reporting — embeddable Web Component with Blazor, React, and Angular wrappers plus ASP.NET Core endpoints. The report designer for web pages is the package Majorsilence.Reporting.BrowserDesigner. Targets .NET 8 and .NET 10.</Description>
+    <PackageTags>rdl;rdlc;ssrs;reporting;report-viewer;blazor;webcomponents;cross-platform;dotnet</PackageTags>
     <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
     <IsPackable>true</IsPackable>
   </PropertyGroup>

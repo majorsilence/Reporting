@@ -1,8 +1,8 @@
 # From `<report-designer>` to `<majorsilence-report-designer>`
 
-The JavaScript designer in this package is deprecated and will be removed in a later version: the `<report-designer>`
-component, the Blazor component `RdlDesigner`, the npm packages `@majorsilence/report-designer-react` and
-`@majorsilence/report-designer-angular`, and the server side `AddRdlDesigner` / `MapRdlDesigner`. The report viewer
+The JavaScript designer is no longer in this package: the `<report-designer>` component, the Blazor component `RdlDesigner`,
+the npm packages `@majorsilence/report-designer-react` and `@majorsilence/report-designer-angular`, and the server side
+`AddRdlDesigner` / `MapRdlDesigner` with their options, among them `SchemaConnections`. The report viewer
 (`<report-viewer>`, `RdlReportViewer`, `MapRdlViewer`) is not affected.
 
 Its replacement is the desktop designer, compiled to WebAssembly. It opens the same RDL files.
