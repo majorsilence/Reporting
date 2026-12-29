@@ -68,6 +68,30 @@ await check("BROWSER-EXAMPLE-CHECK", null, async page => {
         await sleep(2500);
         if (page.screenshotFile) await page.saveScreenshot(page.screenshotFile);
     });
+
+    await page.step("preview a report that queries the server's database", async () => {
+        await evaluate(`{
+            window.queries = [];
+            const send = window.fetch;
+            window.fetch = async (url, options) => {
+                const response = await send(url, options);
+                if (url === "/report-queries") window.queries.push({ sent: JSON.parse(options.body), answer: await response.clone().json() });
+                return response;
+            };
+            document.getElementById("name").value = "ProductsFromDatabase"; document.getElementById("open").click();
+        }`);
+        await until("the report", async () => /MinPrice/.test(await rdl()));
+        const views = await find("tcEHP");
+        await clickAt(views.x + 183, views.y + 12);     // Preview
+        const query = await until("the rows", () => evaluate(`window.queries.find(q => !q.sent.schemaOnly)`));
+        expect(query.sent.connection === "Northwind" && !/Data Source/.test(JSON.stringify(query)), "the browser sends more than the connection's name");
+        expect(query.sent.parameters[0].value === "50" && !/50/.test(query.sent.commandText), "the parameter is not bound");
+        expect(query.answer.rows.length === 7, `the query has ${query.answer.rows.length} rows, not 7`);
+        await until("the rows to be drawn", () => page.look(`let n = 0;
+            for (let y = 420; y < 560; y++) for (let x = 60; x < 780; x++) if (pixels[(y * width + x) * 4] < 60) n++;
+            return n > 300;`));
+        if (page.screenshotFile) await page.saveScreenshot(page.screenshotFile.replace(/(\.png)?$/, "-query.png"));
+    });
 });
 
 process.exit(0);     // the web example is still running: this stops it

@@ -17,6 +17,17 @@ builder.Services.AddRdlViewer(o =>
     o.ReportsFolder = reportsFolder;
 });
 
+// The databases that reports in the browser can query. They only know the name; the connection string stays here.
+// Use an account that can only read: the designer sends its own SQL.
+builder.Services.AddReportQueries(o =>
+{
+    o.Connections["Northwind"] = new ReportQueryConnection
+    {
+        DataProvider = "Microsoft.Data.Sqlite",
+        ConnectionString = $"Data Source={Path.Combine(AppContext.BaseDirectory, "northwindEF.db")};Mode=ReadOnly",
+    };
+});
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -41,6 +52,11 @@ app.MapControllerRoute(
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
 app.MapRdlViewer();
+
+// Only for users who are signed in. This example has no sign-in, so while developing it lets everyone query its sample data.
+var queries = app.MapReportQueries();
+if (app.Environment.IsDevelopment())
+    queries.AllowAnonymous();
 
 // Where the Designer page loads and saves reports. An application of yours would ask who the user is first
 // (RequireAuthorization): everyone who reaches this can read and change the reports.

@@ -31,13 +31,14 @@ Its replacement is the desktop designer, compiled to WebAssembly. It opens the s
 | `save-endpoint` | `designer.saveReport = async rdl => { ... }`, called by File > Save; throw an `Error` to say why it failed |
 | `load-endpoint` | fetch the report in your page and call `loadRdl` |
 | `preview-endpoint` | none: the browser runs the report |
-| schema lookup (`/schema`) | none: the browser cannot reach a database (majorsilence/Reporting#781) |
+| schema lookup (`/schema`), `SchemaConnections` | `query-endpoint` and `MapReportQueries`, with the connections in `AddReportQueries` |
 
 New: `isModified()`, and the events `ready`, `change` and `error`.
 
 **Preview data.** A preview uses the rows in the report, or JSON, XML or text the page supplies:
 `await designer.addDataFile('sales.json', json)`, which a report reads with the provider `Json` and the connection string
-`file=/data/sales.json`. A report that queries a database can be designed and saved, but not previewed.
+`file=/data/sales.json`. A report can
+also query a database through your server: see the [readme](../Majorsilence.Reporting.BrowserDesigner/README.md#from-a-database).
 
 **Load and save endpoints.** `MapRdlDesigner` mapped `/load` and `/save` without asking who the user is. Write your own, with your
 application's authorization; the end of `Majorsilence.Reporting.WebExample/Program.cs` has both.

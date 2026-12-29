@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition">
+  <Description>Queries the connection "Northwind" of the web example from the browser: see AddReportQueries in Program.cs.</Description>
+  <Width>6.5in</Width>
+  <DataSources><DataSource Name="DS1"><ConnectionProperties><DataProvider>Remote</DataProvider><ConnectString>connection=Northwind</ConnectString></ConnectionProperties></DataSource></DataSources>
+  <DataSets><DataSet Name="Data"><Query><DataSourceName>DS1</DataSourceName>
+    <CommandText>SELECT ProductName, UnitPrice FROM Products WHERE UnitPrice &gt;= @MinPrice ORDER BY UnitPrice DESC</CommandText>
+    <QueryParameters><QueryParameter Name="@MinPrice"><Value>=Parameters!MinPrice.Value</Value></QueryParameter></QueryParameters></Query><Fields>
+    <Field Name="ProductName"><DataField>ProductName</DataField><TypeName>System.String</TypeName></Field>
+    <Field Name="UnitPrice"><DataField>UnitPrice</DataField><TypeName>System.Decimal</TypeName></Field>
+  </Fields></DataSet></DataSets>
+  <ReportParameters><ReportParameter Name="MinPrice"><DataType>Integer</DataType><DefaultValue><Values><Value>50</Value></Values></DefaultValue><Prompt>Lowest price</Prompt></ReportParameter></ReportParameters>
+  <Body><Height>2in</Height><ReportItems>
+    <Textbox Name="Title"><Left>0in</Left><Top>0in</Top><Width>6in</Width><Height>0.4in</Height><Value>Products</Value><Style><FontSize>14pt</FontSize><FontWeight>Bold</FontWeight></Style></Textbox>
+    <Table Name="Products"><Left>0in</Left><Top>0.7in</Top><DataSetName>Data</DataSetName>
+      <TableColumns><TableColumn><Width>4in</Width></TableColumn><TableColumn><Width>2in</Width></TableColumn></TableColumns>
+      <Details><TableRows><TableRow><Height>0.25in</Height><TableCells>
+        <TableCell><ReportItems><Textbox Name="ProductName"><Value>=Fields!ProductName.Value</Value></Textbox></ReportItems></TableCell>
+        <TableCell><ReportItems><Textbox Name="UnitPrice"><Value>=Fields!UnitPrice.Value</Value><Style><Format>c</Format><TextAlign>Right</TextAlign></Style></Textbox></ReportItems></TableCell>
+      </TableCells></TableRow></TableRows></Details>
+    </Table>
+  </ReportItems></Body>
+</Report>

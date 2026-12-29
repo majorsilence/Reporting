@@ -170,7 +170,7 @@ namespace Majorsilence.Reporting.RdlDesign
             return (dataProvider, connectInfo);
         }
 
-		static internal void GetSqlData(string dataProvider, string connection, string sql, IList parameters, DataTable dt)
+		static internal async Task GetSqlDataAsync(string dataProvider, string connection, string sql, IList parameters, DataTable dt)
 		{
 			IDbConnection cnSQL=null;
 			IDbCommand cmSQL=null;
@@ -188,7 +188,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				cmSQL = cnSQL.CreateCommand();
 				cmSQL.CommandText = sql;
 				AddParameters(cmSQL, parameters);
-				dr = cmSQL.ExecuteReader(CommandBehavior.SingleResult);
+				dr = await ExecuteReaderAsync(cmSQL, CommandBehavior.SingleResult);
 
 				object[] rowValues = new object[dt.Columns.Count];
 
@@ -307,7 +307,7 @@ namespace Majorsilence.Reporting.RdlDesign
 					IDbCommand cmSQL = cnSQL.CreateCommand();
 					cmSQL.CommandText = sql;
 					AddParameters(cmSQL, parameters);
-					using (IDataReader dr = cmSQL.ExecuteReader(CommandBehavior.SchemaOnly))
+					using (IDataReader dr = await ExecuteReaderAsync(cmSQL, CommandBehavior.SchemaOnly))
 					{
 						for (int i = 0; i < dr.FieldCount; i++)
 						{
@@ -350,7 +350,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				cmSQL = cnSQL.CreateCommand();
 				cmSQL.CommandText = sql;
 				AddParameters(cmSQL, parameters);
-				dr = cmSQL.ExecuteReader(CommandBehavior.SchemaOnly);
+				dr = await ExecuteReaderAsync(cmSQL, CommandBehavior.SchemaOnly);
 				for (int i=0; i < dr.FieldCount; i++)
 				{
 					SqlColumn sc = new SqlColumn();
@@ -434,7 +434,7 @@ namespace Majorsilence.Reporting.RdlDesign
 				cmSQL = cnSQL.CreateCommand();
 				cmSQL.CommandText = sql;
 
-				dr = cmSQL.ExecuteReader();
+				dr = await ExecuteReaderAsync(cmSQL, CommandBehavior.Default);
 				string type = "TABLE";
 				while (dr.Read())
 				{
@@ -609,10 +609,34 @@ namespace Majorsilence.Reporting.RdlDesign
 		/// <summary>Whether a connection can be opened. When it cannot, the user has been told why.</summary>
 		static internal async Task<bool> TestConnectionAsync(string dataProvider, string connection, IWin32Window owner)
 		{
-			string error = ConnectionError(dataProvider, connection);
+			string error = await ConnectionErrorAsync(dataProvider, connection);
 			if (error != null)
 				await MessageBox.ShowAsync(owner, error, Strings.DesignerUtility_Show_OpenConnectionError);
 			return error == null;
+		}
+
+		// A provider that has to wait for its data, such as Remote, in a browser can only be asked this way.
+		private static async Task<IDataReader> ExecuteReaderAsync(IDbCommand command, CommandBehavior behavior) =>
+			command is Majorsilence.Reporting.Data.IAsyncDataCommand waits
+				? await waits.ExecuteReaderAsync(behavior)
+				: command.ExecuteReader(behavior);
+
+		private static async Task<string> ConnectionErrorAsync(string dataProvider, string connection)
+		{
+			try
+			{
+				using IDbConnection cn = RdlEngineConfig.GetConnection(dataProvider, connection);
+				if (cn is Majorsilence.Reporting.Data.IAsyncDataConnection waits)
+				{
+					await waits.OpenAsync();
+					return null;
+				}
+			}
+			catch (Exception e)
+			{
+				return e.InnerException == null ? e.Message : e.InnerException.Message;
+			}
+			return ConnectionError(dataProvider, connection);
 		}
 
 		/// <summary>Why a connection cannot be opened; null when it can.</summary>
