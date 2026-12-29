@@ -27,7 +27,9 @@ namespace Majorsilence.Reporting.Rdl
 				switch (xNodeLoop.Name)
 				{
 					case "Value":
-						v = new Expression(r, this, xNodeLoop, ExpressionType.Variant);
+						// <Value xsi:nil="true" /> is a null: no value, where an empty one is the text ""
+						string nil = ((XmlElement) xNodeLoop).GetAttribute("nil", "http://www.w3.org/2001/XMLSchema-instance");
+						v = nil == "true" || nil == "1" ? null : new Expression(r, this, xNodeLoop, ExpressionType.Variant);
 						break;
 					default:	
 						v=null;	

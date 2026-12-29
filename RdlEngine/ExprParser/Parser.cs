@@ -374,7 +374,7 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				curToken = tokens.Extract();
 			}
-            result = await MatchExprParen().ConfigureAwait(false);
+            result = await MatchTextTest(await MatchExprParen().ConfigureAwait(false)).ConfigureAwait(false);
 			if (t == TokenTypes.MINUS)
 			{
 				if (result.GetTypeCode() == TypeCode.Decimal)
@@ -388,6 +388,36 @@ namespace Majorsilence.Reporting.Rdl
 			return result;
 		}
 		
+		private static readonly string[] TextTests = { "Contains", "StartsWith", "EndsWith" };
+
+		/// <summary>
+		/// Contains, StartsWith and EndsWith called on a text, as in
+		/// Join(Parameters!P.Value, ", ").Contains("x"); any other expression is returned as it is.
+		/// </summary>
+		private async Task<IExpr> MatchTextTest(IExpr text)
+		{
+			if (curToken.Type != TokenTypes.DOT || text == null || text.GetTypeCode() is not (TypeCode.String or TypeCode.Object))
+				return text;
+			Token name = tokens.Peek();
+			string test = name.Type != TokenTypes.IDENTIFIER ? null
+				: Array.Find(TextTests, m => string.Equals(m, name.Value, StringComparison.OrdinalIgnoreCase));
+			if (test == null)
+				return text;
+			tokens.Extract();
+			if (tokens.Peek().Type != TokenTypes.LPAREN)
+			{	// not a call; put the name back and let the caller report it
+				tokens.Push(name);
+				return text;
+			}
+			tokens.Extract();
+			curToken = tokens.Extract();
+			IExpr value = await MatchExprAndOr().ConfigureAwait(false);
+			if (curToken.Type != TokenTypes.RPAREN)
+				throw new ParserException(Strings.Parser_ErrorP_BracketExpected + GetLocationInfoWithValue(curToken));
+			curToken = tokens.Extract();
+			return new FunctionSystem(typeof(VBFunctions).FullName, "Text" + test, new[] { text, value }, TypeCode.Boolean);
+		}
+
 		// Factor: ( Expr ) | BaseType | - BaseType | - ( Expr )
 		private async Task<IExpr> MatchExprParen()
 		{
@@ -473,7 +503,7 @@ namespace Majorsilence.Reporting.Rdl
 			// Disentangle method calls from collection references
 			Token nameToken = curToken;
 			curToken = tokens.Extract();
-			method = fullname = SplitOffToString(nameToken);
+			method = fullname = SplitOffMethod(nameToken);
 
 			// Break the name into parts
 			char[] breakChars = new char[] {'!', '.'};
@@ -638,8 +668,8 @@ namespace Majorsilence.Reporting.Rdl
 							result = new ConstantBoolean(method.ToLower());
 							break;
 						default:
-							// usually this is enum that will be used in an aggregate 
-							result = new Identifier(method);
+							// vbCrLf and its like, or usually an enum that will be used in an aggregate
+							result = VbTextConstant(method) ?? new Identifier(method);
 							break;
 					}
 					return (true, result);
@@ -1379,6 +1409,16 @@ namespace Majorsilence.Reporting.Rdl
 			return new FunctionSystem(typeof(VBFunctions).FullName, mi.Name, all, Type.GetTypeCode(mi.ReturnType));
 		}
 
+		/// <summary>VB's constants for line ends and tabs, written alone or after "Constants."; null for any other name.</summary>
+		private static IExpr VbTextConstant(string name) => name.ToLowerInvariant() switch
+		{
+			"vbcrlf" or "vbnewline" => new ConstantString("\r\n"),
+			"vbcr" => new ConstantString("\r"),
+			"vblf" => new ConstantString("\n"),
+			"vbtab" => new ConstantString("\t"),
+			_ => null,
+		};
+
 		private static IExpr ResolveWellKnownConstant(string fullname)
 		{
 			string key = fullname.ToLowerInvariant();
@@ -1415,17 +1455,7 @@ namespace Majorsilence.Reporting.Rdl
 				return new ConstantString(Environment.NewLine);
 
 			if (key.StartsWith("microsoft.visualbasic.constants.") || key.StartsWith("constants."))
-			{
-				switch (key.Substring(key.LastIndexOf('.') + 1))
-				{
-					case "vbcrlf":
-					case "vbnewline": return new ConstantString("\r\n");
-					case "vbcr": return new ConstantString("\r");
-					case "vblf": return new ConstantString("\n");
-					case "vbtab": return new ConstantString("\t");
-				}
-				return null;
-			}
+				return VbTextConstant(key.Substring(key.LastIndexOf('.') + 1));
 
 			if (key.StartsWith("dateformat."))
 			{
@@ -1536,21 +1566,31 @@ namespace Majorsilence.Reporting.Rdl
 		/// a "(", which looks like a method of a class called "Fields!X.Value". When a reference to
 		/// a collection ends that way, this returns the reference on its own and puts the suffix
 		/// back in the stream for <see cref="MatchPostfixToString"/>; any other name is returned as
-		/// it is. ToString with a format argument is left alone, as it is there.
+		/// it is. ToString with a format argument is left alone, as it is there. Contains, StartsWith
+		/// and EndsWith are split off for <see cref="MatchTextTest"/> in the same way, but not from a
+		/// multi-value parameter, whose Contains looks for one of its values.
 		/// </summary>
-		private string SplitOffToString(Token name)
+		private string SplitOffMethod(Token name)
 		{
-			const string suffix = ".ToString";
 			string value = name.Value;
+			int dot = value.LastIndexOf('.');
+			int bang = value.IndexOf('!');
 
-			if (curToken.Type != TokenTypes.LPAREN || tokens.Count == 0 || tokens.Peek().Type != TokenTypes.RPAREN
-				|| value.IndexOf('!') <= 0 || !value.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+			if (curToken.Type != TokenTypes.LPAREN || tokens.Count == 0 || bang <= 0 || dot < bang)
+				return value;
+
+			string method = value.Substring(dot + 1);
+			bool toString = string.Equals(method, "ToString", StringComparison.OrdinalIgnoreCase) && tokens.Peek().Type == TokenTypes.RPAREN;
+			bool textTest = Array.Exists(TextTests, m => string.Equals(m, method, StringComparison.OrdinalIgnoreCase))
+				&& !(value.StartsWith("Parameters!", StringComparison.OrdinalIgnoreCase)
+					&& idLookup.LookupParameter(value.Substring(bang + 1).Split('.')[0]) is { MultiValue: true });
+			if (!toString && !textTest)
 				return value;
 
 			tokens.Push(curToken);		// the "("
-			tokens.Push(new Token(value.Substring(value.Length - suffix.Length + 1), name.StartLine, name.StartCol, name.EndLine, name.EndCol, TokenTypes.IDENTIFIER));
+			tokens.Push(new Token(method, name.StartLine, name.StartCol, name.EndLine, name.EndCol, TokenTypes.IDENTIFIER));
 			curToken = new Token(".", name.StartLine, name.StartCol, name.EndLine, name.EndCol, TokenTypes.DOT);
-			return value.Substring(0, value.Length - suffix.Length);
+			return value.Substring(0, dot);
 		}
 
 		/// <summary>
