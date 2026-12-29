@@ -247,6 +247,9 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			Report rpt = ip.Report();
 
+			if (_ChartMatrix == null)	// FinalPass skips building this when the report already has other errors
+				return;
+
 			_ChartMatrix.RunReset(rpt);
 			Rows _Data = await GetFilteredData(ip.Report(), row).ConfigureAwait(false);
 			SetMyData(ip.Report(), _Data);
