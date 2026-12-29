@@ -151,11 +151,7 @@ namespace Majorsilence.Reporting.Rdl
 			object[] result = await _DefaultValue.GetValue(rpt).ConfigureAwait(false);
 			if (result == null)
 				return null;
-			object v = result[0];
-			if (v is String && _NumericType)
-				v = ConvertStringToNumber((string) v);
-
-			rtv = Convert.ChangeType(v, _dt);
+			rtv = ConvertToDataType(result[0]);
 			if (rpt != null)
 				rpt.Cache.Add(this, RuntimeValueKey, rtv);
 
@@ -179,13 +175,7 @@ namespace Majorsilence.Reporting.Rdl
 
             ArrayList ar = new ArrayList(result.Length);
             foreach (object v in result)
-            {
-                object nv = v;
-                if (nv is String && _NumericType)
-                    nv = ConvertStringToNumber((string)nv);
-
-                ar.Add( Convert.ChangeType(nv, _dt));
-            }
+                ar.Add(ConvertToDataType(v));
 
             if (rpt != null)
                 rpt.Cache.Add(this, RuntimeValuesKey, ar);
@@ -229,10 +219,6 @@ namespace Majorsilence.Reporting.Rdl
 				return;
 			}
 
-            if (v is Guid)
-            {
-                v = ((Guid)v).ToString("B");
-            }
 			// One path for a blank value, whatever the declared type. A blank arrives from a
 			// report whose <DefaultValue><Values><Value/></Values></DefaultValue> is empty,
 			// or from a degraded field value elsewhere in this pipeline; in neither case did
@@ -241,9 +227,9 @@ namespace Majorsilence.Reporting.Rdl
 			// where coercing it to a date or number throws and refusing it kills the report.
 			//
 			// v is not guaranteed to be a string: a caller pushing typed data (a numeric
-			// field bound to a string-typed parameter) reaches here before Convert.ChangeType
+			// field bound to a string-typed parameter) reaches here before ConvertToDataType
 			// below can coerce it, so a direct (string) cast throws InvalidCastException
-			// instead of performing the blank check. Coerce the way ChangeType would, purely
+			// instead of performing the blank check. Coerce the way it would, purely
 			// to ask whether it is empty.
 			if ((v as string ?? v?.ToString() ?? "") == "")
 			{
@@ -267,9 +253,7 @@ namespace Majorsilence.Reporting.Rdl
 			}
 			try 
 			{
-				if (v is String && _NumericType)
-					v = ConvertStringToNumber((string) v);
-				rtv = Convert.ChangeType(v, _dt); 
+				rtv = ConvertToDataType(v);
 			}
 			catch (Exception e)
 			{
@@ -313,10 +297,7 @@ namespace Majorsilence.Reporting.Rdl
                 }
                 try
                 {
-                    object nv = v;
-                    if (nv is String && _NumericType)
-                        nv = ConvertStringToNumber((string)nv);
-                    rtv = Convert.ChangeType(nv, _dt);
+                    rtv = ConvertToDataType(v);
                     ar.Add(rtv);
                 }
                 catch (Exception e)
@@ -332,6 +313,31 @@ namespace Majorsilence.Reporting.Rdl
             }
             rpt.Cache.AddReplace(this, RuntimeValuesKey, ar);
         }
+
+		// The value as the parameter's DataType, for a value that is set and for a default. Convert.ChangeType
+		// refuses the values of SQL Server's uniqueidentifier, time and datetimeoffset columns, which are not
+		// IConvertible. A String parameter holds each as one text, the same in every culture, that reads back as
+		// the value: {0a00b0c0-...}, 08:30:00 and, with its offset, 2026-01-15T09:00:00.0000000-08:00. A DateTime
+		// parameter holds the date and time a DateTimeOffset prints with, and no time zone, so that it does not
+		// depend on the time zone of the machine.
+		private object ConvertToDataType(object v)
+		{
+			switch (v)
+			{
+				case Guid id when _dt == TypeCode.String:
+					return id.ToString("B");
+				case TimeSpan time when _dt == TypeCode.String:
+					return time.ToString("c");
+				case DateTimeOffset moment when _dt == TypeCode.String:
+					return moment.ToString("O");
+				case DateTimeOffset moment when _dt == TypeCode.DateTime:
+					return moment.DateTime;
+				case string text when _NumericType:
+					return Convert.ChangeType(ConvertStringToNumber(text), _dt);
+				default:
+					return Convert.ChangeType(v, _dt);
+			}
+		}
 
 		private object ConvertStringToNumber(string newv)
 		{
