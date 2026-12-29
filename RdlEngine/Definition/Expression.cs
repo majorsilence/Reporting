@@ -164,8 +164,13 @@ namespace Majorsilence.Reporting.Rdl
 			lu.Context = Parent;
 			lu.ImplicitDataSet = implicitDataSet;
 			lu.ContextTable = dr as Table;
+<<<<<<< HEAD
 			lu.ContextRegion = dr as DataRegion;
 			lu.ContextDataSet = dr is Table || dr is List || dr is Matrix ? ((DataRegion) dr).DataSetDefn : null;
+=======
+				lu.ContextDataSet = dr is Table || dr is List || dr is Matrix || dr is Chart ? ((DataRegion) dr).DataSetDefn : null;
+			lu.ContextIsChart = dr is Chart;
+>>>>>>> ce4c16b6 (Address third round of expression review findings)
 			lu.InDataRegion = dr is DataRegion;
 			lu.InTableDetails = inDetails;
 			lu.Rdl2008OrLater = OwnerReport.Rdl2008OrLater;
@@ -282,8 +287,7 @@ namespace Majorsilence.Reporting.Rdl
 		private FunctionField _field;
 
 		internal static readonly object ErrorValue = new object();
-		[ThreadStatic]
-		private static bool _textboxError;
+		private static readonly AsyncLocal<bool> _textboxError = new AsyncLocal<bool>();
 
 		/// <summary>
 		/// Evaluates without a Task when that is possible: a constant, or a plain field of the row. False means the
@@ -366,7 +370,7 @@ namespace Majorsilence.Reporting.Rdl
 		public Task<object> Evaluate(Report rpt, Row row)
 		{
 			ICachedConstant c = _constant;
-			return c != null ? c.ObjectTask : EvaluateAsync(rpt, row, _textboxError);
+			return c != null ? c.ObjectTask : EvaluateAsync(rpt, row, _textboxError.Value);
 		}
 
 		internal Task<object> EvaluateForTextbox(Report rpt, Row row)
@@ -377,14 +381,14 @@ namespace Majorsilence.Reporting.Rdl
 
 		private Task<object> EvaluateAsync(Report rpt, Row row)
 		{
-			return EvaluateAsync(rpt, row, _textboxError);
+			return EvaluateAsync(rpt, row, _textboxError.Value);
 		}
 
 		private async Task<object> EvaluateAsync(Report rpt, Row row, bool errorText)
 		{
-			bool previousErrorMode = _textboxError;
+			bool previousErrorMode = _textboxError.Value;
 			if (errorText)
-				_textboxError = true;
+				_textboxError.Value = true;
 			try 
 			{
 				// Check to see if we're evaluating an expression in a page header or footer;
@@ -412,7 +416,7 @@ namespace Majorsilence.Reporting.Rdl
 				finally
 				{
 					if (errorText)
-						_textboxError = previousErrorMode;
+						_textboxError.Value = previousErrorMode;
 				}
 			}
 
@@ -432,6 +436,8 @@ namespace Majorsilence.Reporting.Rdl
 			{	
 				string err = String.Format("Exception evaluating {0}.  {1}", _Source, e.Message);
 				ReportError(rpt, 4, err);
+				if (_textboxError.Value)
+					throw;
 				return null;
 			}
 		}
@@ -446,6 +452,8 @@ namespace Majorsilence.Reporting.Rdl
 			{	
 				string err = String.Format("Exception evaluating {0}.  {1}", _Source, e.Message);
 				ReportError(rpt, 4, err);
+				if (_textboxError.Value)
+					throw;
 				return double.NaN;
 			}
 		}
@@ -460,6 +468,8 @@ namespace Majorsilence.Reporting.Rdl
 			{	
 				string err = String.Format("Exception evaluating {0}.  {1}", _Source, e.Message);
 				ReportError(rpt, 4, err);
+				if (_textboxError.Value)
+					throw;
 				return decimal.MinValue;
 			}
 		}
@@ -474,6 +484,8 @@ namespace Majorsilence.Reporting.Rdl
             {
                 string err = String.Format("Exception evaluating {0}.  {1}", _Source, e.Message);
                 ReportError(rpt, 4, err);
+                if (_textboxError.Value)
+                    throw;
                 return int.MinValue;
             }
         }
@@ -488,6 +500,8 @@ namespace Majorsilence.Reporting.Rdl
 			{	
 				string err = String.Format("Exception evaluating {0}.  {1}", _Source, e.Message);
 				ReportError(rpt, 4, err);
+				if (_textboxError.Value)
+					throw;
 				return DateTime.MinValue;
 			}
 		}
@@ -502,6 +516,8 @@ namespace Majorsilence.Reporting.Rdl
 			{	
 				string err = String.Format("Exception evaluating {0}.  {1}", _Source, e.Message);
 				ReportError(rpt, 4, err);
+				if (_textboxError.Value)
+					throw;
 				return false;
 			}
 		}

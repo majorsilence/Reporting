@@ -170,6 +170,36 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task SumOfLargeDoubleAndDecimal_DoesNotOverflowDecimal()
+        {
+            var data = new DataTable("Data");
+            data.Columns.Add("Qty", typeof(int));
+            data.Columns.Add("Amount", typeof(decimal));
+            data.Columns.Add("Extra", typeof(object));
+            data.Rows.Add(0, 0m, 2);
+            data.Rows.Add(1, 1m, 2);
+            var lines = await Texts(Report(
+                "<TablixColumn><Width>10cm</Width></TablixColumn>",
+                OneCellRow(Textbox("A", "=Sum(IIf(Fields!Qty.Value = 0, 1E30, CDec(1)), \"Data\")"))), data);
+            Assert.That(lines[0], Does.StartWith("1E+30"));
+        }
+
+        [Test]
+        public async Task SumOfTwoIntegers_DoesNotOverflowInt32()
+        {
+            var data = new DataTable("Data");
+            data.Columns.Add("Qty", typeof(int));
+            data.Columns.Add("Amount", typeof(decimal));
+            data.Columns.Add("Extra", typeof(object));
+            data.Rows.Add(1, 0m, int.MaxValue);
+            data.Rows.Add(2, 0m, int.MaxValue);
+            var lines = await Texts(Report(
+                "<TablixColumn><Width>10cm</Width></TablixColumn>",
+                OneCellRow(Textbox("A", "=Sum(Fields!Extra.Value, \"Data\")"))), data);
+            Assert.That(lines[0], Is.EqualTo("4294967294"));
+        }
+
+        [Test]
         public async Task AnIifOfTwoTypes_KeepsTheValueItChose()
         {
             Assert.That(await Texts(TwoColumnReport()),

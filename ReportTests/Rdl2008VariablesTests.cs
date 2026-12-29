@@ -125,6 +125,19 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task AFailingReportVariable_DoesNotCacheErrorSentinel()
+        {
+            var texts = await Texts(Report(
+                share: "ok",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable></Variables>",
+                bodyExtras: $@"{Tb("BadValue", "=Variables!Bad.Value", "<Top>2in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")}
+                    {Tb("Shown", "SHOWN", "<Visibility><Hidden>=IsNothing(Variables!Bad.Value)</Hidden></Visibility><Top>3in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")}"));
+
+            Assert.That(texts, Does.Contain("#Error"));
+            Assert.That(texts, Does.Not.Contain("SHOWN"));
+        }
+
+        [Test]
         public async Task AnUnknownVariable_IsAnError()
         {
             using var report = await Parse(Report(share: "=Variables!Missing.Value"));

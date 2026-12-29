@@ -1280,7 +1280,7 @@ namespace Majorsilence.Reporting.Rdl
 		// own (#768). No scope is the current row's own rows.
 		private object RunningScope(object scope)
 		{
-			return scope is DataSetDefn ds && ReferenceEquals(ds, idLookup.ContextDataSet) ? null : scope;
+			return scope is DataSetDefn ds && ReferenceEquals(ds, idLookup.ContextDataSet) && !idLookup.ContextIsChart ? null : scope;
 		}
 
 		private async Task<(object scope, bool bSimple)> ResolveAggrScope(IExpr[] args, int indexOfScope, bool detailRow = false)

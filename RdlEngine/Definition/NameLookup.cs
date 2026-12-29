@@ -236,6 +236,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		// The dataset of the table or list an expression sits in; null outside one.
 		internal DataSetDefn ContextDataSet { get; set; }
+		internal bool ContextIsChart { get; set; }
 		internal bool InDataRegion { get; set; }
 
 		internal Matrix LookupMatrix()

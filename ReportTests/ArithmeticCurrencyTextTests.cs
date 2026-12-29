@@ -117,6 +117,27 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task FormatNumberArithmetic_UsesReportCulture()
+        {
+            var data = new DataTable();
+            data.Columns.Add("Money", typeof(string));
+            data.Rows.Add("5");
+            string rdl = Report(@"=FormatNumber(1.5, 2) - 1")
+                .Replace("</Report>", "<Language>en-US</Language></Report>");
+            var saved = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+                Assert.That((await Texts(rdl, data))[0],
+                    Is.EqualTo((1.5 - 1).ToString(new CultureInfo("de-DE"))));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = saved;
+            }
+        }
+
+        [Test]
         public async Task ConvertToString_UsesReportCultureBeforeArithmetic()
         {
             var data = new DataTable();

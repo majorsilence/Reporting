@@ -93,6 +93,25 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task AFailingTypedNestedCalculatedField_PrintsError()
+        {
+            string rdl = Report("=IIf(Fields!Calc.Value, \"yes\", \"no\")").Replace(
+                "<Fields><Field Name=\"Qty\"><DataField>Qty</DataField><TypeName>Int32</TypeName></Field></Fields>",
+                "<Fields><Field Name=\"Qty\"><DataField>Qty</DataField><TypeName>Int32</TypeName></Field><Field Name=\"Raw\"><DataField>Raw</DataField></Field><Field Name=\"Calc\"><Value>=CBool(Fields!Raw.Value)</Value></Field></Fields>");
+            var data = new DataTable();
+            data.Columns.Add("Qty", typeof(int));
+            data.Columns.Add("Raw", typeof(string));
+            data.Rows.Add(1, "bad");
+            using var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true, NativeTablix = _native }.Parse();
+            await report.DataSets["Data"].SetData(data);
+            await report.RunGetData(null);
+            var pages = await report.BuildPages();
+            var texts = pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageText>()
+                .OrderBy(t => t.Y).ThenBy(t => t.X).Select(t => t.Text).Where(t => t.Length > 0).ToArray();
+            Assert.That(texts, Is.EqualTo(new[] { "#Error", "AFTER" }));
+        }
+
+        [Test]
         public async Task AFailingStyleExpression_FallsBackToItsDefault()
         {
             var rendered = await Render(Report("ok", "<BackgroundColor>=CInt(\"bad\")</BackgroundColor>"));

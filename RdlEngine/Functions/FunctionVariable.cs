@@ -34,7 +34,8 @@ namespace Majorsilence.Reporting.Rdl
 			if (rpt.Cache.Get(_Variable, CacheKey) is Box cached)
 				return cached.Value;
 			object value = await _Variable.Value.Evaluate(rpt, null).ConfigureAwait(false);
-			rpt.Cache.AddReplace(_Variable, CacheKey, new Box(value));
+			if (!ReferenceEquals(value, Expression.ErrorValue))
+				rpt.Cache.AddReplace(_Variable, CacheKey, new Box(value));
 			return value;
 		}
 

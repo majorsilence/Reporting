@@ -201,18 +201,17 @@ namespace Majorsilence.Reporting.Rdl
 			TypeCode ta = Type.GetTypeCode(a.GetType());
 			TypeCode tb = Type.GetTypeCode(b.GetType());
 			if (ta == TypeCode.Decimal || tb == TypeCode.Decimal)
-				return Convert.ToDecimal(a) + Convert.ToDecimal(b);
+			{
+				try { return Convert.ToDecimal(a) + Convert.ToDecimal(b); }
+				catch (OverflowException) { return Convert.ToDouble(a) + Convert.ToDouble(b); }
+			}
 			if (ta == TypeCode.Double || tb == TypeCode.Double || ta == TypeCode.Single || tb == TypeCode.Single)
 				return Convert.ToDouble(a) + Convert.ToDouble(b);
 			if (a is string || b is string)
 				return Convert.ToDouble(a) + Convert.ToDouble(b);
 			if (ta == TypeCode.UInt64 || tb == TypeCode.UInt64)
 				return Convert.ToDecimal(a) + Convert.ToDecimal(b);
-			if (ta == TypeCode.Int64 || tb == TypeCode.Int64)
-				return Convert.ToInt64(a) + Convert.ToInt64(b);
-			if (ta == TypeCode.UInt32 || tb == TypeCode.UInt32)
-				return Convert.ToInt64(a) + Convert.ToInt64(b);
-			return Convert.ToInt32(a) + Convert.ToInt32(b);
+			return Convert.ToInt64(a) + Convert.ToInt64(b);
 		}
 	}
 }
