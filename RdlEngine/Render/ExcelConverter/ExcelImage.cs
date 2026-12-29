@@ -10,8 +10,8 @@ namespace RdlEngine.Render.ExcelConverter
         public float AbsoluteTop { get; set; }
         public float AbsoluteLeft { get; set; }
 
-        public float ImageWidth => Item.Width.Points;
-        public float ImageHeight => Item.Height.Points;
+        public float ImageWidth { get; set; }
+        public float ImageHeight { get; set; }
 
         public ExcelImage(ReportItem item, byte[] data)
         {

@@ -86,7 +86,7 @@ namespace RdlEngine.Render.ExcelConverter
 			Lines = new List<ExcelLine>();
 		}
 
-		public void AddImage(ReportItem image, byte[] data)
+		public async Task AddImage(ReportItem image, byte[] data, Row row)
 		{
 			var img = new ExcelImage(image, data);
 			float top = image.Top?.Points ?? 0;
@@ -97,7 +97,33 @@ namespace RdlEngine.Render.ExcelConverter
 
 			img.AbsoluteTop = top;
 			img.AbsoluteLeft = Current.Left + left;
+			(img.ImageWidth, img.ImageHeight) = await PictureSize(image, row).ConfigureAwait(false);
 			Images.Add(img);
+		}
+
+		// A picture without a Width or Height has the one it is laid out at on a page: that of the
+		// table or matrix cell it fills, or what is left of what it is in.
+		private async Task<(float Width, float Height)> PictureSize(ReportItem image, Row row)
+		{
+			// a custom report item or a map is drawn as an image in it, and is itself what fills the cell
+			ReportItem item = image.Parent is CustomReportItem || image.Parent is Map ? (ReportItem)image.Parent : image;
+
+			float width = image.Width?.Points ?? Math.Max(0, item.WidthPoints(Report));
+			if(image.Height != null)
+				return (width, image.Height.Points);
+			if(item.TC != null)
+				return (width, await CellHeight(item.TC, row).ConfigureAwait(false));
+			return (width, Math.Max(0, item.GetMC(Report)?.Height ?? item.HeightOrOwnerHeight));
+		}
+
+		// The rows a cell spans are those below its own in the same section, for the same record.
+		private async Task<float> CellHeight(TableCell cell, Row row)
+		{
+			List<TableRow> rows = ((TableRows)cell.Row.Parent).Items;
+			float height = 0;
+			foreach(TableRow tr in rows.Skip(rows.IndexOf(cell.Row)).Take(cell.RowSpan))
+				height += await tr.HeightOfRow(Report, g, row).ConfigureAwait(false);
+			return height;
 		}
 
 		public void AddLine(Majorsilence.Reporting.Rdl.Line line, float borderWidth)
