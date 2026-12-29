@@ -72,7 +72,7 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			_InAggregate = false;
 
-			if (expr.Substring(0,1) != "=")		// if 1st char not '='
+			if (!Expression.IsExpression(expr))
 				return new Constant(expr);		//   this is a constant value
 
 			idLookup = lu;	

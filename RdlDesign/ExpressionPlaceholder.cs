@@ -42,7 +42,7 @@ namespace Majorsilence.Reporting.RdlDesign
         private const string Field = @"(?:Fields\s*!\s*(?<field>" + Name + @")(?:\s*\.\s*Value)?|\{\s*(?<field>" + Name + @")\s*\})";
 
         private static readonly Regex s_simple = new Regex(
-            @"\A=\s*(?:"
+            @"\A\s*=\s*(?:"
             + Field
             + @"|(?<aggregate>" + string.Join("|", Aggregates) + @")\s*\(\s*" + Field + @"\s*\)"
             + @"|Parameters\s*!\s*(?<parameter>" + Name + @")(?:\s*\.\s*Value)?|\{\s*\?\s*(?<parameter>" + Name + @")\s*\}"
@@ -50,8 +50,11 @@ namespace Majorsilence.Reporting.RdlDesign
             + @")\s*\z",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture);
 
-        /// <summary>Whether a value of the report is an expression rather than a literal.</summary>
-        internal static bool IsExpression(string value) => !string.IsNullOrEmpty(value) && value[0] == '=';
+        /// <summary>
+        /// Whether a value of the report is an expression rather than a literal. As in the engine, there
+        /// may be white space before the "=".
+        /// </summary>
+        internal static bool IsExpression(string value) => value != null && value.TrimStart().StartsWith('=');
 
         /// <summary>What is drawn for a value: its placeholder when it is an expression, the value itself when it is a literal.</summary>
         internal static string For(string value)

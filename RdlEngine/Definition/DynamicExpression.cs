@@ -44,8 +44,7 @@ namespace Majorsilence.Reporting.Rdl
 				_Expr = new Constant("");
                 return _Expr.GetTypeCode();
 			}
-			else if (_Source == string.Empty ||			// empty expression
-				_Source[0] != '=')	// if 1st char not '='
+			else if (!Expression.IsExpression(_Source))
 			{
 				_Expr = new Constant(_Source);	//   this is a constant value
                 return _Expr.GetTypeCode();

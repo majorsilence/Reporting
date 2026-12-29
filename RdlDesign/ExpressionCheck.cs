@@ -40,7 +40,7 @@ namespace Majorsilence.Reporting.RdlDesign
         /// </summary>
         internal static Task<(Result Result, string Message)> CheckAsync(XmlDocument report, XmlNode node, string dataSet, string expression)
         {
-            if (report?.DocumentElement == null || string.IsNullOrEmpty(expression) || expression[0] != '=' || expression.Trim().Length < 2)
+            if (report?.DocumentElement == null || !ExpressionPlaceholder.IsExpression(expression) || expression.Trim().Length < 2)
                 return Task.FromResult((Result.Unknown, (string)null));
 
             XmlDocument copy = WithProbe(report, node, dataSet, expression);
