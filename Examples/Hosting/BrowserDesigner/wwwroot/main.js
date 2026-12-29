@@ -16,6 +16,8 @@ if (embedder) {
     changed: embedder.changed,
     canSave: embedder.canSave,
     save: embedder.save,
+    canQuery: embedder.canQuery,
+    query: embedder.query,
   });
   window.addEventListener('beforeunload', event => {
     if (Page.HasUnsavedChanges()) event.preventDefault();

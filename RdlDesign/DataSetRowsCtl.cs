@@ -450,7 +450,7 @@ namespace Majorsilence.Reporting.RdlDesign
                     dataProvider = datap == null ? "" : datap.InnerText;
                 }
 				// Populate the data table				
-				DesignerUtility.GetSqlData(dataProvider, connection, _dsv.CommandText, null, _DataTable);
+				await DesignerUtility.GetSqlDataAsync(dataProvider, connection, _dsv.CommandText, null, _DataTable);
 			}
 			catch (Exception ex)
 			{

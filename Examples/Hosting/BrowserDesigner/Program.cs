@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using HostingBrowser;
 using Majorsilence.Forms;
+using Majorsilence.Reporting.Data;
 using Majorsilence.Reporting.Rdl;
 using Majorsilence.Reporting.RdlDesign;
 
@@ -19,6 +20,8 @@ internal static class Program
         try
         {
             RdlEngineConfig.RdlEngineConfigInit();
+            if (args.Contains("--embedded") && Page.CanQuery())
+                RdlEngineConfig.RegisterDataProvider("Remote", connectionString => new RemoteConnection(connectionString, QueryAsync), RemoteConnection.ListTables);
             await Application.RunBrowserAsync(() => args.Contains("--embedded") ? new EmbeddedDesignerForm() : new DesignerForm(args.FirstOrDefault()));
         }
         catch (Exception e)
@@ -27,6 +30,13 @@ internal static class Program
                 Page.Failed(e.Message);
             Console.Error.WriteLine("HOSTING-STARTUP-FAILED: " + e);
         }
+    }
+
+    // Has the page send a query to its server. The answer starts with "+" when it worked, or with "-" and the reason.
+    private static async Task<string> QueryAsync(string request, CancellationToken cancellation)
+    {
+        string answer = await Page.Query(request);
+        return answer.StartsWith('+') ? answer[1..] : throw new InvalidOperationException(answer[1..]);
     }
 }
 
@@ -82,6 +92,14 @@ internal static partial class Page
     [JSImport("save", "embedder")]
     [return: JSMarshalAs<JSType.Promise<JSType.String>>]
     internal static partial Task<string> Save(string rdl);
+
+    /// <summary>Whether the page has a server for the queries of reports.</summary>
+    [JSImport("canQuery", "embedder")]
+    internal static partial bool CanQuery();
+
+    [JSImport("query", "embedder")]
+    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+    internal static partial Task<string> Query(string request);
 
     /// <summary>What to give the app at the next visit, as JSON.</summary>
     [JSExport]

@@ -9,6 +9,11 @@
 //   await designer.loadRdl(rdl);
 //   const rdl = await designer.getRdl();
 //
+// Reports can query a database through your server (MapReportQueries), with the data provider "Remote":
+//
+//   <majorsilence-report-designer query-endpoint="/report-queries"></majorsilence-report-designer>
+//   designer.queryHeaders = async () => ({ Authorization: 'Bearer ' + token });    // when a cookie does not sign you in
+//
 // The files of the published app have to be beside this one, on the same site as the page (the same origin): the
 // designer runs in a frame of its own, and a browser keeps frames of different sites apart. Moving the element to
 // another place in the page starts the designer again, without the report.
@@ -21,6 +26,8 @@ class MajorsilenceReportDesigner extends HTMLElement {
     super();
     /** Saves the report: `async rdl => { ... }`. Without it, File > Save gives the user a file. */
     this.saveReport ??= null;
+    /** Headers for the queries: `() => ({ ... })`, which may be async. */
+    this.queryHeaders ??= null;
     this.attachShadow({ mode: 'open' }).innerHTML =
       '<style>:host { display: block; height: 700px; } iframe { display: block; width: 100%; height: 100%; border: 0; }</style>';
     this.#expectApp();
@@ -45,6 +52,8 @@ class MajorsilenceReportDesigner extends HTMLElement {
         try { await this.saveReport(rdl); return ''; }
         catch (e) { return e?.message || String(e); }
       },
+      canQuery: () => this.hasAttribute('query-endpoint'),
+      query: request => this.#query(request),
     };
     frame.src = new URL('./index.html', import.meta.url).href;
     this.shadowRoot.append(frame);
@@ -54,6 +63,24 @@ class MajorsilenceReportDesigner extends HTMLElement {
     this.shadowRoot.querySelector('iframe')?.remove();
     this.#settle.fail(new Error('The designer was taken out of the page.'));
     this.#expectApp();
+  }
+
+  // The answer starts with "+", or with "-" when it is the reason there is none.
+  async #query(request) {
+    try {
+      const response = await fetch(this.getAttribute('query-endpoint'), {
+        method: 'POST',
+        headers: { ...await this.queryHeaders?.(), 'Content-Type': 'application/json' },
+        body: request,
+        redirect: 'error',      // to a sign-in page
+      });
+      const answer = await response.text();
+      if (response.ok) return '+' + answer;
+      if (response.status === 401) return '-You are not signed in.';
+      return '-' + (answer || `The server refused the query (${response.status}).`);
+    } catch (e) {
+      return '-The query did not reach the server: ' + (e?.message || e);
+    }
   }
 
   // Each waits until the designer has started.

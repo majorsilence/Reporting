@@ -21,6 +21,11 @@
 		<SupportedPlatform Include="browser" />
 	</ItemGroup>
 	<ItemGroup>
+		<!-- the server side of the Remote data provider, and its tests -->
+		<InternalsVisibleTo Include="WebDesigner" />
+		<InternalsVisibleTo Include="WebDesigner.Tests" />
+	</ItemGroup>
+	<ItemGroup>
 		<Reference Update="System">
 			<Name>System</Name>
 		</Reference>
