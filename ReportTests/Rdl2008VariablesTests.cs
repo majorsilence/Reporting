@@ -153,7 +153,8 @@ namespace ReportTests
         [TestCase(false)]
         public async Task NestedVariableFailure_UsesOrdinaryFallbackButDirectTextboxErrors(bool aReadsFirst)
         {
-            string direct = Tb("Direct", "DIRECT", "<Visibility><Hidden>=IsNothing(Variables!Bad.Value)</Hidden></Visibility><Top>4in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>");
+            string directTop = aReadsFirst ? "4in" : "1in";
+            string direct = Tb("Direct", "DIRECT", $"<Visibility><Hidden>=IsNothing(Variables!Bad.Value)</Hidden></Visibility><Top>{directTop}</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>");
             string dependent = Tb("Dependent", "DEPENDENT", "<Visibility><Hidden>=Variables!A.Value</Hidden></Visibility><Top>5in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>");
             string aValue = Tb("AValue", "=Variables!A.Value", "<Top>2in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>");
             string badValue = Tb("BadValue", "=Variables!Bad.Value", "<Top>3in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>");
