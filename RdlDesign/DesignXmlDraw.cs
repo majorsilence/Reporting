@@ -2235,7 +2235,7 @@ namespace Majorsilence.Reporting.RdlDesign
             bool bResize = false;
             try
             {
-                if (vNode.InnerText[0] == '=')
+                if (ExpressionPlaceholder.IsExpression(vNode.InnerText))
                 {   // Image is an expression; can't calculate at design time
                     DrawString(string.Format("Image: {0}", DrawnText(vNode.InnerText)), si, r);
                 }
@@ -3091,13 +3091,13 @@ namespace Majorsilence.Reporting.RdlDesign
 					case "FontFamily":
 						{
 							string fontFamilyText = xNodeLoop.InnerText;
-							si.FontFamily = string.IsNullOrEmpty(fontFamilyText) || fontFamilyText[0] == '=' ? "Arial" : fontFamilyText;
+							si.FontFamily = string.IsNullOrEmpty(fontFamilyText) || ExpressionPlaceholder.IsExpression(fontFamilyText) ? "Arial" : fontFamilyText;
 						}
 						break;
 					case "FontSize":
 						{
 							string fontSizeText = xNodeLoop.InnerText;
-							float fontSize = string.IsNullOrEmpty(fontSizeText) || fontSizeText[0] == '=' ? 10 : GetSize(fontSizeText);
+							float fontSize = string.IsNullOrEmpty(fontSizeText) || ExpressionPlaceholder.IsExpression(fontSizeText) ? 10 : GetSize(fontSizeText);
 							si.FontSize = fontSize > 0 ? fontSize : 10;
 						}
 						break;
@@ -3161,7 +3161,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
 		private Color GetStyleColor(string c)
 		{
-			if (c == null || c.Length < 1 || c[0] == '=')
+			if (c == null || c.Length < 1 || ExpressionPlaceholder.IsExpression(c))
 				return Color.Empty;
 			Color clr;
 			try
@@ -3326,7 +3326,7 @@ namespace Majorsilence.Reporting.RdlDesign
                             }
                             break;
                         case "Value":
-                            if (!xNodeLoop.InnerText.StartsWith("="))
+                            if (!ExpressionPlaceholder.IsExpression(xNodeLoop.InnerText))
                             {
                                 val = xNodeLoop.InnerText;
                             }
@@ -3421,7 +3421,7 @@ namespace Majorsilence.Reporting.RdlDesign
 
 		static internal float GetSize(string t)
 		{
-			if (t == null || t.Length == 0 || t[0] == '=')
+			if (t == null || t.Length == 0 || ExpressionPlaceholder.IsExpression(t))
 				return 0;
 
 			// Size is specified in CSS Length Units

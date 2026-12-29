@@ -80,6 +80,8 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
         [TestCase("={?P}", "[@P]")]
         [TestCase("=Globals!PageNumber", "[&PageNumber]")]
         [TestCase("={@PageNumber}", "[&PageNumber]")]
+        [TestCase(" =Fields!Name.Value", "[Name]")]     // to the engine too: white space may come first
+        [TestCase("\r\n\t\t=Sum(Fields!Sales.Value)\r\n\t", "[Sum(Sales)]")]
         public void ASimpleReference_IsDrawnByItsName(string value, string drawn) =>
             Assert.That(ExpressionPlaceholder.For(value), Is.EqualTo(drawn));
 
@@ -98,6 +100,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
         [TestCase("=\"Page \" & Globals!PageNumber")]
         [TestCase("=User!UserID")]
         [TestCase("=ReportItems!A.Value")]
+        [TestCase("\n\t=Fields!A.Value + 1")]
         public void AnythingMore_IsDrawnAsExpr(string value) =>
             Assert.That(ExpressionPlaceholder.For(value), Is.EqualTo("«Expr»"));
 
@@ -106,7 +109,6 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
         [TestCase("Total")]
         [TestCase("[Name]")]
         [TestCase("Fields!Name.Value")]
-        [TestCase(" =Fields!Name.Value")]       // to the engine too: an expression begins with "="
         [TestCase("  spaces  kept ")]
         public void ALiteral_IsDrawnAsItIs(string value) =>
             Assert.That(ExpressionPlaceholder.For(value), Is.EqualTo(value));

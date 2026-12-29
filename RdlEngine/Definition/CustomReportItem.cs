@@ -43,7 +43,7 @@ namespace Majorsilence.Reporting.Rdl
 				{
 					case "type":
 						_Type = xNodeLoop.InnerText;
-                        if (_Type.StartsWith("="))
+                        if (Expression.IsExpression(_Type))
                         {
                             _typeExpression = new Expression(OwnerReport, this, xNodeLoop, ExpressionType.String);
                         }

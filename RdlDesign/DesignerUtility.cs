@@ -258,9 +258,9 @@ namespace Majorsilence.Reporting.RdlDesign
                     return null;
                 connection = dp.InnerText;
 
-                if (connection.StartsWith("="))
+                if (ExpressionPlaceholder.IsExpression(connection))
                 {
-                    connection = d.GetReportParameterDefaultValue(connection);
+                    connection = d.GetReportParameterDefaultValue(connection.Trim());
                 }
             }
             return (dataProvider, connection);

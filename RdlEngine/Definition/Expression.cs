@@ -32,6 +32,21 @@ namespace Majorsilence.Reporting.Rdl
             _Expr = null;
         }
 
+		/// <summary>
+		/// Whether a value of the report is an expression: the first character that is not white
+		/// space is '='. Reporting Services runs a formula that starts on a line below its tag.
+		/// Any other text is a constant, and keeps the white space it starts with.
+		/// </summary>
+		internal static bool IsExpression(string source)
+		{
+			if (source == null)
+				return false;
+			foreach (char c in source)
+				if (!char.IsWhiteSpace(c))
+					return c == '=';
+			return false;
+		}
+
 		// UniqueName of expression
 		internal string UniqueName
 		{
@@ -57,8 +72,7 @@ namespace Majorsilence.Reporting.Rdl
 				_constant = _Expr as ICachedConstant;
 				return;
 			}
-			else if (_Source == "" ||			// empty expression
-				_Source[0] != '=')	// if 1st char not '='
+			else if (!IsExpression(_Source))
 			{
 				_Expr = new Constant(_Source);	//   this is a constant value
 				_constant = _Expr as ICachedConstant;

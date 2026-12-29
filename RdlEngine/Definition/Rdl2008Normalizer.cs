@@ -340,7 +340,7 @@ namespace Majorsilence.Reporting.Rdl
                     firstRunStyle ??= FindChild (run, "Style");
 
                     var value = FindChild (run, "Value")?.InnerText ?? string.Empty;
-                    if (value.StartsWith ("=", StringComparison.Ordinal))
+                    if (Expression.IsExpression (value))
                         runIsExpression = true;
 
                     runValues.Add (value);
@@ -360,7 +360,7 @@ namespace Majorsilence.Reporting.Rdl
                     paragraphText = runValues[0];
                 }
 
-                if (paragraphText.StartsWith ("=", StringComparison.Ordinal))
+                if (Expression.IsExpression (paragraphText))
                     anyParagraphIsExpression = true;
                 texts.Add (paragraphText);
             }
@@ -409,8 +409,8 @@ namespace Majorsilence.Reporting.Rdl
                     sb.Append (separator);
 
                 var value = runValues[i];
-                if (value.StartsWith ("=", StringComparison.Ordinal))
-                    sb.Append ('(').Append (value, 1, value.Length - 1).Append (')');
+                if (Expression.IsExpression (value))
+                    sb.Append ('(').Append (value.TrimStart ().Substring (1)).Append (')');
                 else
                     sb.Append ('"').Append (value.Replace ("\"", "\"\"")).Append ('"');
             }
@@ -2030,7 +2030,7 @@ namespace Majorsilence.Reporting.Rdl
             }
 
             string Value (string text)
-                => text.StartsWith ("=", StringComparison.Ordinal) ? "(" + text.Substring (1) + ")" : "\"" + text.Replace ("\"", "\"\"") + "\"";
+                => Expression.IsExpression (text) ? "(" + text.TrimStart ().Substring (1) + ")" : "\"" + text.Replace ("\"", "\"\"") + "\"";
 
             var detailBox = BoxAt (rowKinds.IndexOf (0), columnKinds.IndexOf (0));
             if (detailBox == null)
