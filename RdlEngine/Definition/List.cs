@@ -531,6 +531,26 @@ namespace Majorsilence.Reporting.Rdl
 			set { _Grouping = value; }
 		}
 
+		internal List<GroupEntry> GroupEntriesOf(Grouping group, Report rpt)
+		{
+			var found = new List<GroupEntry>();
+			WorkClass wc = GetValue(rpt);
+			CollectGroupEntries(wc.Groups, group, found);
+			return found;
+		}
+
+		private static void CollectGroupEntries(List<GroupEntry> entries, Grouping group, List<GroupEntry> found)
+		{
+			if (entries == null)
+				return;
+			foreach (GroupEntry ge in entries)
+			{
+				if (ge.Group == group)
+					found.Add(ge);
+				CollectGroupEntries(ge.NestedGroup, group, found);
+			}
+		}
+
 		internal Variables Variables
 		{
 			get { return _Variables; }

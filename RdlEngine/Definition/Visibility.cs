@@ -98,7 +98,7 @@ namespace Majorsilence.Reporting.Rdl
 		internal Task<bool> IsHidden(Report rpt, Row r)
 		{
 			// A data region's own Hidden sees its first filtered row (or no row when it has none).
-			if (r == null && rpt != null && Parent is ReportItem item)
+			if (rpt != null && Parent is ReportItem item)
 				r = item.FirstRowForHidden(rpt, r);
 
 			// An instance of the toggle item clicked in a viewer flips the state it starts in. With
@@ -122,6 +122,8 @@ namespace Majorsilence.Reporting.Rdl
 			if (_Hidden == null)
 				return Task.FromResult(false);
 
+			if (rpt != null && Parent is ReportItem item)
+				r = item.FirstRowForHidden(rpt, r);
 			return _Hidden.EvaluateBoolean(rpt, r);
 		}
 

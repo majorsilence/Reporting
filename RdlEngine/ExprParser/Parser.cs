@@ -1342,10 +1342,11 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			if (idLookup.InTableDetails && idLookup.LookupGrouping() == null)
 				return true;
-			for (ReportLink rl = idLookup.Context; rl != null; rl = rl.Parent)
+			ReportLink below = null;
+			for (ReportLink rl = idLookup.Context; rl != null; below = rl, rl = rl.Parent)
 			{
 				if (rl is DataRegion)
-					return rl is List list && list.Grouping == null;
+					return rl is List list && list.Grouping == null && !(below is Visibility);
 			}
 			return false;
 		}
