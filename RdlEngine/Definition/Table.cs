@@ -528,7 +528,8 @@ namespace Majorsilence.Reporting.Rdl
                 await _Header.RunPage(pgs, null).ConfigureAwait(false);
             if (_Footer != null)
             {
-                if (pgs.CurrentPage.YOffset + await _Footer.HeightOfRows(pgs, null).ConfigureAwait(false) > pgs.BottomOfPage)
+                float height = await _Footer.HeightOfRows(pgs, null).ConfigureAwait(false);
+                if (pgs.CurrentPage.YOffset + height > pgs.BottomOfPage && FooterMovesWhole(pgs, height))
                 {
                     await RunPageBottomRows(pgs, null, false).ConfigureAwait(false);
                     RunPageNew(pgs, pgs.CurrentPage);
@@ -551,12 +552,21 @@ namespace Majorsilence.Reporting.Rdl
             EndBeneath(pgs, false);
         }
 
+        // Whether a Footer that does not fit starts the next page before any of it prints. One whose
+        // rows are not kept together does not: Footer.RunPage prints each row where it fits. One
+        // taller than a page always does, and its rows then run on from there.
+        private bool FooterMovesWhole(Pages pgs, float height)
+        {
+            return KeepsFooterRowsTogether || _Footer.TallerThanPage(pgs, height);
+        }
+
         private async Task RunPageFooterRows(Pages pgs, Row row, bool bLast)
         {
             if (_Footer != null && (_Footer.RepeatOnNewPage || bLast))
             {
                 Page p = pgs.CurrentPage;
-                if (p.YOffset + await _Footer.HeightOfRows(pgs, row).ConfigureAwait(false) > pgs.BottomOfPage && !p.IsEmpty())
+                float height = await _Footer.HeightOfRows(pgs, row).ConfigureAwait(false);
+                if (p.YOffset + height > pgs.BottomOfPage && !p.IsEmpty() && FooterMovesWhole(pgs, height))
                 {
                     await RunPageBottomRows(pgs, row, false).ConfigureAwait(false);
                     p = RunPageNew(pgs, p);

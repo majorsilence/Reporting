@@ -24,7 +24,7 @@ namespace ReportTests
         private const string Apart = "<Custom><KeepGroupFootersWithLastRow>false</KeepGroupFootersWithLastRow>"
             + "<KeepFooterRowsTogether>false</KeepFooterRowsTogether></Custom>";
 
-        private static string Row(string name, string text) => $@"<TableRow><Height>60pt</Height><TableCells><TableCell><ReportItems>
+        private static string Row(string name, string text, int height = 60) => $@"<TableRow><Height>{height}pt</Height><TableCells><TableCell><ReportItems>
           <Textbox Name=""{name}""><Value>{text}</Value></Textbox>
         </ReportItems></TableCell></TableCells></TableRow>";
 
@@ -54,14 +54,14 @@ namespace ReportTests
   </ReportItems></Body>
 </Report>";
 
-        private static async Task<List<List<PageText>>> Printed(string rdl)
+        private static async Task<List<List<PageText>>> Printed(string rdl, int rows = 5)
         {
             var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true }.Parse();
             Assert.That(report.ErrorMaxSeverity, Is.LessThan(4));
             var dt = new DataTable();
             dt.Columns.Add("Name", typeof(string));
             dt.Columns.Add("Dept", typeof(string));
-            for (int i = 0; i < 5; i++) dt.Rows.Add($"A-{i}", "A");
+            for (int i = 0; i < rows; i++) dt.Rows.Add($"A-{i}", "A");
             await report.DataSets["Data"].SetData(dt);
             await report.RunGetData(null);
             using var pages = await report.BuildPages();
@@ -89,6 +89,119 @@ namespace ReportTests
             Assert.That(pages, Has.Count.EqualTo(2));
             Assert.That(Top(pages[0], "NOTES"), Is.EqualTo(100f).Within(0.5f));
             Assert.That(Top(pages[1], "SLIP"), Is.EqualTo(0f).Within(0.5f));
+        }
+
+        // The rows of the table's own Footer. A 200pt page with no margins: a 20pt header repeated on
+        // each page, a 20pt group header repeated too, and 20pt details.
+        private static string TableFooterRdl(string tableCustom, string footerRows) => $@"<?xml version=""1.0"" encoding=""UTF-8""?>
+<Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
+  <Width>200pt</Width>
+  <PageHeight>200pt</PageHeight><PageWidth>300pt</PageWidth>
+  <TopMargin>0pt</TopMargin><BottomMargin>0pt</BottomMargin>
+  <DataSources><DataSource Name=""DS""><ConnectionProperties><DataProvider>SQL</DataProvider><ConnectString/></ConnectionProperties></DataSource></DataSources>
+  <DataSets><DataSet Name=""Data""><Query><DataSourceName>DS</DataSourceName><CommandText>SELECT 1</CommandText></Query>
+    <Fields><Field Name=""Name""><DataField>Name</DataField></Field><Field Name=""Dept""><DataField>Dept</DataField></Field></Fields></DataSet></DataSets>
+  <Body><Height>100pt</Height><ReportItems>
+    <Table Name=""T"">
+      {tableCustom}
+      <DataSetName>Data</DataSetName>
+      <TableColumns><TableColumn><Width>200pt</Width></TableColumn></TableColumns>
+      <Header><TableRows>{Row("H", "HEADER", 20)}</TableRows><RepeatOnNewPage>true</RepeatOnNewPage></Header>
+      <TableGroups><TableGroup>
+        <Grouping Name=""G""><GroupExpressions><GroupExpression>=Fields!Dept.Value</GroupExpression></GroupExpressions></Grouping>
+        <Header><TableRows>{Row("GH", "GROUP", 20)}</TableRows><RepeatOnNewPage>true</RepeatOnNewPage></Header>
+      </TableGroup></TableGroups>
+      <Details><TableRows>{Row("D", "=Fields!Name.Value", 20)}</TableRows></Details>
+      <Footer><TableRows>{footerRows}</TableRows></Footer>
+    </Table>
+  </ReportItems></Body>
+</Report>";
+
+        private static string TextOf(List<PageText> page) => string.Join(" ", page.OrderBy(t => t.Y)
+            .Where(t => !string.IsNullOrEmpty(t.Text)).Select(t => t.Text));
+
+        [Test]
+        public async Task ATableFooterThatDoesNotFit_StartsTheNextPageWhole()
+        {
+            var pages = await Printed(TableFooterRdl(Together, Row("F1", "TOTAL") + Row("F2", "NOTES")));
+
+            Assert.That(pages.Select(TextOf), Is.EqualTo(new[]
+                { "HEADER GROUP A-0 A-1 A-2 A-3 A-4", "HEADER TOTAL NOTES" }));
+        }
+
+        [Test]
+        public async Task WithRowsApart_EachTableFooterRowPrintsWhereItFits()
+        {
+            var pages = await Printed(TableFooterRdl(Apart, Row("F1", "TOTAL") + Row("F2", "NOTES")));
+
+            Assert.That(pages.Select(TextOf), Is.EqualTo(new[]
+                { "HEADER GROUP A-0 A-1 A-2 A-3 A-4 TOTAL", "HEADER NOTES" }));
+            Assert.That(Top(pages[0], "TOTAL"), Is.EqualTo(140f).Within(0.5f));
+            Assert.That(Top(pages[1], "NOTES"), Is.EqualTo(20f).Within(0.5f));
+        }
+
+        // A total, and an empty row below it that does not fit: the page the empty row starts holds
+        // the header alone.
+        [Test]
+        public async Task WithRowsApart_ATotalStaysAboveAnEmptyRowThatDoesNotFit()
+        {
+            var pages = await Printed(TableFooterRdl(Apart, Row("F1", "TOTAL", 20) + Row("F2", "", 50)));
+
+            Assert.That(pages.Select(TextOf), Is.EqualTo(new[]
+                { "HEADER GROUP A-0 A-1 A-2 A-3 A-4 TOTAL", "HEADER" }));
+        }
+
+        [Test]
+        public async Task WithRowsApart_ATableFooterWhoseFirstRowDoesNotFit_StartsTheNextPage()
+        {
+            var pages = await Printed(TableFooterRdl(Apart, Row("F1", "TOTAL") + Row("F2", "NOTES")), 6);
+
+            Assert.That(pages.Select(TextOf), Is.EqualTo(new[]
+                { "HEADER GROUP A-0 A-1 A-2 A-3 A-4 A-5", "HEADER TOTAL NOTES" }));
+        }
+
+        [Test]
+        public async Task WithRowsApart_ATableFooterThatFits_IsNotMoved()
+        {
+            var pages = await Printed(TableFooterRdl(Apart, Row("F1", "TOTAL") + Row("F2", "NOTES")), 2);
+
+            Assert.That(pages.Select(TextOf), Is.EqualTo(new[] { "HEADER GROUP A-0 A-1 TOTAL NOTES" }));
+        }
+
+        // A footer taller than a page starts the next page, with its rows kept together or not.
+        [TestCase(Together)]
+        [TestCase(Apart)]
+        public async Task ATableFooterTallerThanAPage_StartsTheNextPage(string tableCustom)
+        {
+            var pages = await Printed(TableFooterRdl(tableCustom,
+                Row("F1", "TOTAL", 40) + Row("F2", "NOTES", 100) + Row("F3", "SLIP", 100)));
+
+            Assert.That(pages.Select(TextOf), Is.EqualTo(new[]
+                { "HEADER GROUP A-0 A-1 A-2 A-3 A-4", "HEADER TOTAL NOTES", "HEADER SLIP" }));
+        }
+
+        // The rows at the foot of every page stay there, and the footer's other rows stop above them.
+        [Test]
+        public async Task WithRowsApart_RowsAtTheBottomOfThePageStayThere()
+        {
+            string custom = Apart.Replace("</Custom>", "<FooterRowsAtBottomOfPage>1</FooterRowsAtBottomOfPage></Custom>");
+            var pages = await Printed(TableFooterRdl(custom,
+                Row("F1", "TOTAL", 20) + Row("F2", "NOTES", 20) + Row("F3", "FOOT", 20)), 6);
+
+            Assert.That(pages.Select(TextOf), Is.EqualTo(new[]
+                { "HEADER GROUP A-0 A-1 A-2 A-3 A-4 A-5 TOTAL FOOT", "HEADER NOTES FOOT" }));
+            Assert.That(Top(pages[0], "FOOT"), Is.EqualTo(180f).Within(0.5f));
+            Assert.That(Top(pages[1], "FOOT"), Is.EqualTo(180f).Within(0.5f));
+        }
+
+        // With no rows the header and footer print alone, and the footer's rows break apart too.
+        [TestCase(Together, "HEADER", "TOTAL NOTES")]
+        [TestCase(Apart, "HEADER TOTAL", "HEADER NOTES")]
+        public async Task WithNoRows_TheTableFooterDoesTheSame(string tableCustom, string first, string second)
+        {
+            var pages = await Printed(TableFooterRdl(tableCustom, Row("F1", "TOTAL", 100) + Row("F2", "NOTES", 100)), 0);
+
+            Assert.That(pages.Select(TextOf), Is.EqualTo(new[] { first, second }));
         }
     }
 }
