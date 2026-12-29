@@ -119,6 +119,10 @@ namespace Majorsilence.Reporting.Rdl
         /// <returns></returns>
         internal abstract protected void AddRectangle(float x, float y, float height, float width, StyleInfo si, string url, string tooltip);
         /// <summary>
+        /// Fill a text's or a rectangle's box with its background color, and nothing else.
+        /// </summary>
+        internal abstract protected void AddBackgroundColor(PageItem pi);
+        /// <summary>
         /// Draw a pie
         /// </summary>
         /// <returns></returns>
@@ -264,8 +268,23 @@ namespace Majorsilence.Reporting.Rdl
         {
             foreach (PageItem pi in items)
             {
+                if (pi is PageTextHtml)
+                {   // its first piece is the box itself, with its background and borders
+                    PageTextHtml pth = pi as PageTextHtml;
+                    await pth.Build(pgs.G).ConfigureAwait(false);
+                    await ProcessPage(pgs, pth).ConfigureAwait(false);
+                    continue;
+                }
+
+                StyleInfo si = pi.SI;
                 if (pi.SI.BackgroundImage != null)
                 {	// put out any background image
+                    if (!si.BackgroundColor.IsEmpty && (pi is PageText || pi is PageRectangle))
+                    {   // The color goes under the image, so the item is drawn without it.
+                        AddBackgroundColor(pi);
+                        si = (StyleInfo)si.Clone();
+                        si.BackgroundColor = System.Drawing.Color.Empty;
+                    }
                     PageImage bgImg = pi.SI.BackgroundImage;
                     //					elements.AddImage(images, i.Name, content.objectNum, i.SI, i.ImgFormat, 
                     //						pi.X, pi.Y, pi.W, pi.H, i.ImageData,i.SamplesW, i.SamplesH, null);				   
@@ -320,14 +339,6 @@ namespace Majorsilence.Reporting.Rdl
                     }
                 }
 
-                if (pi is PageTextHtml)
-                {
-                    PageTextHtml pth = pi as PageTextHtml;
-                    await pth.Build(pgs.G).ConfigureAwait(false);
-                    await ProcessPage(pgs, pth).ConfigureAwait(false);
-                    continue;
-                }
-
                 if (pi is PageText)
                 {
                     PageText pt = pi as PageText;
@@ -335,7 +346,7 @@ namespace Majorsilence.Reporting.Rdl
                     string[] sa = MeasureString(pt, pgs.G, out textwidth, out bool[] wordBroken);
 
 
-                    AddText(pt.X, pt.Y, pt.H, pt.W, sa, pt.SI, textwidth, pt.CanGrow, pt.HyperLink, pt.NoClip, pt.Tooltip, pt.ClipSides, pt.NoWrap,
+                    AddText(pt.X, pt.Y, pt.H, pt.W, sa, si, textwidth, pt.CanGrow, pt.HyperLink, pt.NoClip, pt.Tooltip, pt.ClipSides, pt.NoWrap,
                         wordBroken, pt.WrapInset);
 
                     if (pt.Bookmark != null)
@@ -432,7 +443,7 @@ namespace Majorsilence.Reporting.Rdl
                 if (pi is PageRectangle)
                 {
                     PageRectangle pr = pi as PageRectangle;
-                    AddRectangle(pr.X, pr.Y, pr.H, pr.W, pi.SI, pi.HyperLink, pi.Tooltip);
+                    AddRectangle(pr.X, pr.Y, pr.H, pr.W, si, pi.HyperLink, pi.Tooltip);
                     continue;
                 }
                 if (pi is PagePie)

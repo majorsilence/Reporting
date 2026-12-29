@@ -79,8 +79,9 @@ namespace Majorsilence.Reporting.Rdl
 
         private async Task ProcessItems(Pages pgs, PptxSlide slide, IEnumerable items)
         {
-            foreach (PageItem pi in items)
+            foreach (PageItem item in items)
             {
+                PageItem pi = item;
                 if (pi is PageTextHtml pth)
                 {   // a composite of text pieces, laid out when built
                     await pth.Build(pgs.G).ConfigureAwait(false);
@@ -95,7 +96,16 @@ namespace Majorsilence.Reporting.Rdl
                 }
 
                 if (pi.SI.BackgroundImage != null)
+                {
+                    if (HasFill(pi.SI) && (pi is PageText || pi is PageRectangle))
+                    {   // The color goes under the image, as a shape of its own, and the item is drawn without it.
+                        AddBackgroundColor(slide, pi);
+                        pi = (PageItem)pi.Clone();
+                        pi.SI = (StyleInfo)pi.SI.Clone();
+                        pi.SI.BackgroundColor = Color.Empty;
+                    }
                     AddBackgroundImage(pgs, slide, pi);
+                }
 
                 switch (pi)
                 {
@@ -522,6 +532,17 @@ namespace Majorsilence.Reporting.Rdl
             }
 
             AddPicture(slide, data, img.ImgFormat, x, y, w, h, cropRight, cropBottom, img.Tooltip, img.HyperLink, "Picture");
+        }
+
+        private void AddBackgroundColor(PptxSlide slide, PageItem pi)
+        {
+            var fill = new StyleInfo
+            {
+                BackgroundColor = pi.SI.BackgroundColor,
+                BackgroundGradientType = pi.SI.BackgroundGradientType,
+                BackgroundGradientEndColor = pi.SI.BackgroundGradientEndColor
+            };
+            AddShape(slide, new PageRectangle { X = pi.X, Y = pi.Y, W = pi.W, H = pi.H, SI = fill }, "rect", "Background Color");
         }
 
         private void AddBackgroundImage(Pages pgs, PptxSlide slide, PageItem pi)

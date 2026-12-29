@@ -170,6 +170,11 @@ namespace Majorsilence.Reporting.Rdl
 
         // ── images ────────────────────────────────────────────────────────────
 
+        // The last image decoded, and the bytes it came from: a background image is drawn many
+        // times over where it repeats.
+        private PdfImage _decoded;
+        private byte[] _decodedFrom;
+
         protected internal override void AddImage(string name, StyleInfo si,
             Imaging.ImageFormat imf, float x, float y, float width, float height,
             System.Drawing.RectangleF clipRect, byte[] im, int samplesW, int samplesH,
@@ -187,9 +192,14 @@ namespace Majorsilence.Reporting.Rdl
                 // Keep the alpha channel: PdfImage.FromRgba stores fully opaque pixels as plain RGB
                 // and adds a soft mask (SMask) only when some pixel is not opaque, so a transparent
                 // PNG no longer comes out with black where it should be see-through.
-                byte[] rgba = DecodeToRgba(im, ref samplesW, ref samplesH);
-                if (rgba == null) return;
-                _currentPage.DrawImage(PdfImage.FromRgba(rgba, samplesW, samplesH), x, y, width, height);
+                if (!ReferenceEquals(im, _decodedFrom))
+                {
+                    byte[] rgba = DecodeToRgba(im, ref samplesW, ref samplesH);
+                    if (rgba == null) return;
+                    _decoded = PdfImage.FromRgba(rgba, samplesW, samplesH);
+                    _decodedFrom = im;
+                }
+                _currentPage.DrawImage(_decoded, x, y, width, height);
             }
             AddAnnotations(x, y, height, width, url, tooltip);
             iAddBorder(si, x, y, height, width);
@@ -223,6 +233,17 @@ namespace Majorsilence.Reporting.Rdl
                 iAddFillRect(x, y, width, height, si.BackgroundColor);
             iAddBorder(si, x, y, height, width);
             AddAnnotations(x, y, height, width, url, tooltip);
+        }
+
+        protected internal override void AddBackgroundColor(PageItem pi)
+        {
+            if (pi.H <= 0 || pi.W <= 0) return;
+            var c = pi.SI.BackgroundColor;
+            if (pi is PageRectangle && HasRoundedCorners(pi.SI))
+                _currentPage.DrawRoundedRectangle(pi.X, pi.Y, pi.W, pi.H, pi.SI.CornerRadiusX, pi.SI.CornerRadiusY,
+                    ShapeStyle.Filled(PdfColor.FromRgb(c.R, c.G, c.B)));
+            else
+                iAddFillRect(pi.X, pi.Y, pi.W, pi.H, c);
         }
 
         // A rectangle's corners are rounded when it has corner radii and its four edges are drawn

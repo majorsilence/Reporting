@@ -156,26 +156,20 @@ namespace Majorsilence.Reporting.Rdl
 				int width = im.Width;
 				MemoryStream ostrm = new MemoryStream();
 				ImageFormat imf;
-				//				if (mtype.ToLower() == "image/jpeg")    //TODO: how do we get png to work
-				//					imf = ImageFormat.Jpeg;
-				//				else
-
-                imf = ImageFormat.Jpeg;
-               ImageCodecInfo[] info;
-                info = ImageCodecInfo.GetImageEncoders();
-                Draw2.Imaging.EncoderParameters encoderParameters;
-                encoderParameters = new Draw2.Imaging.EncoderParameters(1);
-                encoderParameters.Param[0] = new Draw2.Imaging.EncoderParameter(Draw2.Imaging.Encoder.Quality, ImageQualityManager.EmbeddedImageQuality);
-               ImageCodecInfo codec = null;
-                for (int i = 0; i < info.Length; i++)
-                {
-                    if (info[i].FormatDescription == "JPEG")
-                    {
-                        codec = info[i];
-                        break;
-                    }
-                }
-                im.Save(ostrm, codec, encoderParameters);
+				if (mtype?.ToLower() == "image/jpeg")
+				{
+					imf = ImageFormat.Jpeg;
+					ImageCodecInfo codec = Array.Find(ImageCodecInfo.GetImageEncoders(), c => c.FormatDescription == "JPEG");
+					var encoderParameters = new Draw2.Imaging.EncoderParameters(1);
+					encoderParameters.Param[0] = new Draw2.Imaging.EncoderParameter(Draw2.Imaging.Encoder.Quality, ImageQualityManager.EmbeddedImageQuality);
+					im.Save(ostrm, codec, encoderParameters);
+				}
+				else
+				{	// As an Image item's, any other picture is kept as PNG: a JPEG has no transparent
+					// parts, and the background color shows through those.
+					imf = ImageFormat.Png;
+					im.Save(ostrm, imf);
+				}
 
 				byte[] ba = ostrm.ToArray();
 				ostrm.Close();

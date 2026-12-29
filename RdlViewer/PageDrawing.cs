@@ -825,7 +825,9 @@ namespace Majorsilence.Reporting.RdlViewer
                     continue;
 
                 if (pi.SI.BackgroundImage != null)
-                {	// put out any background image
+                {	// put out any background image, over the color
+                    if (pi is PageText || pi is PageRectangle)
+                        DrawBackground(g, rect, pi.SI);
                     PageImage i = pi.SI.BackgroundImage;
                     DrawImageBackground(i, pi.SI, g, rect);
                 }
@@ -861,7 +863,8 @@ namespace Majorsilence.Reporting.RdlViewer
                 }
                 else if (pi is PageRectangle)
                 {
-                    this.DrawBackground(g, rect, pi.SI);
+                    if (pi.SI.BackgroundImage == null)      // otherwise painted already, under the image
+                        this.DrawBackground(g, rect, pi.SI);
                 }
                 else if (pi is PageEllipse)
                 {
@@ -1539,8 +1542,9 @@ namespace Majorsilence.Reporting.RdlViewer
                         drawFormat.LineAlignment = StringAlignment.Near;
                         break;
                 }
-                // draw the background 
-                DrawBackground(g, r, si);
+                // draw the background, unless it is painted already, under the background image
+                if (si.BackgroundImage == null)
+                    DrawBackground(g, r, si);
 
                 // adjust drawing rectangle based on padding
                 // http://www.fyireporting.com/forum/viewtopic.php?t=892
