@@ -170,6 +170,7 @@ namespace Majorsilence.Reporting.Rdl
 			Report rpt = pgs.Report;
 			BandRun run = GetBandRun(rpt);
 			_ReportItems.SetXOffset(rpt, xOffset);
+			DrawingContainer around = _ReportItems.BeginContents(pgs);
 			if (run.From > 0)
 			{
 				// What the first part printed is above the band's new top, as far as it was before.
@@ -205,6 +206,7 @@ namespace Majorsilence.Reporting.Rdl
 				}
 				run.Items.Add((top, bottom, pgs.CurrentPage != page, prints));
 			}
+			pgs.Container = around;
 		}
 
 		// <Custom><DrawBeneath>true</DrawBeneath></Custom> asks that a rectangle be drawn beneath
@@ -431,8 +433,8 @@ namespace Majorsilence.Reporting.Rdl
                     piece.SI.BackgroundImage = null;
                 }
                 float x = pr.X, w = pr.W;
-                q.InsertObject(piece);      // behind the items it holds
-                piece.ItemNumber = -1;      // and stays behind them when the page is sorted
+                q.InsertObject(piece);      // behind the items it holds, also when the page is sorted
+                piece.ItemNumber = -1;      // and before them in report order (Pages.ItemsInReportOrder)
                 piece.X = x;
                 piece.Y = top;
                 piece.W = w;

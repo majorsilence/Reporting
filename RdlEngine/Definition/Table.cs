@@ -404,12 +404,14 @@ namespace Majorsilence.Reporting.Rdl
 		async override internal Task RunPage(Pages pgs, Row row)
 		{
 			int documentMap = await BeginDocumentMap(pgs.Report, row).ConfigureAwait(false);
+			DrawingContainer around = pgs.BeginContents(DrawnZIndex(pgs.Report), false);
 			try
 			{
 				await RunPageContents(pgs, row).ConfigureAwait(false);
 			}
 			finally
 			{
+				pgs.Container = around;
 				EndDocumentMap(pgs.Report, documentMap);
 			}
 		}
@@ -736,6 +738,7 @@ namespace Majorsilence.Reporting.Rdl
 			List<Pages.EnclosingRow> running = rows.GetRange(0, count);
 			List<Pages.EnclosingRow> saved = rows.GetRange(0, rows.Count);
 			var definition = pgs.Report.SaveReportDefinition();
+			DrawingContainer container = pgs.Container;
 			float x = page.XOffset;
 			rows.Clear();			// the headers' own rows are not inside these
 			try
@@ -745,6 +748,7 @@ namespace Majorsilence.Reporting.Rdl
 					if (outer.StartPage == page)
 						continue;
 					pgs.Report.SetReportDefinition(outer.Definition);
+					pgs.Container = outer.Container;
 					page.XOffset = 0;
 					await outer.Table.RunPageHeader(pgs, outer.Row, false, outer.TableRow.FirstGroupNotAround()).ConfigureAwait(false);
 				}
@@ -754,6 +758,7 @@ namespace Majorsilence.Reporting.Rdl
 				rows.Clear();
 				rows.AddRange(saved);
 				pgs.Report.RestoreReportDefinition(definition);
+				pgs.Container = container;
 				page.XOffset = x;
 			}
 			page.EnclosingHeadersEnd = page.YOffset;
@@ -796,6 +801,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			List<Pages.EnclosingRow> saved = rows.GetRange(0, rows.Count);
 			var definition = pgs.Report.SaveReportDefinition();
+			DrawingContainer container = pgs.Container;
 			float x = page.XOffset, y = page.YOffset;
 			rows.Clear();
 			try
@@ -803,6 +809,7 @@ namespace Majorsilence.Reporting.Rdl
 				foreach (Pages.EnclosingRow outer in saved)
 				{
 					pgs.Report.SetReportDefinition(outer.Definition);
+					pgs.Container = outer.Container;
 					page.XOffset = 0;
 					await outer.Table.RunPageBottomRows(pgs, outer.Row, false).ConfigureAwait(false);
 				}
@@ -812,6 +819,7 @@ namespace Majorsilence.Reporting.Rdl
 				rows.Clear();
 				rows.AddRange(saved);
 				pgs.Report.RestoreReportDefinition(definition);
+				pgs.Container = container;
 				page.XOffset = x;
 				page.YOffset = y;
 			}

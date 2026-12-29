@@ -13,7 +13,6 @@ namespace Majorsilence.Reporting.Rdl
 		float _xOffset;                 // current x offset; margin, body taken into account?
 		int _emptyItems;				// # of items which constitute empty
 		bool _needSort;                 // need sort
-		int _lastZIndex;                // last ZIndex
 		HashSet<PageItem> _beneath;     // drawn by a rectangle drawn beneath, taking no room; see Rectangle.DrawBeneathOf
 		System.Collections.Generic.Dictionary<string, Rows> _PageExprReferences;    // needed to save page header/footer expressions
 
@@ -57,9 +56,18 @@ namespace Majorsilence.Reporting.Rdl
 
 		internal void EndPageNumbering() => (_numberingEnds ??= new List<int>()).Add(_items.Count);
 
+		/// <summary>
+		/// Puts an item beneath those on the page. One that has been on a page before, or a copy of
+		/// one (a piece of a rectangle that runs on to later pages), keeps its place in the drawing
+		/// order.
+		/// </summary>
 		public void InsertObject(PageItem pi)
 		{
+			DrawingContainer container = pi.Container;
+			int order = pi.DrawingOrder;
 			AddObjectInternal(pi);
+			pi.Container = container;
+			pi.DrawingOrder = order;
 			_items.Insert(0, pi);
 		}
 
@@ -79,9 +87,9 @@ namespace Majorsilence.Reporting.Rdl
 			pi.Page = this;
 			Owner?.Report.TakePendingDocumentMap(pi);
 			pi.ItemNumber = _items.Count;
-			if (_items.Count == 0)
-				_lastZIndex = pi.ZIndex;
-			else if (_lastZIndex != pi.ZIndex)
+			pi.Container = Owner?.Container;
+			pi.DrawingOrder = Owner?.NextDrawingOrder() ?? 0;
+			if (pi.ZIndex != 0 || pi.Container != null)
 				_needSort = true;
 
 			// adjust the page item locations
@@ -129,15 +137,19 @@ namespace Majorsilence.Reporting.Rdl
 		}
 
 		// Marks the items from index on so, and draws them at zindex, those not drawn further
-		// beneath already.
+		// beneath already. They are the contents of a rectangle and go where it does, in their own
+		// order; only a negative zindex, beneath the whole page, has to be given to each.
 		internal void DrawBeneath(int index, int zindex)
 		{
 			for (int i = index; i < _items.Count; i++)
 			{
-				DrawBeneath(_items[i]);
-				if (_items[i].ZIndex <= zindex)
+				PageItem pi = _items[i];
+				DrawBeneath(pi);
+				if (zindex >= 0 || pi.ZIndex <= zindex)
 					continue;
-				_items[i].ZIndex = zindex;
+				if (pi.ZIndex > 0)		// still orders it among the items around it
+					pi.Container = new DrawingContainer(pi.Container, pi.ZIndex, pi.DrawingOrder);
+				pi.ZIndex = zindex;
 				_needSort = true;
 			}
 		}

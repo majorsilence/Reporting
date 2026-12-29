@@ -153,12 +153,14 @@ namespace Majorsilence.Reporting.Rdl
         async override internal Task RunPage(Pages pgs, Row row)
         {
         	int documentMap = await BeginDocumentMap(pgs.Report, row).ConfigureAwait(false);
+        	DrawingContainer around = pgs.BeginContents(DrawnZIndex(pgs.Report), false);
         	try
         	{
         		await RunPageContents(pgs, row).ConfigureAwait(false);
         	}
         	finally
         	{
+        		pgs.Container = around;
         		EndDocumentMap(pgs.Report, documentMap);
         	}
         }
