@@ -13,6 +13,7 @@ namespace Majorsilence.Reporting.Rdl
 		private readonly IExpr _arg;
 		private readonly bool _plain;
 		private readonly bool _atLineStart;
+		private readonly IExpr _prev;
 
 		public FunctionHtmlEncode(IExpr arg)
 		{
@@ -24,6 +25,13 @@ namespace Majorsilence.Reporting.Rdl
 			_arg = arg;
 			_plain = plain;
 			_atLineStart = atLineStart;
+		}
+
+		public FunctionHtmlEncode(IExpr arg, IExpr prev)
+		{
+			_arg = arg;
+			_prev = prev;
+			_plain = true;
 		}
 
 		public TypeCode GetTypeCode() => TypeCode.String;
@@ -47,7 +55,17 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<string> EvaluateString(Report rpt, Row row)
 		{
 			string value = await _arg.EvaluateString(rpt, row).ConfigureAwait(false);
-			return _plain ? EscapePlain(value, _atLineStart) : Escape(value);
+			if (!_plain)
+				return Escape(value);
+			bool atLineStart = _atLineStart;
+			if (_prev != null)
+			{
+				string prev = await _prev.EvaluateString(rpt, row).ConfigureAwait(false);
+				atLineStart = string.IsNullOrEmpty(prev)
+					|| prev.EndsWith("\n", StringComparison.Ordinal)
+					|| prev.EndsWith("\r", StringComparison.Ordinal);
+			}
+			return EscapePlain(value, atLineStart);
 		}
 
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row) =>

@@ -268,6 +268,22 @@ namespace ReportTests
             Assert.That(runs.Any(r => r.Text.StartsWith("  Gamma")), Is.True, string.Join("|", runs.Select(r => r.Text)));
         }
 
+        [TestCase("")]
+        [TestCase("Zed\n")]
+        public async Task ExpressionValuedRunBeforeLeadingSpaces_KeepsThem(string previous)
+        {
+            string paragraphs =
+                "<Paragraph><TextRuns>" + Run("=Fields!Name.Value", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("  Alpha", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
+                "</TextRuns></Paragraph>";
+            using var report = await Parse(Report(Textbox("A", paragraphs)), previous);
+            var pages = await report.BuildPages();
+            var box = pages.Cast<Majorsilence.Reporting.Rdl.Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await box.Build(pages.G);
+            var runs = box.Cast<PageItem>().OfType<PageText>().Skip(1).Where(t => t.Text.Trim().Length > 0).ToArray();
+            Assert.That(runs.Any(r => r.Text.StartsWith("  Alpha")), Is.True, string.Join("|", runs.Select(r => r.Text)));
+        }
+
         [Test]
         public async Task ListStyleNone_IsPlainTextWithoutABullet()
         {
