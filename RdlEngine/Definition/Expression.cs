@@ -288,6 +288,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		internal static readonly object ErrorValue = new object();
 		private static readonly AsyncLocal<bool> _textboxError = new AsyncLocal<bool>();
+		internal static bool InTextboxErrorContext => _textboxError.Value;
 
 		/// <summary>
 		/// Evaluates without a Task when that is possible: a constant, or a plain field of the row. False means the

@@ -202,6 +202,8 @@ namespace Majorsilence.Reporting.Rdl
 			TypeCode tb = Type.GetTypeCode(b.GetType());
 			if (ta == TypeCode.Decimal || tb == TypeCode.Decimal)
 			{
+				if (LosesPrecisionAsDecimal(a) || LosesPrecisionAsDecimal(b))
+					return Convert.ToDouble(a) + Convert.ToDouble(b);
 				try { return Convert.ToDecimal(a) + Convert.ToDecimal(b); }
 				catch (OverflowException) { return Convert.ToDouble(a) + Convert.ToDouble(b); }
 			}
@@ -212,6 +214,25 @@ namespace Majorsilence.Reporting.Rdl
 			if (ta == TypeCode.UInt64 || tb == TypeCode.UInt64)
 				return Convert.ToDecimal(a) + Convert.ToDecimal(b);
 			return Convert.ToInt64(a) + Convert.ToInt64(b);
+		}
+
+		private static bool LosesPrecisionAsDecimal(object value)
+		{
+			if (value is double d)
+			{
+				if (double.IsNaN(d) || double.IsInfinity(d))
+					return true;
+				try { return d != 0d && Convert.ToDecimal(d) == 0m; }
+				catch (OverflowException) { return true; }
+			}
+			if (value is float f)
+			{
+				if (float.IsNaN(f) || float.IsInfinity(f))
+					return true;
+				try { return f != 0f && Convert.ToDecimal(f) == 0m; }
+				catch (OverflowException) { return true; }
+			}
+			return false;
 		}
 	}
 }

@@ -185,6 +185,21 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task SumOfSmallDoubleAndDecimal_KeepsTheSmallValue()
+        {
+            var data = new DataTable("Data");
+            data.Columns.Add("Qty", typeof(int));
+            data.Columns.Add("Amount", typeof(decimal));
+            data.Columns.Add("Extra", typeof(object));
+            data.Rows.Add(0, 0m, 2);
+            data.Rows.Add(1, 1m, 2);
+            var lines = await Texts(Report(
+                "<TablixColumn><Width>10cm</Width></TablixColumn>",
+                OneCellRow(Textbox("A", "=Sum(IIf(Fields!Qty.Value = 0, 1E-30, CDec(0)), \"Data\")"))), data);
+            Assert.That(lines[0], Is.Not.EqualTo("0"));
+        }
+
+        [Test]
         public async Task SumOfTwoIntegers_DoesNotOverflowInt32()
         {
             var data = new DataTable("Data");

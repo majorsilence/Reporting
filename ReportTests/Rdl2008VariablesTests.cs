@@ -138,6 +138,18 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task AFailingReportVariable_ReadFirstByHidden_StillErrorsInValue()
+        {
+            var texts = await Texts(Report(
+                share: "ok",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable></Variables>",
+                bodyExtras: Tb("BadValue", "=Variables!Bad.Value",
+                    "<Visibility><Hidden>=Not IsNothing(Variables!Bad.Value)</Hidden></Visibility><Top>2in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")));
+
+            Assert.That(texts, Does.Contain("#Error"));
+        }
+
+        [Test]
         public async Task AnUnknownVariable_IsAnError()
         {
             using var report = await Parse(Report(share: "=Variables!Missing.Value"));

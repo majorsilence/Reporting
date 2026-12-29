@@ -32,10 +32,18 @@ namespace Majorsilence.Reporting.Rdl
 				return await _Variable.Value.Evaluate(rpt, row).ConfigureAwait(false);
 
 			if (rpt.Cache.Get(_Variable, CacheKey) is Box cached)
-				return cached.Value;
-			object value = await _Variable.Value.Evaluate(rpt, null).ConfigureAwait(false);
-			if (!ReferenceEquals(value, Expression.ErrorValue))
-				rpt.Cache.AddReplace(_Variable, CacheKey, new Box(value));
+				return Resolve(cached.Value);
+			object value = await _Variable.Value.EvaluateForTextbox(rpt, null).ConfigureAwait(false);
+			rpt.Cache.AddReplace(_Variable, CacheKey, new Box(value));
+			return Resolve(value);
+		}
+
+		// A report variable is evaluated once. Its failure is cached as the sentinel and replayed
+		// as ErrorValue in a textbox or as the ordinary Nothing fallback elsewhere.
+		private static object Resolve(object value)
+		{
+			if (ReferenceEquals(value, Expression.ErrorValue))
+				return Expression.InTextboxErrorContext ? value : null;
 			return value;
 		}
 
