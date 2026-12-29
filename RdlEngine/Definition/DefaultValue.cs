@@ -34,6 +34,8 @@ namespace Majorsilence.Reporting.Rdl
 						break;
 					case "Values":
 						_Values = new Values(r, this, xNodeLoop);
+						if (_Values.Count == 0)		// a null is the default: the parameter has no value
+							_Values = null;
 						break;
 					default:
 						break;

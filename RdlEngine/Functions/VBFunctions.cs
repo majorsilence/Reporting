@@ -122,6 +122,13 @@ namespace Majorsilence.Reporting.Rdl
         static public int DateDayOfYear(object dt) => ToDate(dt).DayOfYear;
         static public int DateDayOfWeek(object dt) => (int)ToDate(dt).DayOfWeek;
 
+        // Methods of a String that reports call in conditions -- Join(Parameters!P.Value, ", ").Contains("x")
+        // -- which the parser turns into these calls. An empty text or value is an error, as it is in .NET.
+        static public bool TextContains(object text, object value) => ((string)text).Contains(ToText(value));
+        static public bool TextStartsWith(object text, object value) => ((string)text).StartsWith(ToText(value), StringComparison.CurrentCulture);
+        static public bool TextEndsWith(object text, object value) => ((string)text).EndsWith(ToText(value), StringComparison.CurrentCulture);
+        static private string ToText(object value) => value == null ? null : Convert.ToString(value);
+
 		/// <summary>
 		/// Returns the integer day of week: 1=Monday, 2=Tuesday, ..., 7=Sunday
 		/// </summary>

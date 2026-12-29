@@ -73,10 +73,7 @@ namespace Majorsilence.Reporting.Rdl
 			string lhs = await _lhs.EvaluateString(rpt, row).ConfigureAwait(false);
 			string rhs = await _rhs.EvaluateString(rpt, row).ConfigureAwait(false);
 
-			if (lhs != null && rhs != null)
-				return lhs + rhs;
-			else
-				return null;
+			return lhs + rhs;		// a null is "", as VB's & and + take Nothing
 		}
 
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row)
