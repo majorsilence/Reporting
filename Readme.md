@@ -20,7 +20,8 @@ If you have any question about Majorsilence Reporting or want to discuss it, a d
 
 https://github.com/majorsilence/Reporting/discussions
 
-**The report designer also runs in web pages**, as WebAssembly: see
+**The report viewer and designer also run in web pages**, as WebAssembly: see
+[Majorsilence.Reporting.BrowserViewer](Majorsilence.Reporting.BrowserViewer/README.md) and
 [Majorsilence.Reporting.BrowserDesigner](Majorsilence.Reporting.BrowserDesigner/README.md).
 
 # Documentation

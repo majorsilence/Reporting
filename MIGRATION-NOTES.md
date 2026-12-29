@@ -1141,3 +1141,21 @@ project references `Majorsilence.Forms.WinFormsShims.Compat` any more (D11/D12 a
 - **New data provider `Remote`** (`RemoteConnection`) and **`MapReportQueries`**: a report in a browser queries a database through
   your server. It is off until you map it, and only for users who are signed in.
 - **New `RdlUserControl.SaveReportHandler`** lets a host save a report in its own place instead of a file.
+
+## JavaScript report viewer removed (2026-12)
+
+- **`<report-viewer>` and its Blazor, React and Angular wrappers are gone**, replaced by the viewer that runs in the browser as
+  WebAssembly: the **new package `Majorsilence.Reporting.BrowserViewer`**, also in a release as a zip. See
+  [`WebDesigner/MIGRATION.md`](WebDesigner/MIGRATION.md). `MapRdlViewer`, which renders reports on the server, stays.
+- **New `MapReportViewer`** hands out reports to that viewer without their queries and connection strings, and runs the queries on the
+  server, for users who are signed in.
+- **New `RdlViewer.UserID`** sets the `User!UserID` of the reports the viewer shows.
+
+## Multi-value parameters in queries are bound (2026-12)
+
+- **Security fix.** The values of a multi-value report parameter were written into the SQL one parameter after the other, so a
+  value with the name of a shorter parameter in it could end its quotes and run as SQL. Now each value is bound:
+  `IN (@Region)` runs as `IN (@Region_v0, @Region_v1)`.
+- They are still written as quoted text, but all at once, for more than 1,000 values, for Oracle, and for the providers that
+  have no `@` parameters (ODBC, OLE DB).
+- A query that puts such a parameter inside a string literal, as in `'%@Region%'`, no longer works. Use `'%' + @Region + '%'`.

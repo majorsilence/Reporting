@@ -12,7 +12,8 @@
       node check.mjs      opens it in headless Chrome and checks that the report is drawn
 
     No database sockets, synchronous HTTP or local files in the browser: the report reads a JSON file
-    from the in-memory file system. See Program.cs.
+    from the in-memory file system, or asks the server of the page that embeds the viewer. See Program.cs and
+    wwwroot/report-viewer.js.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0-browser</TargetFramework>
@@ -20,6 +21,7 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>     <!-- for the code [JSExport] generates -->
     <!-- Currency, dates and numbers in the language of the report, which need not be the browser's. -->
     <BlazorWebAssemblyLoadAllGlobalizationData>true</BlazorWebAssemblyLoadAllGlobalizationData>
   </PropertyGroup>

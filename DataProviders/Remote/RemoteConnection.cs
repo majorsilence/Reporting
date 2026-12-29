@@ -15,7 +15,10 @@ namespace Majorsilence.Reporting.Data
     /// Where the server is, is up to the application and never to the report.
     /// </summary>
     /// <remarks>
-    /// The server side is <c>MapReportQueries</c> in the package Majorsilence.Reporting.WebDesigner.
+    /// The reports <c>MapReportViewer</c> hands out have <c>report=Sales</c> instead, and the name of a data set as the
+    /// query: the server then runs the query its own copy of that report has.
+    /// <para>
+    /// The server side is <c>MapReportQueries</c> in the package Majorsilence.Reporting.WebDesigner.</para>
     /// <code>
     /// RdlEngineConfig.RegisterDataProvider("Remote",
     ///     connectionString => new RemoteConnection(connectionString, httpClient, new Uri("https://example.com/report-queries")),
@@ -72,9 +75,16 @@ namespace Majorsilence.Reporting.Data
             }
         }
 
+        /// <summary>The report whose data sets this asks for, in place of a connection.</summary>
+        internal string? Report => _connectionString.StartsWith(ReportPrefix, StringComparison.Ordinal) ? _connectionString.Substring(ReportPrefix.Length) : null;
+
+        internal const string ReportPrefix = "report=";
+
         internal async Task<IDataReader> QueryAsync(RemoteQuery query, CancellationToken cancellation)
         {
-            query.Connection = Name;
+            query.Report = Report;
+            if (query.Report == null)
+                query.Connection = Name;
             return RemoteQuery.ReadRows(await _send(query.ToJson(), cancellation).ConfigureAwait(false));
         }
 
@@ -88,7 +98,7 @@ namespace Majorsilence.Reporting.Data
         /// <summary>Does not ask the server: a query does.</summary>
         public void Open()
         {
-            _ = Name;
+            _ = Report ?? Name;
             State = ConnectionState.Open;
         }
 
@@ -120,6 +130,9 @@ namespace Majorsilence.Reporting.Data
 
         internal RemoteCommand(RemoteConnection connection) => _connection = connection;
 
+        /// <summary>Whether a parameter may have several values, as an object[].</summary>
+        internal bool TakesLists => _connection.Report != null;
+
         public Task<IDataReader> ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken = default)
         {
             CommandBehaviorSupport.Validate(behavior);
@@ -135,6 +148,11 @@ namespace Majorsilence.Reporting.Data
             foreach (RemoteParameter p in (IEnumerable)Parameters)
             {
                 object? value = p.Value is DBNull ? null : p.Value;
+                if (value is object?[] list && TakesLists)
+                {
+                    query.Parameters.Add((p.ParameterName, Array.Find(list, v => v != null)?.GetType() ?? typeof(string), list));
+                    continue;
+                }
                 if (value is Array and not byte[])
                     throw new NotSupportedException($"The parameter {p.ParameterName} has more than one value, which cannot be sent to the server.");
                 query.Parameters.Add((p.ParameterName, value?.GetType() ?? RemoteParameter.TypeOf(p.DbType), value));

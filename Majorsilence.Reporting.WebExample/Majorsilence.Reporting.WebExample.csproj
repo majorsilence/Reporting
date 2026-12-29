@@ -11,8 +11,9 @@
     <ItemGroup>
       <ProjectReference Include="..\RdlAsp.Mvc\Majorsilence.Reporting.RdlAsp.Mvc.csproj" />
       <ProjectReference Include="..\WebDesigner\WebDesigner.csproj" />
-      <!-- An application of yours references the package of the same name. -->
+      <!-- An application of yours references the packages of the same names. -->
       <ProjectReference Include="..\Majorsilence.Reporting.BrowserDesigner\Majorsilence.Reporting.BrowserDesigner.csproj" />
+      <ProjectReference Include="..\Majorsilence.Reporting.BrowserViewer\Majorsilence.Reporting.BrowserViewer.csproj" />
     </ItemGroup>
 
     <ItemGroup>

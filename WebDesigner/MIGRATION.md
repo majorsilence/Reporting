@@ -1,9 +1,13 @@
+# From the JavaScript designer and viewer to the ones in WebAssembly
+
+- [From `<report-designer>` to `<majorsilence-report-designer>`](#from-report-designer-to-majorsilence-report-designer)
+- [From `<report-viewer>` to `<majorsilence-report-viewer>`](#from-report-viewer-to-majorsilence-report-viewer)
+
 # From `<report-designer>` to `<majorsilence-report-designer>`
 
 The JavaScript designer is no longer in this package: the `<report-designer>` component, the Blazor component `RdlDesigner`,
 the npm packages `@majorsilence/report-designer-react` and `@majorsilence/report-designer-angular`, and the server side
-`AddRdlDesigner` / `MapRdlDesigner` with their options, among them `SchemaConnections`. The report viewer
-(`<report-viewer>`, `RdlReportViewer`, `MapRdlViewer`) is not affected.
+`AddRdlDesigner` / `MapRdlDesigner` with their options, among them `SchemaConnections`.
 
 Its replacement is the desktop designer, compiled to WebAssembly. It opens the same RDL files.
 
@@ -71,3 +75,32 @@ return <majorsilence-report-designer ref={designer} style={{ height: 700 }} />;
 
 **Angular:** add `CUSTOM_ELEMENTS_SCHEMA` to the component's `schemas`, put `<majorsilence-report-designer #designer>` in its
 template, and call `loadRdl` and `getRdl` on `designer.nativeElement`.
+
+# From `<report-viewer>` to `<majorsilence-report-viewer>`
+
+The JavaScript viewer is no longer in this package either: the `<report-viewer>` component, the Blazor component `RdlReportViewer`, and
+the npm packages in `npm/react-viewer` and `npm/angular-viewer`. Its replacement is the desktop viewer, compiled to WebAssembly.
+
+`AddRdlViewer` / `MapRdlViewer` stay as they were, for applications that have the server render a report.
+
+1. Add the package: `dotnet add package Majorsilence.Reporting.BrowserViewer`
+2. On the server, `AddReportViewer(o => o.ReportsFolder = "Reports")`, `app.MapReportViewer()` and `app.MapStaticAssets()`. Its
+   [readme](../Majorsilence.Reporting.BrowserViewer/README.md) says who sees what, and what the viewer cannot do.
+3. Put the component in the page:
+
+```html
+<script type="module" src="/_content/Majorsilence.Reporting.BrowserViewer/report-viewer.js"></script>
+<majorsilence-report-viewer report-name="Sales" style="height: 700px"></majorsilence-report-viewer>
+```
+
+| `<report-viewer>` | `<majorsilence-report-viewer>` |
+|---|---|
+| `report-name` | the same, or `await loadReport(name, parameters)` |
+| `render-endpoint`, `parameters-endpoint` | `endpoint`, only when `MapReportViewer` is not at `/report-viewer` |
+| `rdl` attribute | `await loadRdl(rdl, parameters)`; its data has to be in the report or given with `addDataFile` |
+| `refresh()` | `await refresh()` |
+
+**The browser now runs the report.** It gets the layout and all rows of the queries, though not the queries or connection strings. A report
+whose rows a user may only see summed up or filtered needs a query that does so, or `MapRdlViewer`.
+
+**Users have to be signed in,** which `MapRdlViewer` never asked for. `MapReportViewer().AllowAnonymous()` opens it to everyone.

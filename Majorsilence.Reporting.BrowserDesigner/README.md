@@ -106,8 +106,7 @@ instead of a cookie, add `designer.queryHeaders = async () => ({ Authorization: 
 > **Whoever can use a connection can send it any SQL.** The designer is there to write queries. Give each connection a database
 > account that can only read, and only what those users may see.
 
-The browser never gets a connection string. Parameters are bound, except for those with several values, which the report engine
-writes into the query as quoted text, as it does on the desktop. A query with more than 50,000 rows or 30 seconds is refused: see
+The browser never gets a connection string. Parameters are bound. A query with more than 50,000 rows or 30 seconds is refused: see
 `MaxRows` and `Timeout`. ODBC, OLE DB and `MySQL.NET` connections only take queries without parameters.
 
 Another .NET program, or the same report on a server, runs such a report after registering the provider with

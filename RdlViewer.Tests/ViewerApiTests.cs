@@ -204,6 +204,7 @@ namespace Majorsilence.Reporting.RdlViewer.Tests
             "property System.Boolean ShowProgress get:public set:public",
             "property System.Boolean ShowThumbnails get:public set:public",
             "property System.Int32 ThumbnailsWidth get:public set:public",
+            "property System.String UserID get:public set:public",
         };
 
         private static readonly string[] ViewerToolstripAdded =

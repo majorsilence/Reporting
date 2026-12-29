@@ -270,3 +270,5 @@ BenchmarkDotNet.Artifacts/
 
 # the published browser designer, see its csproj
 /Majorsilence.Reporting.BrowserDesigner/wwwroot/
+# and the viewer
+/Majorsilence.Reporting.BrowserViewer/wwwroot/

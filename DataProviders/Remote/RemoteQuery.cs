@@ -17,6 +17,8 @@ namespace Majorsilence.Reporting.Data
     internal sealed class RemoteQuery
     {
         internal string Connection = "";
+        /// <summary>In place of a connection: a report the server has, whose data set <see cref="CommandText"/> names.</summary>
+        internal string? Report;
         /// <summary>The query. Null only tries whether the connection opens.</summary>
         internal string? CommandText;
         internal bool StoredProcedure;
@@ -26,12 +28,16 @@ namespace Majorsilence.Reporting.Data
         internal bool Tables;
         /// <summary>Seconds; 0 leaves it to the server.</summary>
         internal int Timeout;
+        /// <summary>The value of one with several is an object[].</summary>
         internal readonly List<(string Name, Type Type, object? Value)> Parameters = new();
 
         internal string ToJson() => Write(json =>
         {
             json.WriteStartObject();
-            json.WriteString("connection", Connection);
+            if (Report != null)
+                json.WriteString("report", Report);
+            else
+                json.WriteString("connection", Connection);
             if (CommandText != null)
                 json.WriteString("commandText", CommandText);
             json.WriteBoolean("storedProcedure", StoredProcedure);
@@ -44,7 +50,15 @@ namespace Majorsilence.Reporting.Data
                 json.WriteStartObject();
                 json.WriteString("name", name);
                 json.WriteString("type", RemoteValue.NameOf(type));
-                json.WriteString("value", RemoteValue.Format(value));
+                if (value is object?[] list)
+                {
+                    json.WriteStartArray("values");
+                    foreach (object? item in list)
+                        json.WriteStringValue(RemoteValue.Format(item));
+                    json.WriteEndArray();
+                }
+                else
+                    json.WriteString("value", RemoteValue.Format(value));
                 json.WriteEndObject();
             }
             json.WriteEndArray();
@@ -56,9 +70,11 @@ namespace Majorsilence.Reporting.Data
         {
             try
             {
+                string? report = json.TryGetProperty("report", out var name) ? name.GetString() : null;
                 var query = new RemoteQuery
                 {
-                    Connection = json.GetProperty("connection").GetString() ?? "",
+                    Report = report,
+                    Connection = report != null ? "" : json.GetProperty("connection").GetString() ?? "",
                     CommandText = json.TryGetProperty("commandText", out var text) ? text.GetString() : null,
                     StoredProcedure = json.TryGetProperty("storedProcedure", out var procedure) && procedure.GetBoolean(),
                     SchemaOnly = json.TryGetProperty("schemaOnly", out var schema) && schema.GetBoolean(),
@@ -70,8 +86,17 @@ namespace Majorsilence.Reporting.Data
                     foreach (JsonElement p in parameters.EnumerateArray())
                     {
                         string type = p.GetProperty("type").GetString() ?? "";
-                        query.Parameters.Add((p.GetProperty("name").GetString() ?? "", RemoteValue.TypeOf(type),
-                            RemoteValue.Parse(type, p.GetProperty("value").GetString())));
+                        object? value;
+                        if (p.TryGetProperty("values", out var values))
+                        {
+                            var list = new List<object?>();
+                            foreach (JsonElement item in values.EnumerateArray())
+                                list.Add(RemoteValue.Parse(type, item.GetString()));
+                            value = list.ToArray();
+                        }
+                        else
+                            value = RemoteValue.Parse(type, p.GetProperty("value").GetString());
+                        query.Parameters.Add((p.GetProperty("name").GetString() ?? "", RemoteValue.TypeOf(type), value));
                     }
                 }
                 return query;
