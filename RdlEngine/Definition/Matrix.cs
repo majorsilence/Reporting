@@ -1,4 +1,4 @@
-
+﻿
 
 using System;
 using System.Collections.Generic;
@@ -309,7 +309,7 @@ namespace Majorsilence.Reporting.Rdl
         	}
         	finally
         	{
-        		pgs.CurrentBlock = block;
+			pgs.CurrentBlock = block;
         		pgs.Container = around;
         		EndDocumentMap(pgs.Report, documentMap);
         	}
