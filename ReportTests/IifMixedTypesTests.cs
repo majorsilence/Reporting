@@ -196,7 +196,11 @@ namespace ReportTests
             var lines = await Texts(Report(
                 "<TablixColumn><Width>10cm</Width></TablixColumn>",
                 OneCellRow(Textbox("A", "=Sum(IIf(Fields!Qty.Value = 0, 1E-30, CDec(0)), \"Data\")"))), data);
-            Assert.That(lines[0], Is.EqualTo((1E-30).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            Assert.That(lines, Is.EqualTo(new[]
+            {
+                (1E-30).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                (1E-30).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            }));
         }
 
         [Test]
