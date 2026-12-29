@@ -14,7 +14,7 @@ namespace Majorsilence.Reporting.Rdl
 		string bookmarklink;	//  a hyperlink within the report object should link to
 		string bookmark;        //  bookmark text for this pageItem
 		string tooltip;			//  a message to display when user hovers with mouse
-		int zindex;             // zindex; items will be sorted by this
+		int zindex;             // zindex; the drawing order in the item's container (see DrawingContainer)
 		int itemNumber;         //  original number of item
 		StyleInfo si;			// all the style information evaluated
 		bool allowselect = true;  // allow selection of this item
@@ -73,6 +73,11 @@ namespace Majorsilence.Reporting.Rdl
 			get { return itemNumber; }
 			set { itemNumber = value; }
 		}
+
+		// The container whose contents the item is among, null for the page itself, and when it was
+		// laid out, among everything in the report. Set as it is added to a page.
+		internal DrawingContainer Container { get; set; }
+		internal int DrawingOrder { get; set; }
 
 		public float H
 		{
@@ -295,21 +300,17 @@ namespace Majorsilence.Reporting.Rdl
 		#endregion
 		#region IComparable Members
 
-		// Sort items based on zindex, then on order items were added to array
+		// Sort items into the order they are drawn in
 		public int CompareTo(object obj)
 		{
-			PageItem pi = obj as PageItem;
-
-			int rc = this.zindex - pi.zindex;
-			if (rc == 0)
-				rc = this.itemNumber - pi.itemNumber;
-			return rc;
+			return DrawingContainer.Compare(this, obj as PageItem);
 		}
 
 		internal void Dispose()
 		{
 			si = null;
 			parent = null;
+			Container = null;
 		}
 
 		#endregion

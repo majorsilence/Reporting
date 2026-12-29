@@ -53,6 +53,25 @@ namespace Majorsilence.Reporting.Rdl
             internal Row Row;
             internal ReportDefn Definition;     // the report or subreport the table is in
             internal Page StartPage;            // where the row started: the table's headers are on it
+            internal DrawingContainer Container;    // what the table's rows are drawn in
+        }
+
+        // What is being laid out goes in this container's place in the drawing order, or, when
+        // null, in the page's own.
+        internal DrawingContainer Container { get; set; }
+
+        int _drawingOrder;
+
+        internal int NextDrawingOrder() => ++_drawingOrder;
+
+        // Starts the contents of a container drawn at a ZIndex, ordered when an item in it has a
+        // ZIndex of its own; set Container back to what this returns when they are laid out.
+        internal DrawingContainer BeginContents(int zindex, bool ordered)
+        {
+            DrawingContainer around = Container;
+            if (zindex > 0 || ordered)
+                Container = new DrawingContainer(around, Math.Max(zindex, 0), NextDrawingOrder());
+            return around;
         }
 
         public Page this[int index]
@@ -258,7 +277,7 @@ namespace Majorsilence.Reporting.Rdl
         }
 
         // The items of a page that carry document-map labels, in the order they were laid out
-        // (SortPageItems puts them in drawing order, by ZIndex).
+        // (SortPageItems puts them in drawing order; see DrawingContainer).
         internal static List<PageItem> ItemsInReportOrder(Page p)
         {
             var items = new List<PageItem>();

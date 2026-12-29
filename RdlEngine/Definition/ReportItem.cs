@@ -572,7 +572,7 @@ namespace Majorsilence.Reporting.Rdl
 				pi.SI = defaultWc.DefaultStyle ??= new StyleInfo();
 			}
 
-            pi.ZIndex = this.ZIndex;        // retain the zindex of the object
+            pi.ZIndex = DrawnZIndex(rpt);
 
 			// Catch any action needed
 			if (this._Action != null)
@@ -889,6 +889,11 @@ namespace Majorsilence.Reporting.Rdl
 			get { return  _ZIndex; }
 			set {  _ZIndex = value; }
 		}
+
+		// The ZIndex the item is drawn at. It is the only one in a table or matrix cell, so there it
+		// has nothing to be in front of; a negative one puts it beneath the page (DrawingContainer).
+		internal int DrawnZIndex(Report rpt)
+			=> _ZIndex > 0 && (_TC != null || GetWC(rpt).MC != null) ? 0 : _ZIndex;
 
 		internal Visibility Visibility
 		{

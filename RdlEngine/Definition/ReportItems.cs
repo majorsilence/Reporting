@@ -16,6 +16,7 @@ namespace Majorsilence.Reporting.Rdl
     internal class ReportItems : ReportLink, IEnumerable
 	{
 		List<ReportItem> _Items;				// list of report items
+		bool _HasZIndex;						// one of them has a ZIndex, which orders it among them
 
 		internal ReportItems(ReportDefn r, ReportLink p, XmlNode xNode) : this(r, p, xNode, false)
 		{
@@ -134,6 +135,7 @@ namespace Majorsilence.Reporting.Rdl
             {
                 ReportItem ri = _Items[i];
                 ri.PositioningFinalPass(i, _Items);
+                _HasZIndex |= ri.ZIndex > 0;
             }
             //foreach (ReportItem ri in _Items)	
             //    ri.PositioningFinalPass(_Items);
@@ -153,12 +155,24 @@ namespace Majorsilence.Reporting.Rdl
 		internal async Task RunPage(Pages pgs, Row row, float xOffset)
 		{
 			SetXOffset(pgs.Report, xOffset);
-			foreach (ReportItem ri in _Items)
+			DrawingContainer around = BeginContents(pgs);
+			try
 			{
-                await ri.RunPage(pgs, row).ConfigureAwait(false);
+				foreach (ReportItem ri in _Items)
+				{
+					await ri.RunPage(pgs, row).ConfigureAwait(false);
+				}
+			}
+			finally
+			{
+				pgs.Container = around;
 			}
 			return;
 		}
+
+		// What the items draw goes over the box of the rectangle or list they are in, and with it.
+		internal DrawingContainer BeginContents(Pages pgs)
+			=> pgs.BeginContents(Parent is ReportItem ri ? ri.DrawnZIndex(pgs.Report) : 0, _HasZIndex);
 
         internal List<ReportItem> Items
 		{
