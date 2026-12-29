@@ -121,6 +121,37 @@ namespace Majorsilence.Reporting.Rdl
         static public DateTime DateDate(object dt) => ToDate(dt).Date;
         static public int DateDayOfYear(object dt) => ToDate(dt).DayOfYear;
         static public int DateDayOfWeek(object dt) => (int)ToDate(dt).DayOfWeek;
+        // The time between two dates, or the date a TimeSpan before one.
+        static public object DateSubtract(object dt, object other)
+            => other is TimeSpan span ? (object)ToDate(dt).Subtract(span) : ToDate(dt).Subtract(ToDate(other));
+
+        // TimeSpan.FromDays ... FromMilliseconds, to the nearest millisecond, as they are documented.
+        static public TimeSpan TimeSpanFromDays(object n) => ToTimeSpan(n, 24 * 60 * 60 * 1000);
+        static public TimeSpan TimeSpanFromHours(object n) => ToTimeSpan(n, 60 * 60 * 1000);
+        static public TimeSpan TimeSpanFromMinutes(object n) => ToTimeSpan(n, 60 * 1000);
+        static public TimeSpan TimeSpanFromSeconds(object n) => ToTimeSpan(n, 1000);
+        static public TimeSpan TimeSpanFromMilliseconds(object n) => ToTimeSpan(n, 1);
+
+        // VB reads an empty value as the number 0; an empty number may also reach here as NaN.
+        static private TimeSpan ToTimeSpan(object n, double milliseconds)
+        {
+            double value = n == null || n == DBNull.Value ? 0 : Convert.ToDouble(n);
+            return double.IsNaN(value) ? TimeSpan.Zero
+                : TimeSpan.FromMilliseconds(Math.Round(value * milliseconds, MidpointRounding.AwayFromZero));
+        }
+
+        // The properties of a TimeSpan: Now.Subtract(Globals!ExecutionTime).Hours.
+        static public int TimeSpanDays(object span) => ((TimeSpan)span).Days;
+        static public int TimeSpanHours(object span) => ((TimeSpan)span).Hours;
+        static public int TimeSpanMinutes(object span) => ((TimeSpan)span).Minutes;
+        static public int TimeSpanSeconds(object span) => ((TimeSpan)span).Seconds;
+        static public int TimeSpanMilliseconds(object span) => ((TimeSpan)span).Milliseconds;
+        static public long TimeSpanTicks(object span) => ((TimeSpan)span).Ticks;
+        static public double TimeSpanTotalDays(object span) => ((TimeSpan)span).TotalDays;
+        static public double TimeSpanTotalHours(object span) => ((TimeSpan)span).TotalHours;
+        static public double TimeSpanTotalMinutes(object span) => ((TimeSpan)span).TotalMinutes;
+        static public double TimeSpanTotalSeconds(object span) => ((TimeSpan)span).TotalSeconds;
+        static public double TimeSpanTotalMilliseconds(object span) => ((TimeSpan)span).TotalMilliseconds;
 
 		/// <summary>
 		/// Returns the integer day of week: 1=Monday, 2=Tuesday, ..., 7=Sunday

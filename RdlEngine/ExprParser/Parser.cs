@@ -406,7 +406,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			// A ".ToString" suffix can follow any complete expression, not only the member
 			// references NormalizeMemberRef already handles.
-			return MatchPostfixToString(result);
+			return await MatchPostfixToString(result).ConfigureAwait(false);
 		}
 
 		// BaseType: FuncIdent | NUMBER | QUOTE   - note certain types are restricted in expressions
@@ -1350,7 +1350,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		/// <summary>
 		/// A member of a DateTime on Now or Today: the properties Year ... Second, Date, DayOfYear
-		/// and DayOfWeek, and the methods AddDays ... AddYears and ToString. Null for any other.
+		/// and DayOfWeek, and the methods AddDays ... AddYears, Subtract and ToString. Null for any other.
 		/// </summary>
 		private static IExpr DateMemberCall(IExpr date, string member, IExpr[] args, bool property)
 		{
@@ -1364,7 +1364,7 @@ namespace Majorsilence.Reporting.Rdl
 				}
 				: m switch
 				{
-					"adddays" or "addhours" or "addminutes" or "addseconds" or "addmonths" or "addyears" or "tostring" => "Date" + member,
+					"adddays" or "addhours" or "addminutes" or "addseconds" or "addmonths" or "addyears" or "subtract" or "tostring" => "Date" + member,
 					_ => null,
 				};
 			if (function == null)
@@ -1372,11 +1372,50 @@ namespace Majorsilence.Reporting.Rdl
 			var all = new IExpr[args.Length + 1];
 			all[0] = date;
 			Array.Copy(args, 0, all, 1, args.Length);
-			var types = Array.ConvertAll(all, a => XmlUtil.GetTypeFromTypeCode(a.GetTypeCode()));
+			return VbFunctionCall(function, all);
+		}
+
+		/// <summary>A call of a function of VBFunctions; null when none takes these arguments.</summary>
+		private static IExpr VbFunctionCall(string function, params IExpr[] args)
+		{
+			var types = Array.ConvertAll(args, a => XmlUtil.GetTypeFromTypeCode(a.GetTypeCode()));
 			MethodInfo mi = XmlUtil.GetMethod(typeof(VBFunctions), function, types);
 			if (mi == null)
 				return null;
-			return new FunctionSystem(typeof(VBFunctions).FullName, mi.Name, all, Type.GetTypeCode(mi.ReturnType));
+			return new FunctionSystem(typeof(VBFunctions).FullName, mi.Name, args, Type.GetTypeCode(mi.ReturnType));
+		}
+
+		private static readonly string[] TimeSpanProperties = { "Days", "Hours", "Minutes", "Seconds", "Milliseconds", "Ticks",
+			"TotalDays", "TotalHours", "TotalMinutes", "TotalSeconds", "TotalMilliseconds" };
+
+		/// <summary>Whether an expression gives a TimeSpan: a date less a date, or TimeSpan.FromSeconds and its like.</summary>
+		private static bool IsTimeSpan(IExpr expr)
+			=> expr is FunctionSystem f && f.Cls == typeof(VBFunctions).FullName
+				&& (f.Func.StartsWith("TimeSpanFrom", StringComparison.Ordinal) || f.Func == "DateSubtract" && !IsTimeSpan(f.Args[1]));
+
+		/// <summary>
+		/// A property written after a TimeSpan: Now.Subtract(Globals!ExecutionTime).Hours. The lexer reads
+		/// "Hours.ToString" as one name; what follows the property is put back. Null when there is none.
+		/// </summary>
+		private IExpr MatchTimeSpanProperty(IExpr span)
+		{
+			Token name = tokens.Peek();
+			if (name.Type != TokenTypes.IDENTIFIER || !IsTimeSpan(span))
+				return null;
+			int dot = name.Value.IndexOf('.');
+			string property = dot < 0 ? name.Value : name.Value.Substring(0, dot);
+			if (!Array.Exists(TimeSpanProperties, p => string.Equals(p, property, StringComparison.OrdinalIgnoreCase)))
+				return null;
+
+			tokens.Extract();
+			if (dot < 0)
+				curToken = tokens.Extract();
+			else
+			{
+				tokens.Push(new Token(name.Value.Substring(dot + 1), name.StartLine, name.StartCol, name.EndLine, name.EndCol, TokenTypes.IDENTIFIER));
+				curToken = new Token(".", name.StartLine, name.StartCol, name.EndLine, name.EndCol, TokenTypes.DOT);
+			}
+			return VbFunctionCall("TimeSpan" + property, span);
 		}
 
 		private static IExpr ResolveWellKnownConstant(string fullname)
@@ -1561,11 +1600,23 @@ namespace Majorsilence.Reporting.Rdl
 		/// SSRS accepts it, so it reduces to the string conversion it names. A ToString that
 		/// carries a format argument is left alone: that is Format(), not a bare conversion,
 		/// and the caller should still see the original error rather than a silent misread.
+		/// <para>
+		/// After a TimeSpan its properties can be written as well, and there, as after
+		/// DateTime.Subtract, ToString takes a format: TimeSpan.FromSeconds(x).ToString("hh\:mm\:ss").
+		/// </para>
 		/// </summary>
-		private IExpr MatchPostfixToString(IExpr expr)
+		private async Task<IExpr> MatchPostfixToString(IExpr expr)
 		{
+			bool takesFormat = IsTimeSpan(expr) || expr is FunctionSystem { Func: "DateSubtract" };
 			while (expr != null && curToken.Type == TokenTypes.DOT && tokens.Count > 0)
 			{
+				IExpr property = MatchTimeSpanProperty(expr);
+				if (property != null)
+				{
+					expr = property;
+					continue;
+				}
+
 				Token name = tokens.Peek();
 				if (name.Type != TokenTypes.IDENTIFIER
 					|| !string.Equals(name.Value, "ToString", StringComparison.OrdinalIgnoreCase))
@@ -1581,6 +1632,17 @@ namespace Majorsilence.Reporting.Rdl
 				Token after = tokens.Extract();		// what follows the suffix
 				if (after.Type == TokenTypes.LPAREN)
 				{
+					if (takesFormat && tokens.Count > 0 && tokens.Peek().Type != TokenTypes.RPAREN)
+					{
+						curToken = tokens.Extract();
+						IExpr format = await MatchExprAndOr().ConfigureAwait(false);
+						if (curToken.Type != TokenTypes.RPAREN)
+							throw new ParserException(Strings.Parser_ErrorP_BracketExpected + GetLocationInfoWithValue(curToken));
+						curToken = tokens.Extract();
+						expr = new FunctionFormat(expr, format);
+						takesFormat = false;
+						continue;
+					}
 					if (tokens.Count == 0 || tokens.Peek().Type != TokenTypes.RPAREN)
 					{	// ToString(format) is Format(), not a bare conversion: restore the
 						// stream untouched so the caller reports it as it always has
@@ -1595,6 +1657,7 @@ namespace Majorsilence.Reporting.Rdl
 					curToken = after;
 
 				expr = ResolveMethodCall("CStr", new IExpr[] { expr });
+				takesFormat = false;
 			}
 
 			return expr;
@@ -1629,6 +1692,15 @@ namespace Majorsilence.Reporting.Rdl
 				IExpr call = DateMemberCall(dateSource, method, args, false);
 				if (call != null)
 					return call;
+			}
+
+			// TimeSpan.FromDays ... FromMilliseconds
+			if (args.Length == 1 && method.StartsWith("From", StringComparison.OrdinalIgnoreCase)
+				&& (string.Equals(cls, "TimeSpan", StringComparison.OrdinalIgnoreCase) || string.Equals(cls, "System.TimeSpan", StringComparison.OrdinalIgnoreCase)))
+			{
+				IExpr span = VbFunctionCall("TimeSpan" + method, args);
+				if (span != null)
+					return span;
 			}
 
 			// Fill out the argument types
