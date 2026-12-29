@@ -12,7 +12,14 @@ builder.Services.AddRdlAsp(settings =>
 
 string reportsFolder = Path.Combine(builder.Environment.ContentRootPath, "Reports");
 
+// Renders reports on the server, to HTML, PDF, Excel, CSV and PowerPoint.
 builder.Services.AddRdlViewer(o =>
+{
+    o.ReportsFolder = reportsFolder;
+});
+
+// The reports of the viewer in the browser. It gets them without their queries, which run here.
+builder.Services.AddReportViewer(o =>
 {
     o.ReportsFolder = reportsFolder;
 });
@@ -43,8 +50,8 @@ app.UseRouting();
 
 app.UseAuthorization();
 
-// The report designer runs in the browser: the server only hands out its files, from the package
-// Majorsilence.Reporting.BrowserDesigner.
+// The report designer and viewer run in the browser: the server only hands out their files, from the packages
+// Majorsilence.Reporting.BrowserDesigner and Majorsilence.Reporting.BrowserViewer.
 app.MapStaticAssets();
 
 app.MapControllerRoute(
@@ -55,8 +62,12 @@ app.MapRdlViewer();
 
 // Only for users who are signed in. This example has no sign-in, so while developing it lets everyone query its sample data.
 var queries = app.MapReportQueries();
+var viewer = app.MapReportViewer();
 if (app.Environment.IsDevelopment())
+{
     queries.AllowAnonymous();
+    viewer.AllowAnonymous();
+}
 
 // Where the Designer page loads and saves reports. An application of yours would ask who the user is first
 // (RequireAuthorization): everyone who reaches this can read and change the reports.

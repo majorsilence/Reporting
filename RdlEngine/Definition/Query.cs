@@ -8,6 +8,7 @@ using System.Collections;
 using System.Collections.Specialized;
 using System.Collections.Generic;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -196,7 +197,9 @@ namespace Majorsilence.Reporting.Rdl
             return dr;
         }
 
-        internal async Task<bool> GetData(Report rpt, Fields flds, Filters f)
+        /// <param name="mostRows">Reading stops after this many rows, when the query's own limit is not lower.</param>
+        /// <param name="mostSeconds">What a query without a timeout of its own, or with a longer one, gets; 0 for no limit.</param>
+        internal async Task<bool> GetData(Report rpt, Fields flds, Filters f, int mostRows = int.MaxValue, int mostSeconds = 0)
         {
             Rows uData = this.GetMyUserData(rpt);
             if (uData != null)
@@ -237,13 +240,18 @@ namespace Majorsilence.Reporting.Rdl
             {
                 using var cmSQL = cnSQL.CreateCommand();
                 bool bindByName = TrySetBindByName(cmSQL);
-                cmSQL.CommandText = await AddParametersAsLiterals(rpt, cnSQL, sql, true).ConfigureAwait(false);
+                if (!await BindLists(rpt, cnSQL, cmSQL, sql, bindByName).ConfigureAwait(false))
+                {
+                    cmSQL.CommandText = await AddParametersAsLiterals(rpt, cnSQL, sql, true).ConfigureAwait(false);
+                    await AddParameters(rpt, cnSQL, cmSQL, true, bindByName).ConfigureAwait(false);
+                }
                 if (this._QueryCommandType == QueryCommandTypeEnum.StoredProcedure)
                     cmSQL.CommandType = CommandType.StoredProcedure;
-                if (this._Timeout > 0)
+                if (mostSeconds > 0 && (this._Timeout <= 0 || this._Timeout > mostSeconds))
+                    cmSQL.CommandTimeout = mostSeconds;
+                else if (this._Timeout > 0)
                     cmSQL.CommandTimeout = this._Timeout;
 
-                await AddParameters(rpt, cnSQL, cmSQL, true, bindByName).ConfigureAwait(false);
                 // Data pass: rows are required, so the reader must not be opened with SchemaOnly.
                 // SingleResult (not Default) is what this call site used before CreateDataReader
                 // was extracted: only one result set is ever read, and the bundled file-based
@@ -254,7 +262,7 @@ namespace Majorsilence.Reporting.Rdl
                 List<Row> ar = new List<Row>();
                 _Data.Data = ar;
                 int rowCount = 0;
-                int maxRows = _RowLimit > 0 ? _RowLimit : int.MaxValue;
+                int maxRows = Math.Min(_RowLimit > 0 ? _RowLimit : int.MaxValue, mostRows);
                 int fieldCount = flds.Items.Count;
 
                 // Determine the query column number for each field
@@ -897,6 +905,83 @@ namespace Majorsilence.Reporting.Rdl
             }
         }
 
+        // Databases limit how many parameters a query takes: SQL Server to 2,100.
+        internal const int MostBoundValues = 1000;
+
+        /// <summary>
+        /// Binds the parameters of a query that has multi-value ones: "IN (@Region)" becomes "IN (@Region_v0, @Region_v1)",
+        /// so no value is ever part of the SQL. False when they have to be written into it, as AddParametersAsLiterals does.
+        /// </summary>
+        private async Task<bool> BindLists(Report rpt, IDbConnection cn, IDbCommand cmSQL, string sql, bool bindByName)
+        {
+            if (_QueryParameters?.Items == null || !_QueryParameters.ContainsArray)
+                return false;
+
+            var remote = cmSQL as RemoteCommand;
+            // A provider with another mark than '@' (Oracle, which binds by name) only finds the values as text.
+            if (remote == null && (cmSQL is not DbCommand || bindByName || RdlEngineConfig.DoParameterReplacement(Provider, cn)
+                || _QueryCommandType == QueryCommandTypeEnum.StoredProcedure))
+                return false;
+
+            var values = new Dictionary<string, object>(StringComparer.Ordinal);
+            int count = 0;
+            foreach (QueryParameter qp in _QueryParameters.Items)
+            {
+                object value = await qp.Value.Evaluate(rpt, null).ConfigureAwait(false);
+                values[ParameterMark(qp)] = value;
+                count += value is ArrayList list ? list.Count : 1;
+            }
+
+            if (remote is { TakesLists: true })
+            {
+                cmSQL.CommandText = sql;
+                foreach (var (name, value) in values)
+                    Bind(name, value is ArrayList list ? list.ToArray() : value);
+                return true;
+            }
+            if (count > MostBoundValues)
+                return false;
+
+            cmSQL.CommandText = ReplaceMarks(sql, values.Keys, name =>
+            {
+                if (values[name] is not ArrayList list)
+                    return name;
+                var names = new List<string>();
+                for (int i = 0; i < list.Count; i++)
+                    names.Add($"{name}_v{i}");
+                return names.Count == 0 ? "null" : string.Join(", ", names);
+            });
+            foreach (var (name, value) in values)
+            {
+                if (value is not ArrayList list)
+                    Bind(name, value);
+                else
+                    for (int i = 0; i < list.Count; i++)
+                        Bind($"{name}_v{i}", list[i]);
+            }
+            return true;
+
+            void Bind(string name, object value)
+            {
+                IDbDataParameter p = cmSQL.CreateParameter();
+                p.ParameterName = name;
+                p.Value = value ?? DBNull.Value;
+                cmSQL.Parameters.Add(p);
+            }
+        }
+
+        private static string ParameterMark(QueryParameter qp) => qp.Name.Nm[0] == '@' ? qp.Name.Nm : "@" + qp.Name.Nm;
+
+        /// <summary>Replaces the parameters in a query all at once: what is put in for one is not searched for the others.</summary>
+        internal static string ReplaceMarks(string sql, IEnumerable<string> marks, Func<string, string> replacement)
+        {
+            var longestFirst = new List<string>();
+            foreach (string mark in marks)
+                longestFirst.Add(Regex.Escape(mark));
+            longestFirst.Sort((a, b) => b.Length - a.Length);
+            return Regex.Replace(sql, "(?:" + string.Join("|", longestFirst) + @")(?![\w@$#])", m => replacement(m.Value), RegexOptions.CultureInvariant);
+        }
+
         private async Task<string> AddParametersAsLiterals(Report rpt, IDbConnection cn, string sql, bool bValue)
         {
             // No parameters means nothing to do
@@ -912,27 +997,9 @@ namespace Majorsilence.Reporting.Rdl
                     return sql;
             }
 
-            StringBuilder sb = new StringBuilder(sql);
-            List<QueryParameter> qlist;
-            if (_QueryParameters.Items.Count <= 1)
-                qlist = _QueryParameters.Items;
-            else
-            {   // need to sort the list so that longer items are first in the list
-                // otherwise substitution could be done incorrectly
-                qlist = new List<QueryParameter>(_QueryParameters.Items);
-                qlist.Sort();
-            }
-
-            foreach (QueryParameter qp in qlist)
+            var literals = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (QueryParameter qp in _QueryParameters.Items)
             {
-                string paramName;
-
-                // force the name to start with @
-                if (qp.Name.Nm[0] == '@')
-                    paramName = qp.Name.Nm;
-                else
-                    paramName = "@" + qp.Name.Nm;
-
                 // build the replacement value
                 string svalue;
                 if (bValue)
@@ -964,9 +1031,9 @@ namespace Majorsilence.Reporting.Rdl
                             break;
                     }
                 }
-                sb.Replace(paramName, svalue);
+                literals[ParameterMark(qp)] = svalue ?? "";
             }
-            return sb.ToString();
+            return ReplaceMarks(sql, literals.Keys, name => literals[name]);
         }
 
         private async Task<string> ParameterValue(Report rpt, QueryParameter qp)

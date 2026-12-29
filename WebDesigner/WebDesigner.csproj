@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Razor">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFrameworks>net8.0;net10.0;net11.0</TargetFrameworks>
@@ -8,9 +8,8 @@
     <Platforms>AnyCPU</Platforms>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
     <PackageId>Majorsilence.Reporting.WebDesigner</PackageId>
-    <Description>Web-based RDL report viewer for Majorsilence Reporting — embeddable Web Component with Blazor, React, and Angular wrappers plus ASP.NET Core endpoints. The report designer for web pages is the package Majorsilence.Reporting.BrowserDesigner. Targets .NET 8 and .NET 10.</Description>
-    <PackageTags>rdl;rdlc;ssrs;reporting;report-viewer;blazor;webcomponents;cross-platform;dotnet</PackageTags>
-    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+    <Description>The ASP.NET Core server side of Majorsilence Reporting for web pages: hands out reports to the viewer in the browser and runs their queries (MapReportViewer), runs the queries of the designer in the browser (MapReportQueries), and renders reports to HTML, PDF, Excel, CSV and PowerPoint (MapRdlViewer). The viewer and the designer themselves are the packages Majorsilence.Reporting.BrowserViewer and Majorsilence.Reporting.BrowserDesigner.</Description>
+    <PackageTags>rdl;rdlc;ssrs;reporting;report-viewer;aspnetcore;cross-platform;dotnet</PackageTags>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
 

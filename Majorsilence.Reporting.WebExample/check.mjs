@@ -1,6 +1,8 @@
-// Runs the web example and, in headless Chrome, edits a report on its Designer page and saves it on the server.
+// Runs the web example and, in headless Chrome, edits a report on its Designer page and saves it on the server, and
+// shows reports on its Viewer page.
 //
 //   dotnet build/build.cs -- --target=BrowserDesigner
+//   dotnet build/build.cs -- --target=BrowserViewer
 //   dotnet build -c Release
 //   node check.mjs [--screenshot=<file.png>]
 //
@@ -11,6 +13,10 @@ import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { check, expect, sleep } from "../Examples/Hosting/Shared/browser-page.mjs";
+
+const ownReport = `<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"><Width>5in</Width>
+    <ReportParameters><ReportParameter Name="Names"><DataType>String</DataType><MultiValue>true</MultiValue></ReportParameter></ReportParameters>
+    <Body><Height>1in</Height><ReportItems><Textbox Name="T"><Width>4in</Width><Height>.3in</Height><Value>=Join(Parameters!Names.Value, " and ")</Value></Textbox></ReportItems></Body></Report>`;
 
 const folder = dirname(fileURLToPath(import.meta.url));
 const report = join(folder, "Reports", "browser-check.rdl");     // a copy: the example's own stays as it is
@@ -91,6 +97,42 @@ await check("BROWSER-EXAMPLE-CHECK", null, async page => {
             for (let y = 420; y < 560; y++) for (let x = 60; x < 780; x++) if (pixels[(y * width + x) * 4] < 60) n++;
             return n > 300;`));
         if (page.screenshotFile) await page.saveScreenshot(page.screenshotFile.replace(/(\.png)?$/, "-query.png"));
+    });
+
+    await page.step("show reports with the server's data in the viewer", async () => {
+        await send("Page.navigate", { url: site + "/Home/Viewer" });
+        const viewer = `document.querySelector("majorsilence-report-viewer")`;
+        await until("the viewer page", () => evaluate(`!!${viewer}?.shadowRoot && document.readyState === "complete"`), 30_000);
+        await evaluate(`{
+            window.requests = [];
+            const send = window.fetch;
+            window.fetch = async (url, options) => {
+                const response = await send(url, options);
+                if (String(url).startsWith("/report-viewer")) window.requests.push({ url, sent: options.body, answer: await response.clone().text() });
+                return response;
+            };
+        }`);
+        page.frame = `${viewer}?.shadowRoot?.querySelector("iframe")`;
+        const pages = () => evaluate(`${viewer}.pageCount()`);
+        await until("the named report", async () => await find("Viewer.Export") && await pages() >= 1, 90_000);
+        await evaluate(`document.getElementById("name").value = "ProductsFromDatabase"; document.getElementById("open").click()`);
+        const rows = async count => until(`${count} rows`, () => evaluate(`window.requests.some(r => r.sent && !JSON.parse(r.sent).schemaOnly
+            && JSON.parse(r.sent).report === "ProductsFromDatabase" && JSON.parse(r.answer).rows.length === ${count})`), 30_000);
+        await rows(7);
+        await evaluate(`${viewer}.loadReport("ProductsFromDatabase", { MinPrice: 100 })`);
+        await rows(2);
+        expect(!/SELECT|Data Source=/.test(await evaluate(`JSON.stringify(window.requests)`)), "the browser gets a query or connection string");
+        await sleep(1000);
+        if (page.screenshotFile) await page.saveScreenshot(page.screenshotFile.replace(/(\.png)?$/, "-viewer.png"));
+
+        const refused = await evaluate(`${viewer}.loadReport("Nothing").then(() => "", e => e.message)`);
+        expect(/no report 'Nothing'/.test(refused), `a report that is not there: ${refused}`);
+        await until("Chrome to log the 404", () => page.problems.some(p => p.includes("name=Nothing")));
+        page.problems.splice(0, page.problems.length, ...page.problems.filter(p => !p.includes("name=Nothing")));
+        expect(await evaluate(`!${viewer}.shadowRoot.querySelector("p").hidden`), "the page does not say why there is no report");
+        // The page's own report, with a parameter of several values.
+        await evaluate(`${viewer}.loadRdl(${JSON.stringify(ownReport)}, { Names: ["one", 'tw"o'] })`);
+        expect(await pages() === 1 && await evaluate(`${viewer}.shadowRoot.querySelector("p").hidden`), "the page's own report is not shown");
     });
 });
 

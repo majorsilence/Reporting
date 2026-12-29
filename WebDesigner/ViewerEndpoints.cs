@@ -261,7 +261,7 @@ public static class ViewerEndpoints
     // it escapes that folder. Strips any directory component, forces the .rdl extension, then
     // canonicalises and confirms the result sits directly in the reports folder (defence in depth
     // against '..', absolute paths, symlinks and casing tricks).
-    private static string? ResolveReportPath(string reportsFolder, string name)
+    internal static string? ResolveReportPath(string reportsFolder, string name)
     {
         var safeName = Path.GetFileName(name);
         if (string.IsNullOrEmpty(safeName))

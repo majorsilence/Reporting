@@ -1,5 +1,9 @@
+using System.Runtime.InteropServices.JavaScript;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Majorsilence.Forms;
+using Majorsilence.Reporting.Data;
 using Majorsilence.Reporting.Rdl;
 using Viewer = Majorsilence.Reporting.RdlViewer.RdlViewer;
 using Toolstrip = Majorsilence.Reporting.RdlViewer.ViewerToolstrip;
@@ -11,18 +15,114 @@ internal static class Program
     // The browser starts the app asynchronously and drives it from the page's own event loop, so there is
     // no Application.Run here. The form fills the page element with the id "out".
     // main.js passes the page's address: "?sample=parameters" shows a report that asks for a parameter,
-    // "?rows=5000" one with that many rows of data.
+    // "?rows=5000" one with that many rows of data. "--embedded" says that another page shows its own reports.
     private static async Task Main(string[] args)
     {
         try
         {
             RdlEngineConfig.RdlEngineConfigInit();
-            await Application.RunBrowserAsync(() => new ViewerForm(args.FirstOrDefault() ?? ""));
+            bool embedded = args.Contains("--embedded");
+            if (embedded)
+                RdlEngineConfig.RegisterDataProvider("Remote", connectionString => new RemoteConnection(connectionString, QueryAsync), RemoteConnection.ListTables);
+            await Application.RunBrowserAsync(() => embedded ? new EmbeddedViewerForm() : new ViewerForm(args.FirstOrDefault() ?? ""));
         }
         catch (Exception e)
         {
+            if (args.Contains("--embedded"))
+                Page.Failed(e.Message);
             Console.Error.WriteLine("HOSTING-STARTUP-FAILED: " + e);
         }
+    }
+
+    // Has the page ask its server for the data. The answer starts with "+" when it worked, or with "-" and the reason.
+    private static async Task<string> QueryAsync(string request, CancellationToken cancellation)
+    {
+        string answer = await Page.Query(request);
+        return answer.StartsWith('+') ? answer[1..] : throw new InvalidOperationException(answer[1..]);
+    }
+}
+
+/// <summary>What report-viewer.js calls, and what is called there, when another page embeds the app.</summary>
+internal static partial class Page
+{
+    private const string ReportsFolder = "/reports", DataFolder = "/data";
+
+    internal static Viewer Viewer { get; set; }
+
+    /// <summary>Shows a report the server has (the answer of MapReportViewer), or RDL of the page's own.</summary>
+    /// <param name="answer">JSON: name, rdl, subreports (RDL by name), user.</param>
+    /// <param name="parameters">JSON: the values of report parameters, as text.</param>
+    [JSExport]
+    internal static async Task ShowReport(string answer, string parameters)
+    {
+        if (Viewer == null)
+            throw new InvalidOperationException("The viewer has not started.");
+        using JsonDocument report = JsonDocument.Parse(answer);
+        string rdl = report.RootElement.GetProperty("rdl").GetString() ?? "";
+        if (XDocument.Parse(rdl).Root?.Name.LocalName != "Report")
+            throw new ArgumentException("This is not a report: its root element is not <Report>.");
+
+        Directory.CreateDirectory(ReportsFolder);
+        if (report.RootElement.TryGetProperty("subreports", out JsonElement subreports))
+        {
+            foreach (JsonProperty subreport in subreports.EnumerateObject())
+            {
+                // Where the report engine looks for them.
+                string file = Path.Combine(ReportsFolder, subreport.Name);
+                if (!Path.HasExtension(file))
+                    file += ".rdl";
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllText(file, subreport.Value.GetString());
+            }
+        }
+        Viewer.Folder = ReportsFolder;
+        Viewer.ReportName = report.RootElement.TryGetProperty("name", out JsonElement name) ? name.GetString() : null;
+        Viewer.UserID = report.RootElement.TryGetProperty("user", out JsonElement user) ? user.GetString() : "";
+
+        // Both before anything loads: the report asks for its data once, with these parameters.
+        Viewer.SourceRdlNoLoad = rdl;
+        using (JsonDocument values = JsonDocument.Parse(parameters))
+            Viewer.SetReportParameters(values.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()));
+        await Viewer.EnsureRendered();
+    }
+
+    /// <summary>Gives reports a data file, which their connection string names: "file=/data/items.json".</summary>
+    [JSExport]
+    internal static void AddDataFile(string name, string content)
+    {
+        Directory.CreateDirectory(DataFolder);
+        File.WriteAllText(Path.Combine(DataFolder, Path.GetFileName(name)), content);
+    }
+
+    /// <summary>Runs the report again, with new data.</summary>
+    [JSExport]
+    internal static Task Refresh() => Viewer?.Rebuild() ?? Task.CompletedTask;
+
+    [JSExport]
+    internal static int PageCount() => Viewer?.PageCount ?? 0;
+
+    [JSImport("started", "embedder")]
+    internal static partial void Started();
+
+    [JSImport("failed", "embedder")]
+    internal static partial void Failed(string message);
+
+    [JSImport("query", "embedder")]
+    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+    internal static partial Task<string> Query(string request);
+}
+
+// The viewer in a page that says which report it shows: see wwwroot/report-viewer.js.
+internal sealed class EmbeddedViewerForm : Form
+{
+    public EmbeddedViewerForm()
+    {
+        Text = "Report viewer";
+        var viewer = new Viewer { Dock = DockStyle.Fill };
+        Controls.Add(viewer);
+        Controls.Add(new Toolstrip(viewer) { Dock = DockStyle.Top });
+        Page.Viewer = viewer;
+        Shown += (sender, e) => Page.Started();
     }
 }
 

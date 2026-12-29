@@ -1,6 +1,9 @@
+@inject IWebHostEnvironment Environment
 @{
     ViewData["Title"] = "Report Viewer";
     Layout = null;
+    // Always there when it comes from the package. This example takes it from the source tree, where it has to be built first.
+    bool published = Environment.WebRootFileProvider.GetFileInfo("_content/Majorsilence.Reporting.BrowserViewer/report-viewer.js").Exists;
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -9,19 +12,34 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Report Viewer</title>
   <style>
-    html, body { margin: 0; padding: 0; height: 100%; }
-    report-viewer { display: block; width: 100%; height: 100vh; }
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; font-family: sans-serif; }
+    header { padding: 8px; }
+    majorsilence-report-viewer { flex: 1; min-height: 0; }
   </style>
 </head>
 <body>
-  <report-viewer
-    render-endpoint="/rdl-viewer/render"
-    parameters-endpoint="/rdl-viewer/parameters"
-    report-name="SimpleSalesReport">
-  </report-viewer>
+@if (!published)
+{
+  <header>
+    <p>The viewer has not been built. From the root of the repository, run this, which also installs the .NET workloads it needs:</p>
+    <pre>dotnet build/build.cs -- --target=BrowserViewer</pre>
+    <p>Then build and start this example again.</p>
+  </header>
+}
+else
+{
+  <header>
+    <label>Report <input id="name" value="SimpleSalesReport"></label>
+    <button id="open">Open</button>
+  </header>
+  <majorsilence-report-viewer id="viewer" report-name="SimpleSalesReport"></majorsilence-report-viewer>
 
-  <script type="module"
-    src="/_content/Majorsilence.Reporting.WebDesigner/rdl-viewer/rdl-viewer.js">
+  <script type="module" src="/_content/Majorsilence.Reporting.BrowserViewer/report-viewer.js"></script>
+  <script type="module">
+    document.getElementById('open').addEventListener('click', () => {
+      document.getElementById('viewer').setAttribute('report-name', document.getElementById('name').value);
+    });
   </script>
+}
 </body>
 </html>

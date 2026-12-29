@@ -53,6 +53,10 @@ namespace Majorsilence.Reporting.RdlViewer
         }
 
         public NeedPassword GetDataSourceReferencePassword = null;
+
+        /// <summary>Who the report is for, which it shows and uses as <c>User!UserID</c>. The user of this computer when null.</summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public string UserID { get; set; }
         /// <summary>
         /// File name to use
         /// </summary>
@@ -1661,6 +1665,8 @@ namespace Majorsilence.Reporting.RdlViewer
             _PageHeight = r.PageHeightPoints;
             _ReportDescription = r.Description;
             _ReportAuthor = r.Author;
+            if (UserID != null)
+                r.UserID = UserID;
             // A report given to SetReport can be loaded more than once; forward each request once.
             DetachSubreportHandler();
             r.SubreportDataRetrieval += r_SubreportDataRetrieval;

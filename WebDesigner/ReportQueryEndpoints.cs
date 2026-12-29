@@ -27,6 +27,12 @@ public sealed class ReportQueryConnection
 
     /// <summary>The authorization policy a user has to meet for this connection. Without one, whoever is signed in may use it.</summary>
     public string? Policy { get; set; }
+
+    /// <summary>
+    /// Whether the reports of <see cref="ReportViewerEndpoints.MapReportViewer"/> can show data of this connection to users who do
+    /// not meet <see cref="Policy"/>. Whoever can save a report on the server can then read with this connection too.
+    /// </summary>
+    public bool OpenToReports { get; set; }
 }
 
 public sealed class ReportQueryOptions
@@ -82,6 +88,8 @@ public static class ReportQueryEndpoints
         {
             using JsonDocument json = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
             query = RemoteQuery.Parse(json.RootElement);
+            if (query.Report != null || query.Parameters.Exists(p => p.Value is object?[]))
+                throw new FormatException("it is for MapReportViewer.");
         }
         catch (Exception e) when (e is JsonException or FormatException)
         {
@@ -187,7 +195,7 @@ public static class ReportQueryEndpoints
     }
 
     // SQLite decides the type value by value: a column that starts with whole numbers can go on with fractions or text.
-    private static Type Holding(Type column, object? value)
+    internal static Type Holding(Type column, object? value)
     {
         if (value is null or DBNull || value.GetType() == column)
             return column;
