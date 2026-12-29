@@ -189,7 +189,7 @@ namespace Majorsilence.Reporting.Rdl
                 return;
             using var ms = new MemoryStream();
             await cb.SaveAsync(report, ms, ImageFormat.Png).ConfigureAwait(false);
-            excelBuilder.AddImage(c, ms.ToArray());
+            await excelBuilder.AddImage(c, ms.ToArray(), row).ConfigureAwait(false);
         }
 
         public async Task Image(Image i, Row r, string mimeType, Stream ioin)
@@ -202,7 +202,7 @@ namespace Majorsilence.Reporting.Rdl
                     await ioin.CopyToAsync(ms).ConfigureAwait(false);
                     data = ms.ToArray();
                 }
-                excelBuilder.AddImage(i, data);
+                await excelBuilder.AddImage(i, data, r).ConfigureAwait(false);
             }
         }
 

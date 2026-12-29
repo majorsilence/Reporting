@@ -190,7 +190,7 @@ namespace Majorsilence.Reporting.Rdl
                     await ioin.CopyToAsync(ms).ConfigureAwait(false);
                     data = ms.ToArray();
                 }
-                excelBuilder.AddImage(i, data);
+                await excelBuilder.AddImage(i, data, r).ConfigureAwait(false);
             }
         }
 
