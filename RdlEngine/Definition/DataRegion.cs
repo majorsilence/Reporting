@@ -367,12 +367,22 @@ namespace Majorsilence.Reporting.Rdl
 				return new Rows(rpt, mce.Data);
 			}
 			if (g == null)
-				return null;
+			{
+				// A List without a Grouping, or a 2008 details group read as one, repeats for each
+				// record, and that record is the scope of what it holds. RDL 2005 asks for a Grouping
+				// in a List that holds data regions; without one they print the record too. A region
+				// that names another dataset has no rows of it here.
+				return NamesAnotherDataSet ? null : Rows.CreateFromRow(rpt, row);
+			}
 
 			GroupEntry ge = row.R.CurrentGroups[g.GetIndex(rpt)];
 
 			return new Rows(rpt, row.R, ge.StartRow, ge.EndRow, null);
 		}
+
+		// A nested region has the dataset of the region around it, whatever its DataSetName.
+		private bool NamesAnotherDataSet =>
+			_DataSetName != null && OwnerReport.DataSetsDefn?[_DataSetName] != _DataSetDefn;
 
 		internal void DataRegionFinish()
 		{
