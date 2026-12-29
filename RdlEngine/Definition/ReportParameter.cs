@@ -149,7 +149,8 @@ namespace Majorsilence.Reporting.Rdl
 				return null;
 				
 			object[] result = await _DefaultValue.GetValue(rpt).ConfigureAwait(false);
-			if (result == null)
+			// A query that returns no row, or a null in its first row, gives no value
+			if (result == null || result.Length == 0 || result[0] is null or DBNull)
 				return null;
 			object v = result[0];
 			if (v is String && _NumericType)
