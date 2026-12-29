@@ -259,10 +259,10 @@ namespace Majorsilence.Reporting.Rdl
 					lt == TypeCode.Decimal);
                 bool bInt32 = (rt == TypeCode.Int32 &&
                     lt == TypeCode.Int32);
-				bool bString = (rt == TypeCode.String ||
-					lt == TypeCode.String);
 				bool bObject = (rt == TypeCode.Object ||
 					lt == TypeCode.Object);
+				bool bString = !bObject && (rt == TypeCode.String ||
+					lt == TypeCode.String);
 
 				switch(t)
 				{
@@ -272,12 +272,12 @@ namespace Majorsilence.Reporting.Rdl
 					case TokenTypes.PLUS:
                         if (bDecimal)
                             result = new FunctionPlusDecimal(lhs, rhs);
+                        else if (bObject)
+                            result = new FunctionPlusDynamic(lhs, rhs);
                         else if (bString)
                             result = new FunctionPlusString(lhs, rhs);
                         else if (bInt32)
                             result = new FunctionPlusInt32(lhs, rhs);
-                        else if (bObject)
-                            result = new FunctionPlusDynamic(lhs, rhs);
                         else
                             result = new FunctionPlus(lhs, rhs);
 						break;
@@ -1926,6 +1926,8 @@ namespace Majorsilence.Reporting.Rdl
 		// annotated any further.
 		[UnconditionalSuppressMessage("Trimming", "IL2072",
 			Justification = "See comment above: unannotated types only come from runtime-loaded assemblies.")]
+		[UnconditionalSuppressMessage("Trimming", "IL2075",
+			Justification = "Only the built-in system types in ResolveMethodCall's switch reach this lookup.")]
 		private IExpr ResolveMethodCall(string fullname, IExpr[] args)
 		{
 			string cls, method;
@@ -2057,6 +2059,19 @@ namespace Majorsilence.Reporting.Rdl
 					mInfo = fallback;
 				}
 			}
+            if (mInfo == null && cType != null && syscls != null
+                && Array.IndexOf(argTypes, typeof(object)) >= 0)
+            {
+                // A runtime-typed argument (for example IIf of two numeric types) has no
+                // parse-time overload. Let FunctionSystem resolve the overload from the
+                // value's type when it evaluates.
+                foreach (MethodInfo candidate in cType.GetMethods(BindingFlags.IgnoreCase | BindingFlags.Public | BindingFlags.Static))
+                {
+                    if (string.Equals(candidate.Name, method, StringComparison.OrdinalIgnoreCase)
+                        && candidate.GetParameters().Length == argTypes.Length)
+                        return new FunctionSystem(syscls, method, args, TypeCode.Object);
+                }
+            }
             if (mInfo == null)
             {
                 string err;

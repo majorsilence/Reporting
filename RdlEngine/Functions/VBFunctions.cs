@@ -1346,15 +1346,19 @@ namespace Majorsilence.Reporting.Rdl
             return FormatCurrency(value, 2);
         }
 
-		private static int Digits(object digits)
+		private static int Digits(object digits, int defaultDigits)
 		{
 			int count = (int)Convert.ToDouble(digits);
-			return count < 0 ? 2 : count;
+			if (count == -1)
+				return defaultDigits;
+			if (count < -1)
+				throw new ArgumentException("The number of digits must be -1 or greater.", nameof(digits));
+			return count;
 		}
 
         static public string FormatCurrency(object value, object digits)
         {
-            return EmptyNumber.Is(value) ? "" : Style.FormatDouble(Convert.ToDouble(value), "C" + Digits(digits), System.Globalization.CultureInfo.CurrentCulture);
+			return EmptyNumber.Is(value) ? "" : Style.FormatDouble(Convert.ToDouble(value), "C" + Digits(digits, System.Globalization.CultureInfo.CurrentCulture.NumberFormat.CurrencyDecimalDigits), System.Globalization.CultureInfo.CurrentCulture);
         }
 
         /// <summary>VB FormatNumber.</summary>

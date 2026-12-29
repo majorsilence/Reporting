@@ -2,6 +2,7 @@
 using Majorsilence.Reporting.Rdl;
 using NUnit.Framework;
 using System.Data;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -24,6 +25,20 @@ namespace ReportTests
 
         [OneTimeSetUp]
         public void Init() => RdlEngineConfig.RdlEngineConfigInit();
+
+        [Test]
+        public void CurrencyFormattingSeparators_AreDistinctFromNumberFormatting()
+        {
+            var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            culture.NumberFormat.NumberDecimalSeparator = ".";
+            culture.NumberFormat.NumberGroupSeparator = ",";
+            culture.NumberFormat.CurrencyDecimalSeparator = ",";
+            culture.NumberFormat.CurrencyGroupSeparator = ".";
+            culture.NumberFormat.CurrencySymbol = "$";
+
+            Assert.That(NumericText.RemoveFormatting("$1.234,56", culture.NumberFormat), Is.EqualTo("1234.56"));
+            Assert.That(NumericText.RemoveFormatting("1.25", culture.NumberFormat), Is.EqualTo("1.25"));
+        }
 
         private static string Report(params string[] expressions)
         {

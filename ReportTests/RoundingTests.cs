@@ -15,6 +15,7 @@ namespace ReportTests
     /// </summary>
     [TestFixture(true)]
     [TestFixture(false)]
+    [SetCulture("en-US")]
     public class RoundingTests
     {
         private const string Ns2008 = "http://schemas.microsoft.com/sqlserver/reporting/2008/01/reportdefinition";
@@ -88,6 +89,25 @@ namespace ReportTests
             }));
             Assert.That(texts[10], Is.EqualTo((1e30).ToString("N0", CultureInfo.GetCultureInfo("en-US"))),
                 "a double outside decimal range keeps the double formatting path");
+        }
+
+        [Test]
+        public void HighPrecisionFormat_PreservesDoublePrecision()
+        {
+            var ci = CultureInfo.GetCultureInfo("en-US");
+            Assert.That(Style.FormatDouble(0.1, "F20", ci), Is.EqualTo(0.1.ToString("F20", ci)));
+        }
+
+        [Test]
+        public void NegativeDigitSentinel_UsesCultureDefaultPrecision()
+        {
+            var ci = CultureInfo.CurrentCulture;
+            Assert.That(VBFunctions.FormatNumber(1234.5, -1),
+                Is.EqualTo(1234.5.ToString("N" + ci.NumberFormat.NumberDecimalDigits, ci)));
+            Assert.That(VBFunctions.FormatPercent(0.125, -1),
+                Is.EqualTo((0.125).ToString("P" + ci.NumberFormat.NumberDecimalDigits, ci)));
+            Assert.That(VBFunctions.FormatCurrency(2.5, -1),
+                Is.EqualTo(2.5.ToString("C" + ci.NumberFormat.CurrencyDecimalDigits, ci)));
         }
     }
 }

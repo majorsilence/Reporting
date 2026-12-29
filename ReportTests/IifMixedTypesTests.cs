@@ -40,6 +40,7 @@ namespace ReportTests
     <Fields>
       <Field Name=""Qty""><DataField>Qty</DataField></Field>
       <Field Name=""Amount""><DataField>Amount</DataField></Field>
+      <Field Name=""Extra""><DataField>Extra</DataField><TypeName>System.Object</TypeName></Field>
     </Fields>
   </DataSet></DataSets>
   <Body><Height>10cm</Height><ReportItems>
@@ -65,6 +66,11 @@ namespace ReportTests
             <TablixCell><CellContents>{cellB}</CellContents></TablixCell>
           </TablixCells></TablixRow>";
 
+        private static string OneCellRow(string cell) => $@"
+          <TablixRow><Height>0.6cm</Height><TablixCells>
+            <TablixCell><CellContents>{cell}</CellContents></TablixCell>
+          </TablixCells></TablixRow>";
+
         private static string TwoColumnReport() => Report(
             "<TablixColumn><Width>5cm</Width></TablixColumn><TablixColumn><Width>5cm</Width></TablixColumn>",
             Rows(
@@ -77,30 +83,60 @@ namespace ReportTests
               {Textbox("A", "=IIf(Fields!Qty.Value = 9, 0, \"text\") &amp; \"!\"")}
             </CellContents></TablixCell></TablixCells></TablixRow>");
 
-        private async Task<Report> Load(string rdl)
+        private async Task<Report> Load(string rdl, DataTable data = null)
         {
             var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true, NativeTablix = _native }.Parse();
             Assert.That(report.ErrorMaxSeverity, Is.LessThanOrEqualTo(4),
                 string.Join(" | ", report.ErrorItems?.Cast<object>() ?? Enumerable.Empty<object>()));
-            var data = new DataTable("Data");
-            data.Columns.Add("Qty", typeof(int));
-            data.Columns.Add("Amount", typeof(decimal));
-            data.Rows.Add(1, 10.5m);
-            data.Rows.Add(2, 21m);
-            data.Rows.Add(3, 31.5m);
-            data.Rows.Add(4, 42m);
+            if (data == null)
+            {
+                data = new DataTable("Data");
+                data.Columns.Add("Qty", typeof(int));
+                data.Columns.Add("Amount", typeof(decimal));
+                data.Columns.Add("Extra", typeof(object));
+                data.Rows.Add(1, 10.5m, 2);
+                data.Rows.Add(2, 21m, 2);
+                data.Rows.Add(3, 31.5m, 2);
+                data.Rows.Add(4, 42m, 2);
+            }
             await report.DataSets["Data"].SetData(data);
             await report.RunGetData(null);
             return report;
         }
 
-        private async Task<string[]> Texts(string rdl)
+        private async Task<string[]> Texts(string rdl, DataTable data = null)
         {
-            using var report = await Load(rdl);
+            using var report = await Load(rdl, data);
             var pages = await report.BuildPages();
             return pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageText>()
                 .OrderBy(t => t.Y).ThenBy(t => t.X)
                 .Select(t => t.Text).Where(t => !string.IsNullOrEmpty(t)).ToArray();
+        }
+
+        [Test]
+        public async Task AnObjectFieldAndMixedIif_UseTheRuntimeValues()
+        {
+            var lines = await Texts(Report(
+                "<TablixColumn><Width>5cm</Width></TablixColumn><TablixColumn><Width>5cm</Width></TablixColumn>",
+                Rows(
+                    Textbox("A", "=Fields!Extra.Value + \"1\""),
+                    Textbox("B", "=Math.Abs(IIf(Fields!Qty.Value = 1, -2, 2.5))"))));
+            Assert.That(lines, Is.EqualTo(new[] { "3", "2", "3", "2.5", "3", "2.5", "3", "2.5" }));
+        }
+
+        [Test]
+        public async Task SumOfAnIif_KeepsTheWiderNumericType()
+        {
+            var data = new DataTable("Data");
+            data.Columns.Add("Qty", typeof(int));
+            data.Columns.Add("Amount", typeof(decimal));
+            data.Columns.Add("Extra", typeof(object));
+            data.Rows.Add(0, 0m, 2);
+            data.Rows.Add(1, 1.5m, 2);
+            var lines = await Texts(Report(
+                "<TablixColumn><Width>10cm</Width></TablixColumn>",
+                OneCellRow(Textbox("A", "=Sum(IIf(Fields!Qty.Value = 0, 0, Fields!Amount.Value), \"Data\")"))), data);
+            Assert.That(lines, Is.EqualTo(new[] { "1.5", "1.5" }));
         }
 
         [Test]

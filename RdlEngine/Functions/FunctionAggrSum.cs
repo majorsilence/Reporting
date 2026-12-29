@@ -198,21 +198,19 @@ namespace Majorsilence.Reporting.Rdl
 
 		private static object AddObjects(object a, object b)
 		{
-			return Type.GetTypeCode(a.GetType()) switch
-			{
-				TypeCode.Int32   => Convert.ToInt32(a) + Convert.ToInt32(b),
-				TypeCode.Int64   => Convert.ToInt64(a) + Convert.ToInt64(b),
-				TypeCode.Double  => Convert.ToDouble(a) + Convert.ToDouble(b),
-				TypeCode.Decimal => Convert.ToDecimal(a) + Convert.ToDecimal(b),
-				TypeCode.Single  => Convert.ToSingle(a) + Convert.ToSingle(b),
-				TypeCode.Int16   => Convert.ToInt16(a) + Convert.ToInt16(b),
-				TypeCode.UInt32  => Convert.ToUInt32(a) + Convert.ToUInt32(b),
-				TypeCode.UInt64  => Convert.ToUInt64(a) + Convert.ToUInt64(b),
-				TypeCode.UInt16  => Convert.ToUInt16(a) + Convert.ToUInt16(b),
-				TypeCode.Byte    => Convert.ToByte(a) + Convert.ToByte(b),
-				TypeCode.SByte   => Convert.ToSByte(a) + Convert.ToSByte(b),
-				_ => Convert.ToDouble(a) + Convert.ToDouble(b),
-			};
+			TypeCode ta = Type.GetTypeCode(a.GetType());
+			TypeCode tb = Type.GetTypeCode(b.GetType());
+			if (ta == TypeCode.Decimal || tb == TypeCode.Decimal)
+				return Convert.ToDecimal(a) + Convert.ToDecimal(b);
+			if (ta == TypeCode.Double || tb == TypeCode.Double || ta == TypeCode.Single || tb == TypeCode.Single)
+				return Convert.ToDouble(a) + Convert.ToDouble(b);
+			if (ta == TypeCode.UInt64 || tb == TypeCode.UInt64)
+				return Convert.ToDecimal(a) + Convert.ToDecimal(b);
+			if (ta == TypeCode.Int64 || tb == TypeCode.Int64)
+				return Convert.ToInt64(a) + Convert.ToInt64(b);
+			if (ta == TypeCode.UInt32 || tb == TypeCode.UInt32)
+				return Convert.ToInt64(a) + Convert.ToInt64(b);
+			return Convert.ToInt32(a) + Convert.ToInt32(b);
 		}
 	}
 }

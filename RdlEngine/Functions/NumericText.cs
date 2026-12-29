@@ -58,12 +58,19 @@ namespace Majorsilence.Reporting.Rdl
                 negative = true;
                 value = value.Remove(close, 1).Remove(open, 1);
             }
-			if (!string.IsNullOrEmpty(nfi.CurrencySymbol))
+			bool currency = !string.IsNullOrEmpty(nfi.CurrencySymbol)
+				&& value.IndexOf(nfi.CurrencySymbol, StringComparison.Ordinal) >= 0;
+			if (currency)
+			{
 				value = value.Replace(nfi.CurrencySymbol, "");
-			if (!string.IsNullOrEmpty(nfi.CurrencyGroupSeparator)
-				&& nfi.CurrencyGroupSeparator != nfi.NumberDecimalSeparator)
-				value = value.Replace(nfi.CurrencyGroupSeparator, "");
-			if (!string.IsNullOrEmpty(nfi.NumberGroupSeparator)
+				if (!string.IsNullOrEmpty(nfi.CurrencyGroupSeparator)
+					&& nfi.CurrencyGroupSeparator != nfi.CurrencyDecimalSeparator)
+					value = value.Replace(nfi.CurrencyGroupSeparator, "");
+				if (!string.IsNullOrEmpty(nfi.CurrencyDecimalSeparator)
+					&& nfi.CurrencyDecimalSeparator != nfi.NumberDecimalSeparator)
+					value = value.Replace(nfi.CurrencyDecimalSeparator, nfi.NumberDecimalSeparator);
+			}
+			else if (!string.IsNullOrEmpty(nfi.NumberGroupSeparator)
 				&& nfi.NumberGroupSeparator != nfi.NumberDecimalSeparator)
 				value = value.Replace(nfi.NumberGroupSeparator, "");
 

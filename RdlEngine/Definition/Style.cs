@@ -1500,7 +1500,9 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			if (string.IsNullOrEmpty(format) || double.IsNaN(value) || double.IsInfinity(value))
 				return false;
-			switch (char.ToUpperInvariant(format[0]))
+			string trimmed = format.Trim();
+			char spec = char.ToUpperInvariant(trimmed[0]);
+			switch (spec)
 			{
 				case 'E':
 				case 'G':
@@ -1509,8 +1511,19 @@ namespace Majorsilence.Reporting.Rdl
 				case 'B':
 				case 'D':
 					return false;
-				default:
+				case 'N':
+				case 'F':
+				case 'C':
+				case 'P':
+					if (trimmed.Length > 1 && int.TryParse(trimmed.Substring(1), out int precision) && precision > 15)
+						return false;
 					return true;
+				default:
+					int placeholders = 0;
+					foreach (char c in trimmed)
+						if (c == '0' || c == '#')
+							placeholders++;
+					return placeholders <= 15;
 			}
 		}
 

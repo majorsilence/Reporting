@@ -38,10 +38,29 @@ namespace Majorsilence.Reporting.Rdl
             if (left is string ls && right is string rs)
                 return ls + rs;
 
+            // A non-primitive object (RunningValue's list, for example) has no numeric value;
+            // the string form of each operand is what + joins.
+            if (IsNonPrimitive(left) || IsNonPrimitive(right))
+                return await _lhs.EvaluateString(rpt, row).ConfigureAwait(false)
+                    + await _rhs.EvaluateString(rpt, row).ConfigureAwait(false);
+
             CultureInfo culture = await NumericText.GetCulture(rpt, row).ConfigureAwait(false);
-            if (left is decimal || right is decimal)
-                return ToDecimal(left, culture) + ToDecimal(right, culture);
-            return ToDouble(left, culture) + ToDouble(right, culture);
+            try
+            {
+                if (left is decimal || right is decimal)
+                    return ToDecimal(left, culture) + ToDecimal(right, culture);
+                return ToDouble(left, culture) + ToDouble(right, culture);
+            }
+            catch (Exception ex) when (ex is FormatException || ex is InvalidCastException)
+            {
+                return await _lhs.EvaluateString(rpt, row).ConfigureAwait(false)
+                    + await _rhs.EvaluateString(rpt, row).ConfigureAwait(false);
+            }
+        }
+
+        private static bool IsNonPrimitive(object value)
+        {
+            return value != null && value is not DBNull && value is not IConvertible;
         }
 
         private static double ToDouble(object value, CultureInfo culture)
