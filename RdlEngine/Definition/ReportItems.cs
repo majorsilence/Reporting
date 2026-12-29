@@ -208,8 +208,6 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				pgs.Container = around;
 			}
-			}
-			return;
 		}
 
 		// What the items draw goes over the box of the rectangle or list they are in, and with it.
