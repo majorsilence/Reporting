@@ -1527,6 +1527,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		private static string FormatVbNumber(object value, string format, System.Globalization.CultureInfo culture)
 		{
+			if (value is bool b) return (b ? -1 : 0).ToString(format, culture);
 			if (value is decimal dec) return dec.ToString(format, culture);
 			if (value is long or int or short or byte or sbyte or ushort or uint or ulong)
 				return ((IFormattable)value).ToString(format, culture);

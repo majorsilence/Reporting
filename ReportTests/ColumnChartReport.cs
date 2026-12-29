@@ -15,7 +15,7 @@ namespace ReportTests
         internal const string NoOutline = "<Style><BorderStyle><Default>None</Default></BorderStyle></Style>";
         internal const string WholePlot = "<PlotArea><Bounds>10% 10% 90% 90%</Bounds></PlotArea>";
 
-        private static string Report(string chartParts, string dataPointParts, string seriesParts) => $@"<?xml version=""1.0"" encoding=""utf-8""?>
+        private static string Report(string chartParts, string dataPointParts, string seriesParts, string categoryParts = "") => $@"<?xml version=""1.0"" encoding=""utf-8""?>
 <Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
   <PageWidth>8.5in</PageWidth><PageHeight>11in</PageHeight>
   <Width>7.5in</Width>
@@ -33,7 +33,7 @@ namespace ReportTests
       <DataSetName>Data</DataSetName><Type>Column</Type>
       <Palette>Custom</Palette><CustomPaletteColors><CustomPaletteColor>#FF0000</CustomPaletteColor><CustomPaletteColor>#0000FF</CustomPaletteColor><CustomPaletteColor>#00FF00</CustomPaletteColor></CustomPaletteColors>
       <CategoryGroupings><CategoryGrouping><DynamicCategories>
-        <Grouping Name=""ByC""><GroupExpressions><GroupExpression>=Fields!C.Value</GroupExpression></GroupExpressions></Grouping>
+        <Grouping Name=""ByC""><GroupExpressions><GroupExpression>=Fields!C.Value</GroupExpression></GroupExpressions>{categoryParts}</Grouping>
         <Label>=Fields!C.Value</Label>
       </DynamicCategories></CategoryGrouping></CategoryGroupings>
       <SeriesGroupings><SeriesGrouping><DynamicSeries>
@@ -47,10 +47,10 @@ namespace ReportTests
 </Report>";
 
         internal static async Task<SkiaSharp.SKBitmap> Draw((string C, string S, double V)[] rows, string chartParts,
-            string dataPointParts = NoOutline, string seriesParts = "")
+            string dataPointParts = NoOutline, string seriesParts = "", string categoryParts = "")
         {
             RdlEngineConfig.RdlEngineConfigInit();
-            var report = await new RDLParser(Report(chartParts, dataPointParts, seriesParts)).Parse();
+            var report = await new RDLParser(Report(chartParts, dataPointParts, seriesParts, categoryParts)).Parse();
             Assert.That(report.ErrorItems?.Cast<string>().Where(e => e.Contains("nknown")) ?? Enumerable.Empty<string>(), Is.Empty);
             Assert.That(report.ErrorMaxSeverity, Is.LessThanOrEqualTo(4));
             var data = new System.Data.DataTable();

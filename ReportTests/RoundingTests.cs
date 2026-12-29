@@ -132,6 +132,7 @@ namespace ReportTests
                 Is.EqualTo("9,007,199,254,740,993"));
             Assert.That(VBFunctions.FormatNumber(9007199254740993L, 0),
                 Is.EqualTo("9,007,199,254,740,993"));
+            Assert.That(VBFunctions.FormatNumber(true, 0), Is.EqualTo("-1"));
             Assert.That(VBFunctions.FormatNumber(null), Is.EqualTo(""));
             Assert.That(VBFunctions.FormatPercent(null), Is.EqualTo(""));
             var ci = CultureInfo.GetCultureInfo("en-US");
