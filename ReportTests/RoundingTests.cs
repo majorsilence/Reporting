@@ -109,6 +109,30 @@ namespace ReportTests
             Assert.That(VBFunctions.FormatCurrency(2.5, -1),
                 Is.EqualTo(2.5.ToString("C" + ci.NumberFormat.CurrencyDecimalDigits, ci)));
         }
+
+        [Test]
+        public void OneArgumentFormat_UsesCultureDefaultPrecisionAndKeepsDecimal()
+        {
+            var saved = CultureInfo.CurrentCulture;
+            var culture = (CultureInfo)saved.Clone();
+            culture.NumberFormat.NumberDecimalDigits = 3;
+            try
+            {
+                CultureInfo.CurrentCulture = culture;
+                Assert.That(VBFunctions.FormatNumber(1234.5),
+                    Is.EqualTo(1234.5.ToString("N3", culture)));
+                Assert.That(VBFunctions.FormatPercent(0.125),
+                    Is.EqualTo((0.125).ToString("P3", culture)));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = saved;
+            }
+            Assert.That(VBFunctions.FormatNumber(9007199254740993m, 0),
+                Is.EqualTo("9,007,199,254,740,993"));
+            var ci = CultureInfo.GetCultureInfo("en-US");
+            Assert.That(Style.FormatDouble(1.25, " ", ci), Is.EqualTo(1.25.ToString(" ", ci)));
+        }
     }
 }
 #endif

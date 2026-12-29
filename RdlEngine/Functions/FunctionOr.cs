@@ -44,9 +44,7 @@ namespace Majorsilence.Reporting.Rdl
 			else if (bRightConst)
 			{
 				bool b = await _rhs.EvaluateBoolean(null, null).ConfigureAwait(false);
-				if (b)
-					return new ConstantBoolean(true);
-				else if (_lhs.GetTypeCode() == TypeCode.Boolean)
+				if (!b && _lhs.GetTypeCode() == TypeCode.Boolean)
 					return _lhs;
 			}
 			else if (bLeftConst)

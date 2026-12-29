@@ -80,6 +80,9 @@ namespace Majorsilence.Reporting.Rdl
 			    string.Equals(_Cls, typeof(VBFunctions).FullName, StringComparison.Ordinal) &&
 			    string.Equals(_Func, "CStr", StringComparison.OrdinalIgnoreCase))
 				return ValueText.ToString(argResults[0], await ValueText.GetCulture(rpt, row).ConfigureAwait(false));
+			if (_Cls == "System.Convert" && _Func == "ToString" && argResults.Length == 1
+				&& (argResults[0] is double || argResults[0] is decimal))
+				return Convert.ToString(argResults[0], await ValueText.GetCulture(rpt, row).ConfigureAwait(false));
 			Type[] argTypes;
             if (bNull)
             {

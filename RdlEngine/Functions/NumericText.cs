@@ -51,29 +51,35 @@ namespace Majorsilence.Reporting.Rdl
                 return value;
 
             bool negative = false;
-            int open = value.IndexOf('(');
-            int close = value.LastIndexOf(')');
-            if (open >= 0 && close > open)
+            bool currency = !string.IsNullOrEmpty(nfi.CurrencySymbol)
+                && value.IndexOf(nfi.CurrencySymbol, StringComparison.Ordinal) >= 0;
+            if (currency)
             {
-                negative = true;
-                value = value.Remove(close, 1).Remove(open, 1);
+                value = value.Replace(nfi.CurrencySymbol, "");
+                if (!string.IsNullOrEmpty(nfi.CurrencyGroupSeparator)
+                    && nfi.CurrencyGroupSeparator != nfi.CurrencyDecimalSeparator)
+                    value = value.Replace(nfi.CurrencyGroupSeparator, "");
+                if (!string.IsNullOrEmpty(nfi.CurrencyDecimalSeparator)
+                    && nfi.CurrencyDecimalSeparator != nfi.NumberDecimalSeparator)
+                    value = value.Replace(nfi.CurrencyDecimalSeparator, nfi.NumberDecimalSeparator);
             }
-			bool currency = !string.IsNullOrEmpty(nfi.CurrencySymbol)
-				&& value.IndexOf(nfi.CurrencySymbol, StringComparison.Ordinal) >= 0;
-			if (currency)
-			{
-				value = value.Replace(nfi.CurrencySymbol, "");
-				if (!string.IsNullOrEmpty(nfi.CurrencyGroupSeparator)
-					&& nfi.CurrencyGroupSeparator != nfi.CurrencyDecimalSeparator)
-					value = value.Replace(nfi.CurrencyGroupSeparator, "");
-				if (!string.IsNullOrEmpty(nfi.CurrencyDecimalSeparator)
-					&& nfi.CurrencyDecimalSeparator != nfi.NumberDecimalSeparator)
-					value = value.Replace(nfi.CurrencyDecimalSeparator, nfi.NumberDecimalSeparator);
-			}
-			else if (!string.IsNullOrEmpty(nfi.NumberGroupSeparator)
-				&& nfi.NumberGroupSeparator != nfi.NumberDecimalSeparator)
-				value = value.Replace(nfi.NumberGroupSeparator, "");
+            else if (!string.IsNullOrEmpty(nfi.NumberGroupSeparator)
+                && nfi.NumberGroupSeparator != nfi.NumberDecimalSeparator)
+                value = value.Replace(nfi.NumberGroupSeparator, "");
 
+            value = value.Trim();
+            if (value.IndexOf('(') >= 0 || value.IndexOf(')') >= 0)
+            {
+                if (value.Length >= 2 && value[0] == '(' && value[value.Length - 1] == ')')
+                {
+                    string inner = value.Substring(1, value.Length - 2);
+                    if (inner.IndexOf('(') < 0 && inner.IndexOf(')') < 0)
+                    {
+                        negative = true;
+                        value = inner.Trim();
+                    }
+                }
+            }
 
             if (negative)
             {

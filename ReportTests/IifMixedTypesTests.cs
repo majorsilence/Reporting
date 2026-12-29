@@ -140,6 +140,36 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task SumOfNumericStrings_KeepsFraction()
+        {
+            var data = new DataTable("Data");
+            data.Columns.Add("Qty", typeof(int));
+            data.Columns.Add("Amount", typeof(decimal));
+            data.Columns.Add("Extra", typeof(object));
+            data.Rows.Add(1, 0m, "1.5");
+            data.Rows.Add(2, 0m, "2.5");
+            var lines = await Texts(Report(
+                "<TablixColumn><Width>10cm</Width></TablixColumn>",
+                OneCellRow(Textbox("A", "=Sum(Fields!Extra.Value, \"Data\")"))), data);
+            Assert.That(lines, Is.EqualTo(new[] { "4", "4" }));
+        }
+
+        [Test]
+        public async Task MaxOfMixedDecimalAndInt_KeepsTheDecimal()
+        {
+            var data = new DataTable("Data");
+            data.Columns.Add("Qty", typeof(int));
+            data.Columns.Add("Amount", typeof(decimal));
+            data.Columns.Add("Extra", typeof(object));
+            data.Rows.Add(0, 0m, 2);
+            data.Rows.Add(1, 0.25m, 2);
+            var lines = await Texts(Report(
+                "<TablixColumn><Width>10cm</Width></TablixColumn>",
+                OneCellRow(Textbox("A", "=Max(IIf(Fields!Qty.Value > 0, Fields!Amount.Value, 0), \"Data\")"))), data);
+            Assert.That(lines, Is.EqualTo(new[] { "0.25", "0.25" }));
+        }
+
+        [Test]
         public async Task AnIifOfTwoTypes_KeepsTheValueItChose()
         {
             Assert.That(await Texts(TwoColumnReport()),

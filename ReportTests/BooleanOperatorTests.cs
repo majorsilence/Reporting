@@ -67,6 +67,15 @@ namespace ReportTests
 
             Assert.That(await Texts(items, ("A", "True"), ("B", "False")), Is.EqualTo(new[] { "AND-OFF", "OR-ON" }));
         }
+        [Test]
+        public async Task RightHandConstant_DoesNotSkipLeftStringConversion()
+        {
+            string items = Textbox("A", "=IIf(Parameters!A.Value And False, \"TRUE\", \"FALSE\")")
+                + Textbox("B", "=IIf(Parameters!A.Value Or True, \"TRUE\", \"FALSE\")");
+
+            Assert.That(await Texts(items, ("A", "invalid")),
+                Is.EqualTo(new[] { "#Error", "#Error" }));
+        }
     }
 }
 #endif

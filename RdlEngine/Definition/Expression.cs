@@ -282,6 +282,8 @@ namespace Majorsilence.Reporting.Rdl
 		private FunctionField _field;
 
 		internal static readonly object ErrorValue = new object();
+		[ThreadStatic]
+		private static bool _textboxError;
 
 		/// <summary>
 		/// Evaluates without a Task when that is possible: a constant, or a plain field of the row. False means the
@@ -364,7 +366,7 @@ namespace Majorsilence.Reporting.Rdl
 		public Task<object> Evaluate(Report rpt, Row row)
 		{
 			ICachedConstant c = _constant;
-			return c != null ? c.ObjectTask : EvaluateAsync(rpt, row);
+			return c != null ? c.ObjectTask : EvaluateAsync(rpt, row, _textboxError);
 		}
 
 		internal Task<object> EvaluateForTextbox(Report rpt, Row row)
@@ -375,11 +377,14 @@ namespace Majorsilence.Reporting.Rdl
 
 		private Task<object> EvaluateAsync(Report rpt, Row row)
 		{
-			return EvaluateAsync(rpt, row, false);
+			return EvaluateAsync(rpt, row, _textboxError);
 		}
 
 		private async Task<object> EvaluateAsync(Report rpt, Row row, bool errorText)
 		{
+			bool previousErrorMode = _textboxError;
+			if (errorText)
+				_textboxError = true;
 			try 
 			{
 				// Check to see if we're evaluating an expression in a page header or footer;
@@ -403,6 +408,11 @@ namespace Majorsilence.Reporting.Rdl
 
 					ReportError(rpt, 4, err);
 					return errorText ? ErrorValue : null;
+				}
+				finally
+				{
+					if (errorText)
+						_textboxError = previousErrorMode;
 				}
 			}
 

@@ -1,7 +1,9 @@
 #if NET8_0_OR_GREATER
+using Majorsilence.Reporting.Data;
 using Majorsilence.Reporting.Rdl;
 using NUnit.Framework;
 using System;
+using System.Collections.Generic;
 using System.Data;
 using System.IO;
 using System.Linq;
@@ -140,6 +142,24 @@ namespace ReportTests
             Assert.That(await Texts(rdl, withExtraColumn: true),
                 Is.SupersetOf(new[] { "ea", "eb", "ec", "ed" }));
             Assert.That(await Texts(rdl), Is.Not.Contain("ea"));
+        }
+
+        [Test]
+        public async Task AnAbsentUndeclaredField_WithReader_StillReadsRows()
+        {
+            string rdl = Report("=Fields!NotThere.IsMissing");
+            using var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true, NativeTablix = _native }.Parse();
+            Assert.That(report.ErrorMaxSeverity, Is.LessThanOrEqualTo(4));
+            var reader = new DictionaryDataReader(new List<Dictionary<string, object>>
+            {
+                new Dictionary<string, object> { ["Name"] = "a" }
+            });
+            await report.DataSets["Data"].SetData(reader);
+            await report.RunGetData(null);
+            var pages = await report.BuildPages();
+            var texts = pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageText>()
+                .Select(t => t.Text).Where(t => !string.IsNullOrEmpty(t)).ToArray();
+            Assert.That(texts, Is.EqualTo(new[] { "True" }));
         }
 
         [Test]

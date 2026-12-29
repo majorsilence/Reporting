@@ -36,7 +36,7 @@ namespace ReportTests
   <DataSources><DataSource Name=""D""><ConnectionProperties><DataProvider>SQL</DataProvider><ConnectString /></ConnectionProperties></DataSource></DataSources>
   <DataSets><DataSet Name=""Data"">
     <Query><DataSourceName>D</DataSourceName><CommandText>none</CommandText></Query>
-    <Fields><Field Name=""Flag""><DataField>Flag</DataField><TypeName>Boolean</TypeName></Field></Fields>
+    <Fields><Field Name=""Flag""><DataField>Flag</DataField><TypeName>Boolean</TypeName></Field><Field Name=""Num""><DataField>Num</DataField></Field></Fields>
   </DataSet></DataSets>
   <Body><Height>100pt</Height><ReportItems>
     <Tablix Name=""T"">
@@ -72,8 +72,9 @@ namespace ReportTests
         {
             var table = new DataTable();
             table.Columns.Add("Flag", typeof(bool));
-            table.Rows.Add(true);
-            table.Rows.Add(false);
+            table.Columns.Add("Num", typeof(int));
+            table.Rows.Add(true, 2);
+            table.Rows.Add(false, 3);
             return table;
         }
 
@@ -93,6 +94,16 @@ namespace ReportTests
                 "ONE", "NOTZERO", "EQ", "YES", "NO", "ONE",
                 "NOTONE", "ZERO", "NE", "NO", "YES", "NOTONE"
             }));
+        }
+
+        [Test]
+        public async Task AnIntegerInAnUndeclaredField_DoesNotEqualTrue()
+        {
+            string[] texts = await Texts(Report(
+                @"=IIf(Fields!Num.Value = True, ""T"", ""F"")",
+                @"=IIf(Fields!Num.Value = 1, ""ONE"", ""NOTONE"")"), Data());
+
+            Assert.That(texts, Is.EqualTo(new[] { "F", "NOTONE", "F", "NOTONE" }));
         }
     }
 }

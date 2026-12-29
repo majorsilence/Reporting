@@ -204,6 +204,8 @@ namespace Majorsilence.Reporting.Rdl
 				return Convert.ToDecimal(a) + Convert.ToDecimal(b);
 			if (ta == TypeCode.Double || tb == TypeCode.Double || ta == TypeCode.Single || tb == TypeCode.Single)
 				return Convert.ToDouble(a) + Convert.ToDouble(b);
+			if (a is string || b is string)
+				return Convert.ToDouble(a) + Convert.ToDouble(b);
 			if (ta == TypeCode.UInt64 || tb == TypeCode.UInt64)
 				return Convert.ToDecimal(a) + Convert.ToDecimal(b);
 			if (ta == TypeCode.Int64 || tb == TypeCode.Int64)

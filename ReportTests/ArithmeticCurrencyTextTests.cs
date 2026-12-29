@@ -1,6 +1,7 @@
 #if NET8_0_OR_GREATER
 using Majorsilence.Reporting.Rdl;
 using NUnit.Framework;
+using System;
 using System.Data;
 using System.Globalization;
 using System.Linq;
@@ -105,6 +106,36 @@ namespace ReportTests
             {
                 "-100", "-6", "-6", "1233.5", "5", "4", "50", "2.5", "6"
             }));
+        }
+
+        [Test]
+        public void AccountingParentheses_MustWrapTheAmount()
+        {
+            var en = CultureInfo.GetCultureInfo("en-US");
+            Assert.Throws<FormatException>(() => NumericText.ParseDouble("1(2)", en));
+            Assert.That(NumericText.ParseDouble("($ 5.00)", en), Is.EqualTo(-5d));
+        }
+
+        [Test]
+        public async Task ConvertToString_UsesReportCultureBeforeArithmetic()
+        {
+            var data = new DataTable();
+            data.Columns.Add("Money", typeof(string));
+            data.Rows.Add("5");
+
+            string rdl = Report(@"=Convert.ToString(1.5) - 1")
+                .Replace("</Report>", "<Language>en-US</Language></Report>");
+            var saved = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+                Assert.That((await Texts(rdl, data))[0],
+                    Is.EqualTo((1.5 - 1).ToString(new CultureInfo("de-DE"))));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = saved;
+            }
         }
 
         [Test]

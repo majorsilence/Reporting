@@ -1501,6 +1501,8 @@ namespace Majorsilence.Reporting.Rdl
 			if (string.IsNullOrEmpty(format) || double.IsNaN(value) || double.IsInfinity(value))
 				return false;
 			string trimmed = format.Trim();
+			if (trimmed.Length == 0)
+				return false;
 			char spec = char.ToUpperInvariant(trimmed[0]);
 			switch (spec)
 			{

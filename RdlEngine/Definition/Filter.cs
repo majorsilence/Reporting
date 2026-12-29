@@ -357,7 +357,7 @@ namespace Majorsilence.Reporting.Rdl
 						if (left is DateTime && right is DateTime)
 							return ((DateTime) left).CompareTo((DateTime) right);
 						return ApplyCompare(left, right);
-                    case TypeCode.Int16:
+					case TypeCode.Int16:
 						return ((short) left).CompareTo(Convert.ToInt16(right));
 					case TypeCode.UInt16:
 						return ((ushort) left).CompareTo(Convert.ToUInt16(right));
@@ -370,7 +370,7 @@ namespace Majorsilence.Reporting.Rdl
 					case TypeCode.UInt64:
 						return ((ulong) left).CompareTo(Convert.ToUInt64(right));
 					case TypeCode.String:
-						if (right is bool)
+						if (left is string && right is bool)
 							return ToBoolean(left).CompareTo((bool) right);
 						if (left is string && right is string)
 							return ((string) left).CompareTo((string) right);
@@ -421,13 +421,22 @@ namespace Majorsilence.Reporting.Rdl
 				return ((float) left).CompareTo(Convert.ToSingle(right, NumberFormatInfo.InvariantInfo));
 			if (left is double)
 				return ((double) left).CompareTo(Convert.ToDouble(right, NumberFormatInfo.InvariantInfo));
-			if (left is DateTime)
-			{
-				if (right is TimeSpan or DateTimeOffset)
-					return -CompareOwnOrder(right, left);
-				return ((DateTime) left).CompareTo(Convert.ToDateTime(right));
-			}
-			if (left is short)
+				if (left is DateTime)
+				{
+					if (right is TimeSpan or DateTimeOffset)
+						return -CompareOwnOrder(right, left);
+					return ((DateTime) left).CompareTo(Convert.ToDateTime(right));
+				}
+				if (left is short or ushort or int or uint or long or ulong or sbyte or byte)
+				{
+					if (right is decimal rightDecimal)
+						return Convert.ToDecimal(left, NumberFormatInfo.InvariantInfo).CompareTo(rightDecimal);
+					if (right is double rightDouble)
+						return Convert.ToDouble(left, NumberFormatInfo.InvariantInfo).CompareTo(rightDouble);
+					if (right is float rightFloat)
+						return Convert.ToDouble(left, NumberFormatInfo.InvariantInfo).CompareTo(rightFloat);
+				}
+				if (left is short)
 				return ((short) left).CompareTo(Convert.ToInt16(right));
 			if (left is ushort)
 				return ((ushort) left).CompareTo(Convert.ToUInt16(right));

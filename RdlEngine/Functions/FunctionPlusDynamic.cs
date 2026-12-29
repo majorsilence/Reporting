@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Globalization;
 using System.Threading.Tasks;
 
@@ -41,8 +42,8 @@ namespace Majorsilence.Reporting.Rdl
             // A non-primitive object (RunningValue's list, for example) has no numeric value;
             // the string form of each operand is what + joins.
             if (IsNonPrimitive(left) || IsNonPrimitive(right))
-                return await _lhs.EvaluateString(rpt, row).ConfigureAwait(false)
-                    + await _rhs.EvaluateString(rpt, row).ConfigureAwait(false);
+                return await TextOf(left, rpt, row).ConfigureAwait(false)
+                    + await TextOf(right, rpt, row).ConfigureAwait(false);
 
             CultureInfo culture = await NumericText.GetCulture(rpt, row).ConfigureAwait(false);
             try
@@ -53,9 +54,18 @@ namespace Majorsilence.Reporting.Rdl
             }
             catch (Exception ex) when (ex is FormatException || ex is InvalidCastException)
             {
-                return await _lhs.EvaluateString(rpt, row).ConfigureAwait(false)
-                    + await _rhs.EvaluateString(rpt, row).ConfigureAwait(false);
+                return await TextOf(left, rpt, row).ConfigureAwait(false)
+                    + await TextOf(right, rpt, row).ConfigureAwait(false);
             }
+        }
+
+        // Convert values already evaluated: re-evaluating an operand here called a side-effecting
+        // function twice. A running list still becomes the same joined text as EvaluateString.
+        private static async Task<string> TextOf(object value, Report rpt, Row row)
+        {
+            if (value is IEnumerable && value is not string)
+                return VBFunctions.Join(value, "");
+            return await ValueText.ToString(value, rpt, row).ConfigureAwait(false);
         }
 
         private static bool IsNonPrimitive(object value)

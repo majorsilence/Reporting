@@ -1343,7 +1343,7 @@ namespace Majorsilence.Reporting.Rdl
         /// <summary>VB FormatCurrency.</summary>
         static public string FormatCurrency(object value)
         {
-            return FormatCurrency(value, 2);
+            return FormatCurrency(value, -1);
         }
 
 		private static int Digits(object digits, int defaultDigits)
@@ -1358,7 +1358,11 @@ namespace Majorsilence.Reporting.Rdl
 
         static public string FormatCurrency(object value, object digits)
         {
-			return EmptyNumber.Is(value) ? "" : Style.FormatDouble(Convert.ToDouble(value), "C" + Digits(digits, System.Globalization.CultureInfo.CurrentCulture.NumberFormat.CurrencyDecimalDigits), System.Globalization.CultureInfo.CurrentCulture);
+            if (EmptyNumber.Is(value)) return "";
+            System.Globalization.CultureInfo culture = System.Globalization.CultureInfo.CurrentCulture;
+            string format = "C" + Digits(digits, culture.NumberFormat.CurrencyDecimalDigits);
+            if (value is decimal dec) return dec.ToString(format, culture);
+            return Style.FormatDouble(Convert.ToDouble(value), format, culture);
         }
 
         /// <summary>VB FormatNumber.</summary>

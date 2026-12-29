@@ -565,6 +565,7 @@ namespace Majorsilence.Reporting.Rdl
                         continue;
                     try { ordinals[fld.ColumnNumber] = dr.GetOrdinal(fld.DataField); }
                     catch (IndexOutOfRangeException) { }
+                    catch (ArgumentException) { }
                 }
             }
             while (asyncReader != null ? await asyncReader.ReadAsync().ConfigureAwait(false) : dr.Read())
