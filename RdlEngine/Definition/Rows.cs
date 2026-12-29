@@ -91,6 +91,17 @@ namespace Majorsilence.Reporting.Rdl
             return or;
         }
 
+        // Creates rows of one existing row alone
+        static internal Rows CreateFromRow(Report rpt, Row row)
+        {
+            Rows or = new Rows(rpt);
+
+            Row nr = new Row(or, row);
+            nr.RowNumber = row.RowNumber;
+            or._Data = new List<Row>(1) { nr };
+            return or;
+        }
+
 		// The rows of a region that groups them, to be sorted so that the rows of each group instance
 		// follow each other: by the groups' expressions, outermost first. Within an instance they are
 		// in the order of the detail rows' sort s (Report.EffectiveSort's, with any interactive sort),

@@ -525,7 +525,14 @@ namespace Majorsilence.Reporting.Rdl
             await BeginBottomRows(pgs, wc, null).ConfigureAwait(false);
 
             if (_Header != null)
+            {
+                // Each instance prints its own: with no row to tell them apart, the header of the one
+                // before, on the same page, was taken for this one's. A table of another dataset than
+                // the List's around it has no instances (null, not empty), and prints it once a page.
+                if (wc.Data != null)
+                    _Header.ClearCache(r);
                 await _Header.RunPage(pgs, null).ConfigureAwait(false);
+            }
             if (_Footer != null)
             {
                 if (pgs.CurrentPage.YOffset + await _Footer.HeightOfRows(pgs, null).ConfigureAwait(false) > pgs.BottomOfPage)
