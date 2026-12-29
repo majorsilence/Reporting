@@ -319,36 +319,19 @@ namespace Majorsilence.Reporting.Rdl
 			if (row == null)
 				return null;
 
+			// The scope is the nearest one around the region. In a table that is what its cell is in,
+			// whatever the table itself is in: a List's group holds all the table's rows.
 			ReportLink rl = this.Parent;
-			var inDetails = false;
-			var inTableSection = false;
 			while (rl != null)
 			{
-				if (rl is TableGroup || rl is List || rl is MatrixCell)
+				if (rl is TableGroup || rl is List || rl is MatrixCell || rl is Details)
 					break;
-				if (rl is Details)
-					inDetails = true;
-				else if (rl is Header || rl is Footer)
-					inTableSection = true;
+				if ((rl is Header || rl is Footer) && rl.Parent is Table)
+					return row.R == null ? null : new Rows(rpt, row.R, 0, row.R.Data.Count - 1, null);
 				rl = rl.Parent;
 			}
 			if (rl == null)
-			{
-				// Not inside a group, list or matrix cell: a chart in a plain table cell (how RDL 2008
-				// stores a sparkline). Its scope is that of the cell -- the current row in the detail
-				// section, the table's rows in the header or footer.
-				if (inDetails && row.R != null)
-				{
-					int at = row.R.Data.IndexOf(row);
-					if (at >= 0)
-						return new Rows(rpt, row.R, at, at, null);
-				}
-				else if (inTableSection && row.R != null)
-				{
-					return new Rows(rpt, row.R, 0, row.R.Data.Count - 1, null);
-				}
 				return null;			// should have been caught as an error
-			}
 
 			Grouping g=null;
 			if (rl is TableGroup)
@@ -360,6 +343,17 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				List l = rl as List;
 				g = l.Grouping;
+			}
+			else if (rl is Details d)
+			{
+				// Details with a Grouping print once for each instance of it, else for each row. So do
+				// those of a recursive group, whose instance's rows are those of the ones under it too.
+				g = d.Grouping;
+				if (g == null || g.ParentGroup != null)
+				{
+					int at = row.R == null ? -1 : row.R.Data.IndexOf(row);
+					return at < 0 ? null : new Rows(rpt, row.R, at, at, null);
+				}
 			}
 			else if (rl is MatrixCell)
 			{
