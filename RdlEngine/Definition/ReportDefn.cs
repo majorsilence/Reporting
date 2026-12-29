@@ -975,32 +975,26 @@ namespace Majorsilence.Reporting.Rdl
 			get { return _LUEmbeddedImages; }
 		}
 
-		private static readonly string[] PageCountGlobals = { "Globals!TotalPages", "Globals!OverallTotalPages" };
 		private static readonly string[] PageGlobals =
 			{ "Globals!TotalPages", "Globals!OverallTotalPages", "Globals!PageNumber", "Globals!OverallPageNumber", "Globals!PageName" };
 
-		string[] _PageCountNames;	// what an expression names to read the page count; see NamesReading
-		string[] _PageNames;		//   and to read any of the page globals
+		string[] _PageNames;	// what an expression names to read one of them; see FindPageNames
 
 		/// <summary>
-		/// Whether an expression of this report reads the page count: the global itself, a parameter
-		/// it is passed to a subreport in, or a calculated field that reads one of these.
+		/// Whether an expression of this report reads the page count, number or name: the global
+		/// itself, a parameter it is passed to a subreport in, or a calculated field that reads one
+		/// of these.
 		/// </summary>
-		internal bool ReadsPageCount(Expression e) =>
-			ReadsOneOf(e, _PageCountNames ??= NamesReading(PageCountGlobals, Subreport?.PageCountParameters));
+		internal bool ReadsPageGlobals(Expression e) => ReadsOneOf(e, _PageNames ??= FindPageNames());
 
-		/// <summary>Whether an expression of this report reads, in the same ways, the page count, number or name.</summary>
-		internal bool ReadsPageGlobals(Expression e) =>
-			ReadsOneOf(e, _PageNames ??= NamesReading(PageGlobals, Subreport?.PageParameters));
-
-		// What an expression of this report names to read one of the globals: the globals themselves,
-		// in a subreport the parameters it is passed them in, and the calculated fields that read
-		// one of these. Looked for once the report runs, when a subreport knows its parent.
-		private string[] NamesReading(string[] globals, SubreportParameter[] passed)
+		// What an expression of this report names to read one of the page globals: the globals
+		// themselves, in a subreport the parameters it is passed them in, and the calculated fields
+		// that read one of these. Looked for once the report runs, when a subreport knows its parent.
+		private string[] FindPageNames()
 		{
-			var names = new List<string>(globals);
-			if (passed != null)
-				foreach (SubreportParameter p in passed)
+			var names = new List<string>(PageGlobals);
+			if (Subreport != null)
+				foreach (SubreportParameter p in Subreport.PageParameters)
 					names.Add("Parameters!" + p.Name.Nm);
 
 			var calculated = new List<Field>();

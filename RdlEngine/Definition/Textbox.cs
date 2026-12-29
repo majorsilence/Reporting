@@ -479,8 +479,8 @@ namespace Majorsilence.Reporting.Rdl
                 else
                 {
                     p.AddObject(pt);
-                    SubreportRun run = SubreportRun.Of(OwnerReport, pgs.PageCountRun);
-                    if (!bDup && !html && (_TotalPagesLater || run != null && OwnerReport.ReadsPageCount(_Value)))
+                    SubreportRun run = SubreportRun.Of(OwnerReport, pgs.PageRun);
+                    if (!bDup && !html && (_TotalPagesLater || run != null && OwnerReport.ReadsPageGlobals(_Value)))
                         pgs.AddTotalPagesText(this, pt, row, run);
                     if (HiddenByPageLater)
                         pgs.AddHiddenByPage(this, pt, row);

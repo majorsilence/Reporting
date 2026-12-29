@@ -163,11 +163,11 @@ namespace Majorsilence.Reporting.Rdl
             }
         }
 
-        // The innermost subreport running that is passed the page count; null outside such a one.
-        internal SubreportRun PageCountRun { get; set; }
+        // The innermost subreport running that is passed the page count or number; null outside such a one.
+        internal SubreportRun PageRun { get; set; }
 
         // Body textboxes that read Globals!TotalPages, with the row each was run for, and in a
-        // subreport that is passed the count, the run. The count is only known once the body is
+        // subreport that is passed it or the page number, the run. The count is only known once the body is
         // laid out; until then it is 1.
         List<(Textbox Textbox, PageText Text, Row Row, SubreportRun Run)> _totalPagesTexts;
 
@@ -182,7 +182,7 @@ namespace Majorsilence.Reporting.Rdl
         /// Works out again, with the page count, each body textbox that reads Globals!TotalPages
         /// (a "Page N of M" box in a table header repeated on every page, say), with the number
         /// of the page it is on. A box taken off its page again, as when rows are moved to the
-        /// next page, is left alone. One in a subreport that is passed the count is worked out with
+        /// next page, is left alone. One in a subreport that is passed the count or the number is worked out with
         /// the parameters its run had, and the count and the page's number in them.
         /// </summary>
         internal async Task RunTotalPagesTexts()

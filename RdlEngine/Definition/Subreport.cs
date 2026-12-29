@@ -38,8 +38,7 @@ namespace Majorsilence.Reporting.Rdl
 								//data sources use the same connection.	
 	
 		ReportDefn _ReportDefn;	// loaded report definition
-		SubreportParameter[] _PageCountParameters;	// those that read the page count; see PageCountParameters
-		SubreportParameter[] _PageParameters;	//   and those that read the page number or name too
+		SubreportParameter[] _PageParameters;	// those that read the page number or count; see PageParameters
 
         // EBN 30/03/2014
         // Store the cross object
@@ -188,7 +187,7 @@ namespace Majorsilence.Reporting.Rdl
 			else
 			    r.ParentConnections = null;
 
-            SubreportRun outerRun = pgs.PageCountRun;
+            SubreportRun outerRun = pgs.PageRun;
             bool bRows = true;
 			if (_Parameters == null)
 			{	// When no parameters we only retrieve data once
@@ -207,8 +206,8 @@ namespace Majorsilence.Reporting.Rdl
 			else
 			{
                 await SetSubreportParameters(r, row).ConfigureAwait(false);		// apply the parameters
-                if (PageCountParameters.Length > 0)
-                    pgs.PageCountRun = new SubreportRun(this, row, pgs);
+                if (PageParameters.Length > 0)
+                    pgs.PageRun = new SubreportRun(this, row, pgs);
                 // The event follows the parameters: SetData filters the rows it is given at once,
                 // so data set in it before them was filtered with the previous instance's values.
                 r.SubreportDataRetrievalTriggerEvent();
@@ -291,7 +290,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			r.SetReportDefinition(saveReport);			// restore the current report
 			r.ParentConnections = saveDS;				// restore the data connnections
-			pgs.PageCountRun = outerRun;
+			pgs.PageRun = outerRun;
 
 			SetPagePositionEnd(pgs, yOffset);
 		}
@@ -497,20 +496,14 @@ namespace Majorsilence.Reporting.Rdl
 			get { return _ReportDefn; }
 		}
 
-		// The parameters whose value reads the page count, which is 1 until every page is laid out.
+		// The parameters whose value reads the page count, which is 1 until every page is laid out,
+		// or the page's number or name, which change where the subreport goes on to another page.
 		// Looked for when the subreport first runs: one inside another is read before the other
 		// knows what it is passed itself.
-		internal SubreportParameter[] PageCountParameters =>
-			_PageCountParameters ??= ParametersWhere(OwnerReport.ReadsPageCount);
-
-		// The parameters whose value depends on the page.
 		internal SubreportParameter[] PageParameters =>
-			_PageParameters ??= ParametersWhere(OwnerReport.ReadsPageGlobals);
-
-		private SubreportParameter[] ParametersWhere(Predicate<Expression> reads) =>
-			_Parameters == null
+			_PageParameters ??= _Parameters == null
 				? Array.Empty<SubreportParameter>()
-				: _Parameters.Items.FindAll(p => reads(p.Value)).ToArray();
+				: _Parameters.Items.FindAll(p => OwnerReport.ReadsPageGlobals(p.Value)).ToArray();
 
 		internal SubReportParameters Parameters
 		{
@@ -532,24 +525,24 @@ namespace Majorsilence.Reporting.Rdl
 	}
 
     /// <summary>
-    /// One run of a subreport that is passed the page count. The count is not known until every
-    /// page is laid out; the texts that show it are worked out again then (Pages.RunTotalPagesTexts)
-    /// with the parameters of the run they were drawn in, as the subreport may have run again
-    /// since, for another row. A page number passed beside the count is that of the page the text
-    /// is on, as in Crystal Reports: "Page 3 of 12" where the subreport goes on to page 3.
+    /// One run of a subreport that is passed the page count or the page number. The count is not
+    /// known until every page is laid out; the texts that show either are worked out again then
+    /// (Pages.RunTotalPagesTexts) with the parameters of the run they were drawn in, as the
+    /// subreport may have run again since, for another row. The number is that of the page the
+    /// text is on, as in Crystal Reports: "Page 3 of 12" where the subreport goes on to page 3.
     /// </summary>
     internal sealed class SubreportRun
     {
         readonly Subreport _subreport;
         readonly Row _row;              // the row of the report around it that it ran for
-        readonly SubreportRun _outer;   // the run of the subreport it is in, if that is passed the count too
+        readonly SubreportRun _outer;   // the run of the subreport it is in, if that is passed one too
         readonly List<(ReportParameter Parameter, (object, object) Value)> _values = new();
 
         internal SubreportRun(Subreport subreport, Row row, Pages pgs)
         {
             _subreport = subreport;
             _row = row;
-            _outer = Of(subreport.OwnerReport, pgs.PageCountRun);
+            _outer = Of(subreport.OwnerReport, pgs.PageRun);
             foreach (ReportParameter p in subreport.ReportDefn.ReportParameters)
                 _values.Add((p, p.SaveRuntimeValue(pgs.Report)));
         }

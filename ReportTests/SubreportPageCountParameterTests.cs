@@ -162,6 +162,23 @@ namespace ReportTests
             }));
         }
 
+        // The page number passed by itself, without the count, is each page's own too.
+        [Test]
+        public async Task ThePageNumberByItself_IsThatOfEachPage()
+        {
+            Sub(Box("Head", "=Fields!Shown.Value"), Calculated("Shown", @"=Parameters!Title.Value &amp; "" on page "" &amp; Parameters!Page.Value"),
+                file: "lines.json");
+
+            var pages = await Run(
+                SubreportItem("Sub", ("Page", "=Fields!PageNo.Value"), ("Title", "=Fields!Name.Value")),
+                Calculated("PageNo", "=Globals!PageNumber"));
+
+            Assert.That(Texts(pages, " on page "), Is.EqualTo(new[]
+            {
+                "1: A on page 1", "2: A on page 2", "3: B on page 3", "4: B on page 4", "5: C on page 5", "6: C on page 6",
+            }));
+        }
+
         // Passed on to a subreport of the subreport.
         [Test]
         public async Task ASubreportOfTheSubreport_PrintsTheCountPassedOn()
