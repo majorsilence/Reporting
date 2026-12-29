@@ -12,10 +12,10 @@ namespace ReportTests
 
         // A '<' within the last three characters used to rewind the reader past the previous token:
         // text ending in "><" lexed forever and "<b" at the end threw.
-        [TestCase("a/><", new[] { "a/", ">", "^<" })]
-        [TestCase("x><", new[] { "x", ">", "^<" })]
+        [TestCase("a/><", new[] { "a/", ">", "<" })]
+        [TestCase("x><", new[] { "x", ">", "<" })]
         [TestCase("<b", new[] { "^<b" })]
-        [TestCase("<", new[] { "^<" })]
+        [TestCase("<", new[] { "<" })]
         public void TagAtEndOfText(string html, string[] expected)
         {
             Assert.That(Lex(html), Is.EqualTo(expected.Append(PageTextHtmlLexer.EOF)));

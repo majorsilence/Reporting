@@ -11,10 +11,17 @@ namespace Majorsilence.Reporting.Rdl
 	internal class FunctionHtmlEncode : IExpr
 	{
 		private readonly IExpr _arg;
+		private readonly bool _plain;
 
 		public FunctionHtmlEncode(IExpr arg)
 		{
 			_arg = arg;
+		}
+
+		public FunctionHtmlEncode(IExpr arg, bool plain)
+		{
+			_arg = arg;
+			_plain = plain;
 		}
 
 		public TypeCode GetTypeCode() => TypeCode.String;
@@ -38,7 +45,7 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<string> EvaluateString(Report rpt, Row row)
 		{
 			string value = await _arg.EvaluateString(rpt, row).ConfigureAwait(false);
-			return Escape(value);
+			return _plain ? EscapePlain(value) : Escape(value);
 		}
 
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row) =>
@@ -46,6 +53,59 @@ namespace Majorsilence.Reporting.Rdl
 
 		public async Task<bool> EvaluateBoolean(Report rpt, Row row) =>
 			Convert.ToBoolean(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		// Plain text in a rich-text box: escape as HTML, but keep significant spaces
+		// (leading spaces and extra spaces in a run) as non-breaking spaces so the HTML
+		// layout does not discard or collapse them. A single space between words stays
+		// ordinary, so wrapping is unchanged.
+		internal static string EscapePlain(string value)
+		{
+			if (string.IsNullOrEmpty(value))
+				return string.Empty;
+
+			var sb = new System.Text.StringBuilder(value.Length);
+			bool lineStart = true;
+			for (int i = 0; i < value.Length; i++)
+			{
+				char c = value[i];
+				if (c == ' ')
+				{
+					int j = i;
+					while (j < value.Length && value[j] == ' ')
+						j++;
+					int count = j - i;
+					if (lineStart)
+					{
+						for (int k = 0; k < count; k++)
+							sb.Append("&nbsp;");
+					}
+					else
+					{
+						sb.Append(' ');
+						for (int k = 1; k < count; k++)
+							sb.Append("&nbsp;");
+					}
+					i = j - 1;
+					continue;
+				}
+				switch (c)
+				{
+					case '&': sb.Append("&amp;"); lineStart = false; break;
+					case '<': sb.Append("&lt;"); lineStart = false; break;
+					case '>': sb.Append("&gt;"); lineStart = false; break;
+					case '"': sb.Append("&quot;"); lineStart = false; break;
+					case '\r':
+						if (i + 1 < value.Length && value[i + 1] == '\n')
+							i++;
+						sb.Append("<br/>");
+						lineStart = true;
+						break;
+					case '\n': sb.Append("<br/>"); lineStart = true; break;
+					default: sb.Append(c); lineStart = false; break;
+				}
+			}
+			return sb.ToString();
+		}
 
 		internal static string Escape(string value)
 		{

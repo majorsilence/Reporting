@@ -161,7 +161,7 @@ namespace Majorsilence.Pdf
         /// </summary>
         public TextStyle WithFontFile(string path)
         {
-            var s = Clone(); s.FontFilePath = path; return s;
+            var s = Clone(); s.FontFilePath = path; s.StandardOnly = false; return s;
         }
 
         /// <summary>Font size in points.</summary>

@@ -239,6 +239,106 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task PlainRunsInHtml_KeepLeadingSpaces()
+        {
+            string paragraphs =
+                "<Paragraph><TextRuns>" + Run("  Alpha", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("Beta", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
+                "</TextRuns></Paragraph>";
+            using var report = await Parse(Report(Textbox("A", paragraphs)));
+            var pages = await report.BuildPages();
+            var box = pages.Cast<Majorsilence.Reporting.Rdl.Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await box.Build(pages.G);
+            var runs = box.Cast<PageItem>().OfType<PageText>().Skip(1).Where(t => t.Text.Trim().Length > 0).ToArray();
+            Assert.That(runs.Any(r => r.Text.StartsWith("  Alpha")), Is.True, string.Join("|", runs.Select(r => r.Text)));
+        }
+
+        [Test]
+        public async Task ExpressionPlainRunInHtml_KeepsLeadingSpaces()
+        {
+            string paragraphs =
+                "<Paragraph><TextRuns>" + Run("=Fields!Name.Value", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("Beta", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
+                "</TextRuns></Paragraph>";
+            using var report = await Parse(Report(Textbox("A", paragraphs)), "  Gamma");
+            var pages = await report.BuildPages();
+            var box = pages.Cast<Majorsilence.Reporting.Rdl.Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await box.Build(pages.G);
+            var runs = box.Cast<PageItem>().OfType<PageText>().Skip(1).Where(t => t.Text.Trim().Length > 0).ToArray();
+            Assert.That(runs.Any(r => r.Text.StartsWith("  Gamma")), Is.True, string.Join("|", runs.Select(r => r.Text)));
+        }
+
+        [Test]
+        public async Task ListStyleNone_IsPlainTextWithoutABullet()
+        {
+            string paragraphs = "<Paragraph><TextRuns>" + Run("Plain") + "</TextRuns><ListStyle>None</ListStyle><Style /></Paragraph>";
+            var page = (await Pdf(Report(Textbox("A", paragraphs)), "ListNone")).Single();
+            var words = page.GetWords().Select(w => w.Text).ToArray();
+            Assert.That(words, Is.EqualTo(new[] { "Plain" }));
+        }
+
+        [Test]
+        public async Task ListParagraphLayout_AppliesIndentAndSpaceBefore()
+        {
+            string paragraphs = "<Paragraph><TextRuns>" + Run("Item") + "</TextRuns><ListStyle>Numbered</ListStyle><ListLevel>1</ListLevel>" +
+                "<LeftIndent>60pt</LeftIndent><SpaceBefore>24pt</SpaceBefore><Style /></Paragraph>";
+            using var report = await Parse(Report(Textbox("A", paragraphs)));
+            var pages = await report.BuildPages();
+            var box = pages.Cast<Majorsilence.Reporting.Rdl.Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await box.Build(pages.G);
+            var runs = box.Cast<PageItem>().OfType<PageText>().Skip(1).Where(t => t.Text.Trim().Length > 0).ToArray();
+            var marker = runs.Single(r => r.Text.Trim() == "1.");
+            var text = runs.Single(r => r.Text.Trim() == "Item");
+            Assert.That(marker.X - box.X, Is.GreaterThanOrEqualTo(71f), "the list starts at its left indent");
+            Assert.That(text.X - box.X, Is.GreaterThanOrEqualTo(89f), "the item text follows the marker");
+            Assert.That(marker.Y - box.Y, Is.GreaterThanOrEqualTo(23f), "space before the item");
+        }
+
+        [Test]
+        public async Task ExpressionWeightAndFormat_AreEvaluatedInRichText()
+        {
+            string paragraphs = "<Paragraph><LeftIndent>10pt</LeftIndent><TextRuns>" +
+                Run("=Fields!Qty.Value", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><Format>=\"0.00\"</Format><FontWeight>=\"Bold\"</FontWeight>") +
+                Run("=Fields!Name.Value", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>=\"Bold\"</FontWeight>") +
+                "</TextRuns></Paragraph>";
+            var page = (await Pdf(Report(Textbox("A", paragraphs)), "ExpressionStyle", "Zed", 12)).Single();
+            var words = page.GetWords().Select(w => w.Text).ToArray();
+            Assert.That(words, Does.Contain("12.00Zed"));
+            Assert.That(page.Letters.Where(l => l.Value == "1").All(l => l.FontName.Contains("Bold")), Is.True);
+            Assert.That(page.Letters.Where(l => l.Value == "Z").All(l => l.FontName.Contains("Bold")), Is.True);
+        }
+
+        [Test]
+        public async Task HtmlHeight_IsMeasuredWithoutABoxStyle()
+        {
+            string paragraphs = "<Paragraph><SpaceBefore>36pt</SpaceBefore><TextRuns>" +
+                Run("Alpha", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("Beta", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
+                "</TextRuns></Paragraph>";
+            string box = $"<Textbox Name=\"A\"><CanGrow>true</CanGrow><Paragraphs>{paragraphs}</Paragraphs><Top>0cm</Top><Left>0cm</Left><Height>0.6cm</Height><Width>14cm</Width></Textbox>";
+            using var report = await Parse(Report(box));
+            var pages = await report.BuildPages();
+            var html = pages.Cast<Majorsilence.Reporting.Rdl.Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            Assert.That(html.H, Is.GreaterThan(35f));
+        }
+
+        [Test]
+        public async Task AllowOverflowKeepsHtmlLinesBeyondTheBoxHeight()
+        {
+            string paragraphs = "<Paragraph><TextRuns>" +
+                Run("one two three four five six", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run(" seven eight nine ten", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
+                "</TextRuns></Paragraph>";
+            string box = $"<Textbox Name=\"A\"><Paragraphs>{paragraphs}</Paragraphs><Top>0cm</Top><Left>0cm</Left><Height>10pt</Height><Width>3cm</Width><Style /></Textbox>";
+            using var report = await Parse(Report(box));
+            var pages = await report.BuildPages();
+            var html = pages.Cast<Majorsilence.Reporting.Rdl.Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await html.Build(pages.G);
+            var text = string.Concat(html.Cast<PageItem>().OfType<PageText>().Skip(1).Select(t => t.Text));
+            Assert.That(text, Does.Contain("ten"));
+        }
+
+        [Test]
         public async Task ReportItemsReference_ReadsThePlainText()
         {
             string runs = Textbox("A", "<Paragraph><TextRuns>" +
@@ -251,7 +351,8 @@ namespace ReportTests
             var page = (await Pdf(Report(runs), "TextRunsReference")).Single();
             var words = page.GetWords().Select(w => w.Text).ToArray();
 
-            Assert.That(words, Does.Contain("Alpha").And.Contain("(secondBold"));
+            Assert.That(words.Count(w => w == "Alpha"), Is.EqualTo(2));
+            Assert.That(words.Count(w => w == "(secondBold"), Is.EqualTo(2));
             Assert.That(words, Has.None.Contains("<"));
         }
     }

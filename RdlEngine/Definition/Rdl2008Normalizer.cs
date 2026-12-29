@@ -375,6 +375,8 @@ namespace Majorsilence.Reporting.Rdl
                 if (level > 0)
                     info.ListLevel = level;
                 info.ListStyle = info.ListStyle.ToLowerInvariant ();
+                if (info.ListStyle == "none")
+                    info.ListStyle = "";
                 info.StyleKey = StyleKey (info.Style);
                 paragraphStyleKeys.Add (info.StyleKey);
                 if (info.ListStyle.Length > 0 || NonZeroLength (info.LeftIndent) || NonZeroLength (info.HangingIndent) ||
@@ -553,36 +555,52 @@ namespace Majorsilence.Reporting.Rdl
             }
         }
 
-        private static string RunCss (TextRunInfo run, ParagraphInfo paragraph, XmlElement boxStyle)
+        private static List<HtmlPiece> RunCss (TextRunInfo run, ParagraphInfo paragraph, XmlElement boxStyle)
         {
-            var parts = new List<string> ();
+            var parts = new List<HtmlPiece> ();
+            void Separator ()
+            {
+                if (parts.Count > 0)
+                    parts.Add (new HtmlPiece { Text = ";" });
+            }
+            void AddLiteral (string text)
+            {
+                if (text.Length == 0)
+                    return;
+                Separator ();
+                parts.Add (new HtmlPiece { Text = text });
+            }
             string family = EffectiveProperty ("FontFamily", boxStyle, paragraph.Style, run.Style);
             if (family.Length > 0 && !family.StartsWith ("=", StringComparison.Ordinal))
-                parts.Add ("font-family:" + family);
+                AddLiteral ("font-family:" + family);
             string size = PointsString (EffectiveProperty ("FontSize", boxStyle, paragraph.Style, run.Style));
             if (size.Length > 0)
-                parts.Add ("font-size:" + size);
+                AddLiteral ("font-size:" + size);
             string weight = EffectiveProperty ("FontWeight", boxStyle, paragraph.Style, run.Style);
-            if (weight.Length > 0 && !weight.StartsWith ("=", StringComparison.Ordinal))
-                parts.Add ("font-weight:" + FontWeightCss (weight));
+            if (weight.Length > 0 && Expression.IsExpression (weight)) {
+                Separator ();
+                parts.Add (new HtmlPiece { Text = "font-weight:" });
+                parts.Add (new HtmlPiece { Expression = true, Text = "(" + weight.TrimStart ().Substring (1) + ")" });
+            } else if (weight.Length > 0)
+                AddLiteral ("font-weight:" + FontWeightCss (weight));
             else
-                parts.Add ("font-weight:normal");
+                AddLiteral ("font-weight:normal");
             string fontStyle = EffectiveProperty ("FontStyle", boxStyle, paragraph.Style, run.Style).ToLowerInvariant ();
             if (fontStyle.Length == 0)
                 fontStyle = "normal";
             if (fontStyle == "italic" || fontStyle == "normal")
-                parts.Add ("font-style:" + fontStyle);
+                AddLiteral ("font-style:" + fontStyle);
             string decoration = EffectiveProperty ("TextDecoration", boxStyle, paragraph.Style, run.Style).ToLowerInvariant ();
             switch (decoration) {
-                case "underline": parts.Add ("text-decoration:underline"); break;
-                case "overline": parts.Add ("text-decoration:overline"); break;
-                case "linethrough": parts.Add ("text-decoration:line-through"); break;
-                case "none": parts.Add ("text-decoration:none"); break;
+                case "underline": AddLiteral ("text-decoration:underline"); break;
+                case "overline": AddLiteral ("text-decoration:overline"); break;
+                case "linethrough": AddLiteral ("text-decoration:line-through"); break;
+                case "none": AddLiteral ("text-decoration:none"); break;
             }
             string color = EffectiveProperty ("Color", boxStyle, paragraph.Style, run.Style);
             if (color.Length > 0 && !color.StartsWith ("=", StringComparison.Ordinal))
-                parts.Add ("color:" + color);
-            return string.Join (";", parts.ToArray ());
+                AddLiteral ("color:" + color);
+            return parts;
         }
 
         private static string ParagraphCss (ParagraphInfo paragraph, XmlElement boxStyle)
@@ -643,24 +661,31 @@ namespace Majorsilence.Reporting.Rdl
         private static void AppendRuns (List<HtmlPiece> pieces, ParagraphInfo paragraph, XmlElement boxStyle)
         {
             foreach (var run in paragraph.Runs) {
-                string css = RunCss (run, paragraph, boxStyle);
-                if (css.Length > 0) {
-                    AppendPiece (pieces, false, "<span style=\"" + css.Replace ("\"", "&quot;") + "\">");
+                var css = RunCss (run, paragraph, boxStyle);
+                if (css.Count > 0) {
+                    AppendPiece (pieces, false, "<span style=\"");
+                    foreach (var part in css)
+                        AppendPiece (pieces, part.Expression, part.Expression ? part.Text : part.Text.Replace ("\"", "&quot;"));
+                    AppendPiece (pieces, false, "\">");
                 }
                 if (Expression.IsExpression (run.Value)) {
                     string body = "(" + run.Value.TrimStart ().Substring (1) + ")";
                     string format = EffectiveProperty ("Format", boxStyle, paragraph.Style, run.Style);
                     if (string.Equals (format, "html", StringComparison.OrdinalIgnoreCase))
                         format = "";
-                    if (!run.IsHtml && format.Length > 0)
-                        body = "Format(" + body + ", " + QuoteExpressionLiteral (format) + ")";
+                    if (!run.IsHtml && format.Length > 0) {
+                        if (Expression.IsExpression (format))
+                            body = "Format(" + body + ", (" + format.TrimStart ().Substring (1) + "))";
+                        else
+                            body = "Format(" + body + ", " + QuoteExpressionLiteral (format) + ")";
+                    }
                     if (!run.IsHtml)
-                        body = "HtmlEncode(" + body + ")";
+                        body = "HtmlEncodePlain(" + body + ")";
                     AppendPiece (pieces, true, body);
                 } else {
-                    AppendPiece (pieces, false, run.IsHtml ? run.Value : FunctionHtmlEncode.Escape (run.Value));
+                    AppendPiece (pieces, false, run.IsHtml ? run.Value : FunctionHtmlEncode.EscapePlain (run.Value));
                 }
-                if (css.Length > 0)
+                if (css.Count > 0)
                     AppendPiece (pieces, false, "</span>");
             }
         }
@@ -691,7 +716,8 @@ namespace Majorsilence.Reporting.Rdl
                         AppendPiece (pieces, false, "<ul>");
                 }
                 if (openList != null) {
-                    AppendPiece (pieces, false, "<li>");
+                    string listCss = ParagraphCss (paragraph, boxStyle);
+                    AppendPiece (pieces, false, listCss.Length > 0 ? "<li style=\"" + listCss + "\">" : "<li>");
                     if (ParagraphHasNoText (paragraph))
                         AppendPiece (pieces, false, "&nbsp;");
                     AppendRuns (pieces, paragraph, boxStyle);

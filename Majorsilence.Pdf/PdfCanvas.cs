@@ -1108,6 +1108,9 @@ namespace Majorsilence.Pdf
         // fallback substitution: enough to answer whole-line questions like ascent and line gap.
         private TrueTypeFont? ResolvePrimaryFont(TextStyle style)
         {
+            if (style.StandardOnly)
+                return null;
+
             if (style.FontFilePath != null)
                 return _fontCache.GetOrLoad(style.FontFilePath);
 
@@ -1128,6 +1131,9 @@ namespace Majorsilence.Pdf
         {
             if (string.IsNullOrEmpty(text)) return 0;
             style ??= TextStyle.Default;
+
+            if (style.StandardOnly)
+                return MeasureStandardFontWidth(EscapeWinAnsi(text), style);
 
             // Explicit TTF file
             if (style.FontFilePath != null)

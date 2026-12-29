@@ -176,6 +176,8 @@ namespace Majorsilence.Reporting.Rdl
 			float blockLeft = 0, blockRight = 0;
 			float lineLeft = 0;
 			float blockAfter = 0;
+			float listBlockAfter = 0;
+			bool listItemStylePushed = false;
 			_blockLeft = _blockRight = 0;
 			foreach (string token in tokens)
 			{
@@ -468,12 +470,29 @@ namespace Majorsilence.Reporting.Rdl
 						if (bIsOrderedList)
 							OlLiCount++;
 
-						// The marker hangs 12pt in from the division and the item's text starts
-						// 30pt in, with wrapped lines under the text as a list has them.
-						lineLeft = blockLeft + 30f;
-						xPos = lineXPos = lineLeft;
+						string liStyle = StyleOf(token.Substring(1));
+						float liLeft = 0f, liTop = 0f, liAfter = 0f, liIndent = 0f;
+						if (!string.IsNullOrEmpty(liStyle))
+						{
+							HandleStyle(token.Substring(1), CurrentStyle(si));
+							listItemStylePushed = true;
+							liLeft = StylePoints(liStyle, "margin-left");
+							liTop = StylePoints(liStyle, "margin-top");
+							liAfter = StylePoints(liStyle, "margin-bottom");
+							liIndent = StylePoints(liStyle, "text-indent");
+						}
+						yPos += liTop;
+						listBlockAfter = liAfter;
+
 						string marker = bIsOrderedList ? OlLiCount + ". " : "• ";
 						StyleInfo markerStyle = CurrentStyle(si).Clone() as StyleInfo;
+						float markerWidth = this.MeasureString(marker, markerStyle, g, out descent).Width;
+						float itemLeft = blockLeft + liLeft;
+						// The marker hangs 12pt in; the item's text follows it with a gap, and
+						// wrapped lines sit under the text as a list has them.
+						float textInset = Math.Max(30f, 12f + markerWidth + 6f);
+						lineLeft = itemLeft + textInset;
+						xPos = lineXPos = lineLeft + liIndent;
 						PageText markerPt = new PageText(marker);
 						markerPt.AllowSelect = false;
 						markerPt.Page = this.Page;
@@ -481,9 +500,9 @@ namespace Majorsilence.Reporting.Rdl
 						markerPt.NoClip = true;
 						markerPt.CanGrow = false;
 						markerPt.SI = markerStyle;
-						markerPt.X = this.X + padLeft + blockLeft + 12f;
+						markerPt.X = this.X + padLeft + itemLeft + 12f;
 						markerPt.Y = this.Y + padTop + yPos;
-						markerPt.W = this.MeasureString(marker, markerStyle, g, out descent).Width;
+						markerPt.W = markerWidth;
 						markerPt.H = this.MeasureString(marker, markerStyle, g, out descent).Height;
 						_items.Add(markerPt);
 						lineItems.Add(markerPt);
@@ -492,7 +511,17 @@ namespace Majorsilence.Reporting.Rdl
 					}
 					else if (ltoken == "</li>")
 					{
+						if (listItemStylePushed)
+						{
+							PopStyle();
+							listItemStylePushed = false;
+						}
 						lineLeft = blockLeft;
+						if (listBlockAfter != 0f)
+						{
+							yPos += listBlockAfter;
+							listBlockAfter = 0f;
+						}
 					}
 					else if (ltoken.StartsWith("</ol") || ltoken.StartsWith("</ul"))
 					{
@@ -595,7 +624,7 @@ namespace Majorsilence.Reporting.Rdl
 			// when its letters do, its ascent and descent: the space a line keeps below them
 			// belongs to the line after it. Asking a run's whole measured height dropped the last
 			// line of a box exactly four 13.5pt lines tall, which plain text prints.
-			if (!this.CanGrow && this.H > 0)
+				if (!this.CanGrow && !this.AllowOverflow && this.H > 0)
 			{
 				PageItem box = _items[0];
 				float firstLine = this.Y + padTop + 0.01f, bottom = this.Y + this.H - this.SI.PaddingBottom + 0.01f;

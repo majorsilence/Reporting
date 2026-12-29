@@ -511,7 +511,7 @@ namespace Majorsilence.Reporting.Rdl
                 {
                     p.AddObject(pt);
                     SubreportRun run = SubreportRun.Of(OwnerReport, pgs.PageRun);
-                    if (!bDup && !html && OwnerReport.ReadsPageGlobals(_Value))
+                    if (!bDup && (OwnerReport.ReadsPageGlobals(_Value) || _HtmlValue != null && OwnerReport.ReadsPageGlobals(_HtmlValue)))
                         pgs.AddTotalPagesText(this, pt, row, run);
                     if (HiddenByPageLater)
                         pgs.AddHiddenByPage(this, pt, row);
@@ -987,34 +987,34 @@ namespace Majorsilence.Reporting.Rdl
 					wrapPoints -= setup.PadLeft + setup.PadRight;
 				else
 					wrapPoints -= await Style.EvalPaddingLeft(rpt, row).ConfigureAwait(false) + await Style.EvalPaddingRight(rpt, row).ConfigureAwait(false);
+			}
 
-					if (_HtmlValue != null || (TryIsHtml(out bool isHtml) ? isHtml : await IsHtml(rpt, row).ConfigureAwait(false)))
-					{
-						if (pth == null)
-						{
-							string htmlText = _HtmlValue != null
-								? await RunHtmlTextAsync(rpt, row).ConfigureAwait(false)
-								: (o == null ? "" : o.ToString());
-							pth = new PageTextHtml(htmlText);
-							await SetPagePositionAndStyle(rpt, pth, row).ConfigureAwait(false);
-						}
-						PrepareHtml(pth);
-					await pth.Build(g).ConfigureAwait(false);
-					// To the point, as plain text's height is (Style.WrappedHeight): in whole pixels
-					// rounded up, nine lines 12pt apart came out 107.25pt high, short of the last line.
-					height = pth.TotalHeight;
-				}
-				else
+			if (_HtmlValue != null || (TryIsHtml(out bool isHtml) ? isHtml : await IsHtml(rpt, row).ConfigureAwait(false)))
+			{
+				if (pth == null)
 				{
-					o = AsLineFeeds(o);
-					if (o is string text && BreakLines(ref text))
-					{
-						o = text;
-						wrapPoints = UnwrappedPoints;
-					}
-					if (!Style.TryMeasureHeight(rpt, g, o, tc, wrapPoints, out height))
-						height = await Style.MeasureHeight(rpt, g, o, tc, row, wrapPoints).ConfigureAwait(false);
+					string htmlText = _HtmlValue != null
+						? await RunHtmlTextAsync(rpt, row).ConfigureAwait(false)
+						: (o == null ? "" : o.ToString());
+					pth = new PageTextHtml(htmlText);
+					await SetPagePositionAndStyle(rpt, pth, row).ConfigureAwait(false);
 				}
+				PrepareHtml(pth);
+				await pth.Build(g).ConfigureAwait(false);
+				// To the point, as plain text's height is (Style.WrappedHeight): in whole pixels
+				// rounded up, nine lines 12pt apart came out 107.25pt high, short of the last line.
+				height = pth.TotalHeight;
+			}
+			else if (this.Style != null)
+			{
+				o = AsLineFeeds(o);
+				if (o is string text && BreakLines(ref text))
+				{
+					o = text;
+					wrapPoints = UnwrappedPoints;
+				}
+				if (!Style.TryMeasureHeight(rpt, g, o, tc, wrapPoints, out height))
+					height = await Style.MeasureHeight(rpt, g, o, tc, row, wrapPoints).ConfigureAwait(false);
 			}
 			else	// call the class static method
 				height = await Style.MeasureHeightDefaults(rpt, g, AsLineFeeds(o), tc, row, wrapPoints).ConfigureAwait(false);

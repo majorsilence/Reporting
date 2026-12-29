@@ -933,13 +933,13 @@ namespace Majorsilence.Reporting.Rdl
 				// make all the characters browser readable
 				t = XmlUtil.XmlAnsi(t);
 				t = t.Replace("\r\n", "<br/>").Replace("\r", "<br/>").Replace("\n", "<br/>");
-
-				// handle any specified bookmark
-				t = Bookmark(await tb.BookmarkValue(r, row).ConfigureAwait(false), t);
-
-				// handle any specified actions
-				t = await Action(tb.Action, row, t, await tb.ToolTipValue(r, row).ConfigureAwait(false)).ConfigureAwait(false);
 			}
+
+			// handle any specified bookmark
+			t = Bookmark(await tb.BookmarkValue(r, row).ConfigureAwait(false), t);
+
+			// handle any specified actions
+			t = await Action(tb.Action, row, t, await tb.ToolTipValue(r, row).ConfigureAwait(false)).ConfigureAwait(false);
 			// an interactive sort header: its text, then the sort link (not inside an action's link)
 			string sortLink = UserSortLink(tb);
 			if (sortLink != null)

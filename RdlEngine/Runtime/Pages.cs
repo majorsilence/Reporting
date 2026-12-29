@@ -315,7 +315,14 @@ namespace Majorsilence.Reporting.Rdl
                 // print for the same row on two pages (a table's bottom rows): each is worked out
                 // again with its own page's number.
                 TextboxRuntime.GetTextboxRuntime(Report, tb).LastRow = null;
-                tb.SetTextWithPageCount(pt, await tb.RunText(Report, row).ConfigureAwait(false));
+                if (pt is PageTextHtml pth)
+                {
+                    pth.Text = await tb.RunHtmlTextAsync(Report, row).ConfigureAwait(false);
+                    pth.Reset();
+                    await pth.Build(G).ConfigureAwait(false);
+                }
+                else
+                    tb.SetTextWithPageCount(pt, await tb.RunText(Report, row).ConfigureAwait(false));
             }
             Report.RestoreReportDefinition(definition);
             _totalPagesTexts = null;

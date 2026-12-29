@@ -84,7 +84,7 @@ namespace Majorsilence.Reporting.Rdl
 				{
 					case '<':
 						char next = reader.Peek();
-						if (next != '\0' && !(Char.IsLetter(next) || next == '/' || next == '!' || next == '?'))
+						if (next == '\0' || !(Char.IsLetter(next) || next == '/' || next == '!' || next == '?'))
 							return ReadWord(ch, '<');   // a stray '<' is text, not a tag
 						return ReadHtml(ch, '>');
 					default:
