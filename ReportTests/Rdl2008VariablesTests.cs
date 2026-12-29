@@ -183,6 +183,18 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task ACStrConsumerOfAFailedVariable_PrintsError()
+        {
+            var texts = await Texts(Report(
+                share: "ok",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable></Variables>",
+                bodyExtras: Tb("CStrValue", "=CStr(Variables!Bad.Value)", "<Top>2in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")));
+
+            Assert.That(texts, Does.Contain("#Error"));
+            Assert.That(texts, Does.Not.Contain("System.Object"));
+        }
+
+        [Test]
         public async Task AnUnknownVariable_IsAnError()
         {
             using var report = await Parse(Report(share: "=Variables!Missing.Value"));

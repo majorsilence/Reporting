@@ -56,7 +56,11 @@ namespace Majorsilence.Reporting.Rdl
 		private static object Resolve(object value)
 		{
 			if (ReferenceEquals(value, Expression.ErrorValue))
-				return _variableDepth.Value == 0 && Expression.InTextboxErrorContext ? value : null;
+			{
+				if (_variableDepth.Value == 0 && Expression.InTextboxErrorContext)
+					throw new InvalidOperationException("Variable evaluation failed.");
+				return null;
+			}
 			return value;
 		}
 

@@ -16,6 +16,7 @@ namespace ReportTests
     /// </summary>
     [TestFixture(true)]
     [TestFixture(false)]
+    [SetCulture("en-US")]
     public class IifMixedTypesTests
     {
         private const string Ns = "http://schemas.microsoft.com/sqlserver/reporting/2008/01/reportdefinition";
