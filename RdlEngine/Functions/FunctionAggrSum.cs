@@ -200,17 +200,17 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			return Type.GetTypeCode(a.GetType()) switch
 			{
-				TypeCode.Int32   => (int)a    + (int)b,
-				TypeCode.Int64   => (long)a   + (long)b,
-				TypeCode.Double  => (double)a + (double)b,
-				TypeCode.Decimal => (decimal)a + (decimal)b,
-				TypeCode.Single  => (float)a  + (float)b,
-				TypeCode.Int16   => (short)a  + (short)b,
-				TypeCode.UInt32  => (uint)a   + (uint)b,
-				TypeCode.UInt64  => (ulong)a  + (ulong)b,
-				TypeCode.UInt16  => (ushort)a + (ushort)b,
-				TypeCode.Byte    => (byte)a   + (byte)b,
-				TypeCode.SByte   => (sbyte)a  + (sbyte)b,
+				TypeCode.Int32   => Convert.ToInt32(a) + Convert.ToInt32(b),
+				TypeCode.Int64   => Convert.ToInt64(a) + Convert.ToInt64(b),
+				TypeCode.Double  => Convert.ToDouble(a) + Convert.ToDouble(b),
+				TypeCode.Decimal => Convert.ToDecimal(a) + Convert.ToDecimal(b),
+				TypeCode.Single  => Convert.ToSingle(a) + Convert.ToSingle(b),
+				TypeCode.Int16   => Convert.ToInt16(a) + Convert.ToInt16(b),
+				TypeCode.UInt32  => Convert.ToUInt32(a) + Convert.ToUInt32(b),
+				TypeCode.UInt64  => Convert.ToUInt64(a) + Convert.ToUInt64(b),
+				TypeCode.UInt16  => Convert.ToUInt16(a) + Convert.ToUInt16(b),
+				TypeCode.Byte    => Convert.ToByte(a) + Convert.ToByte(b),
+				TypeCode.SByte   => Convert.ToSByte(a) + Convert.ToSByte(b),
 				_ => Convert.ToDouble(a) + Convert.ToDouble(b),
 			};
 		}

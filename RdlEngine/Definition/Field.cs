@@ -33,7 +33,7 @@ namespace Majorsilence.Reporting.Rdl
 			_DataField = name;
 			_Value = null;
 			_ColumnNumber = -1;
-			_Type = TypeCode.String;
+			_Type = TypeCode.Object;
 			_Synthetic = true;
 		}
 

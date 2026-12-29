@@ -261,6 +261,8 @@ namespace Majorsilence.Reporting.Rdl
                     lt == TypeCode.Int32);
 				bool bString = (rt == TypeCode.String ||
 					lt == TypeCode.String);
+				bool bObject = (rt == TypeCode.Object ||
+					lt == TypeCode.Object);
 
 				switch(t)
 				{
@@ -274,6 +276,8 @@ namespace Majorsilence.Reporting.Rdl
                             result = new FunctionPlusString(lhs, rhs);
                         else if (bInt32)
                             result = new FunctionPlusInt32(lhs, rhs);
+                        else if (bObject)
+                            result = new FunctionPlusDynamic(lhs, rhs);
                         else
                             result = new FunctionPlus(lhs, rhs);
 						break;
