@@ -351,8 +351,12 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				switch (tc)
 				{
+					// A field without a TypeName is declared String, whatever its values are, so the types of these two
+					// are looked at first: a cast that fails would throw for every row.
 					case TypeCode.DateTime:
-						return ((DateTime) left).CompareTo(Convert.ToDateTime(right));
+						if (left is DateTime && right is DateTime)
+							return ((DateTime) left).CompareTo((DateTime) right);
+						return ApplyCompare(left, right);
                     case TypeCode.Int16:
 						return ((short) left).CompareTo(Convert.ToInt16(right));
 					case TypeCode.UInt16:
@@ -366,7 +370,9 @@ namespace Majorsilence.Reporting.Rdl
 					case TypeCode.UInt64:
 						return ((ulong) left).CompareTo(Convert.ToUInt64(right));
 					case TypeCode.String:
-						return ((string) left).CompareTo(Convert.ToString(right));
+						if (left is string && right is string)
+							return ((string) left).CompareTo((string) right);
+						return ApplyCompare(left, right);
 					case TypeCode.Decimal:
 						return ((Decimal) left).CompareTo(Convert.ToDecimal(right, NumberFormatInfo.InvariantInfo));
 					case TypeCode.Single:
@@ -400,7 +406,11 @@ namespace Majorsilence.Reporting.Rdl
 		static internal int ApplyCompare(object left, object right) 
 		{
 			if (left is string)
+			{
+				if (right is Guid or TimeSpan or DateTimeOffset)
+					return -CompareOwnOrder(right, left);
 				return ((string) left).CompareTo(Convert.ToString(right));
+			}
 			if (left is decimal)
 				return ((Decimal) left).CompareTo(Convert.ToDecimal(right, NumberFormatInfo.InvariantInfo));
 			if (left is Single)
@@ -408,7 +418,11 @@ namespace Majorsilence.Reporting.Rdl
 			if (left is double)
 				return ((double) left).CompareTo(Convert.ToDouble(right, NumberFormatInfo.InvariantInfo));
 			if (left is DateTime)
+			{
+				if (right is TimeSpan or DateTimeOffset)
+					return -CompareOwnOrder(right, left);
 				return ((DateTime) left).CompareTo(Convert.ToDateTime(right));
+			}
 			if (left is short)
 				return ((short) left).CompareTo(Convert.ToInt16(right));
 			if (left is ushort)
@@ -436,7 +450,40 @@ namespace Majorsilence.Reporting.Rdl
 				else
 					return -1;
 			}
-			return 0;
+			return CompareOwnOrder(left, right);
+		}
+
+		// Compares a value of a type that has no TypeCode, such as the TimeSpan, Guid and DateTimeOffset of SQL
+		// Server's time, uniqueidentifier and datetimeoffset columns: with one of its own type by their order, and
+		// with the text or date a parameter holds by what that says. Values with nothing in common compare as text.
+		static private int CompareOwnOrder(object left, object right)
+		{
+			if (left is IComparable own && left.GetType() == right.GetType())
+				return own.CompareTo(right);
+
+			switch (left)
+			{
+				case Guid id when Guid.TryParse(right as string, out Guid otherId):	// with or without braces, in any case
+					return id.CompareTo(otherId);
+				case TimeSpan time when right is DateTime at:
+					return time.CompareTo(at.TimeOfDay);
+				case TimeSpan time when TimeSpan.TryParse(right as string, out TimeSpan otherTime):
+					return time.CompareTo(otherTime);
+				case DateTimeOffset moment when right is DateTime at:
+					return CompareMoment(moment, at);
+				case DateTimeOffset moment when DateTime.TryParse(right as string, CultureInfo.CurrentCulture, DateTimeStyles.RoundtripKind, out DateTime at):
+					return CompareMoment(moment, at);
+			}
+			return string.Compare(Convert.ToString(left), Convert.ToString(right));
+		}
+
+		// A date that names no time zone is compared with the date and time the moment prints with, so that the
+		// result does not depend on the time zone of the machine. One in UTC or local time is a moment itself.
+		static private int CompareMoment(DateTimeOffset moment, DateTime date)
+		{
+			return date.Kind == DateTimeKind.Unspecified
+				? moment.DateTime.CompareTo(date)
+				: moment.UtcDateTime.CompareTo(date.ToUniversalTime());
 		}
 
 		internal Expression FilterExpression
