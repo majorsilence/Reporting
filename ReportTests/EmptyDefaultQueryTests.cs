@@ -11,7 +11,8 @@ namespace ReportTests
 {
     /// <summary>
     /// A parameter whose default value is read by a query has no value when the query returns no row, or a null
-    /// in its first row: it does what a parameter without a default does. Reading it threw an exception.
+    /// in its first row: it does what a parameter without a default does. Reading it threw an exception. One with
+    /// several values leaves the nulls out.
     /// </summary>
     [TestFixture]
     public class EmptyDefaultQueryTests
@@ -48,23 +49,27 @@ namespace ReportTests
 
         // The parameter in a text, in IsNothing, bound to a query and in a filter. defaultSql is null for a parameter
         // without a default.
-        private async Task<Report> Open(string type, string defaultSql, string otherDefault = "")
+        private async Task<Report> Open(string type, string defaultSql, string otherDefault = "", bool several = false)
         {
             string fallback = defaultSql == null ? otherDefault : "<DefaultValue><DataSetReference><DataSetName>Defaults</DataSetName><ValueField>V</ValueField></DataSetReference></DefaultValue>";
             string bound = "<QueryParameters><QueryParameter Name=\"P\"><Value>=Parameters!P.Value</Value></QueryParameter></QueryParameters>";
             string filter = "<Filters><Filter><FilterExpression>=Fields!F.Value</FilterExpression><Operator>Equal</Operator><FilterValues><FilterValue>=Parameters!P.Value</FilterValue></FilterValues></Filter></Filters>";
+            string boundSql = several ? "SELECT COUNT(*) AS B FROM (SELECT 'a' AS X UNION ALL SELECT 'b' UNION ALL SELECT '') WHERE X IN (@P)"
+                : "SELECT CASE WHEN @P IS NULL THEN 'null' ELSE typeof(@P) || ' ' || @P END AS B";
+            if (several)
+                filter = filter.Replace("Equal", "In");
             string rdl = $@"<?xml version=""1.0"" encoding=""utf-8""?>
 <Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
   <Width>600pt</Width><PageHeight>1000pt</PageHeight><PageWidth>800pt</PageWidth>
   <DataSources><DataSource Name=""D""><ConnectionProperties><DataProvider>Microsoft.Data.Sqlite</DataProvider><ConnectString>Data Source={Path.Combine(_folder, "d.db")}</ConnectString></ConnectionProperties></DataSource></DataSources>
   <DataSets>
-    {DataSet("Bound", "B", "SELECT CASE WHEN @P IS NULL THEN 'null' ELSE typeof(@P) || ' ' || @P END AS B", bound)}
+    {DataSet("Bound", "B", boundSql, bound)}
     {DataSet("Filtered", "F", "SELECT 'a' AS F UNION ALL SELECT 'b' UNION ALL SELECT NULL", "", filter)}
     {DataSet("Defaults", "V", defaultSql ?? NoRow)}
   </DataSets>
-  <ReportParameters><ReportParameter Name=""P""><DataType>{type}</DataType><Prompt>P</Prompt>{fallback}</ReportParameter></ReportParameters>
+  <ReportParameters><ReportParameter Name=""P""><DataType>{type}</DataType><Prompt>P</Prompt>{(several ? "<MultiValue>true</MultiValue>" : "")}{fallback}</ReportParameter></ReportParameters>
   <Body><Height>100pt</Height><ReportItems>
-    {Text("T1", 0, "=Parameters!P.Value")}
+    {Text("T1", 0, several ? "=Join(Parameters!P.Value, \"|\")" : "=Parameters!P.Value")}
     {Text("T2", 20, "=\"nothing \" &amp; IsNothing(Parameters!P.Value)")}
     {Text("T3", 40, "=\"query \" &amp; First(Fields!B.Value, \"Bound\")")}
     {Text("T4", 60, "=\"kept \" &amp; CountRows(\"Filtered\")")}
@@ -131,6 +136,38 @@ namespace ReportTests
             using Report report = await Open("String", sql);
 
             Assert.That(await Print(report), Is.EqualTo($"{value}, nothing False, query text {value}, kept 1"));
+        }
+
+        private static readonly object[] SeveralCases =
+        {
+            new TestCaseData("String", "'b'", "'a'", new object[] { "b", "a" }).SetArgDisplayNames("String"),
+            new TestCaseData("DateTime", "'2026-01-15'", "'2026-02-15'", new object[] { new DateTime(2026, 1, 15), new DateTime(2026, 2, 15) }).SetArgDisplayNames("DateTime"),
+            new TestCaseData("Integer", "2", "1", new object[] { 2, 1 }).SetArgDisplayNames("Integer"),
+            new TestCaseData("Float", "2.5", "1", new object[] { 2.5, 1.0 }).SetArgDisplayNames("Float"),
+            new TestCaseData("Boolean", "1", "0", new object[] { true, false }).SetArgDisplayNames("Boolean"),
+        };
+
+        /// <summary>A parameter with several values holds those of the rows that have one.</summary>
+        [TestCaseSource(nameof(SeveralCases))]
+        public async Task SeveralValues_LeaveOutTheNulls(string type, string first, string second, object[] values)
+        {
+            using Report report = await Open(type, $"SELECT NULL AS V UNION ALL SELECT {first} UNION ALL SELECT NULL UNION ALL SELECT {second}", several: true);
+            Assert.That(await P(report).GetValuesAsync(), Is.EqualTo(values));
+
+            using Report nulls = await Open(type, NullRow, several: true);
+            Assert.That(await P(nulls).GetValuesAsync(), Is.Empty);
+        }
+
+        // The text, IsNothing, the rows the query finds of 'a', 'b' and '', and those the filter keeps of a, b and null
+        [TestCase("SELECT NULL AS V UNION ALL SELECT 'b' UNION ALL SELECT 'a'", "b|a, nothing False, query 2, kept 2", TestName = "SeveralValues_Print_ANullAmongThem")]
+        [TestCase("SELECT '' AS V UNION ALL SELECT 'b'", "|b, nothing False, query 2, kept 1", TestName = "SeveralValues_Print_AnEmptyTextIsAValue")]
+        [TestCase(NullRow, ", nothing False, query 0, kept 0", TestName = "SeveralValues_Print_OnlyNulls")]
+        [TestCase(NoRow, ", nothing False, query 0, kept 0", TestName = "SeveralValues_Print_NoRow")]
+        public async Task SeveralValues_Print(string sql, string expected)
+        {
+            using Report report = await Open("String", sql, several: true);
+
+            Assert.That(await Print(report), Is.EqualTo(expected));
         }
     }
 }

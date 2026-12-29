@@ -177,6 +177,8 @@ namespace Majorsilence.Reporting.Rdl
             object[] result = await _DefaultValue.GetValue(rpt).ConfigureAwait(false);
             if (result == null)
                 return null;
+            // A null is not a value, so it is left out, as a blank one is by SetRuntimeValues
+            result = Array.FindAll(result, v => v is not (null or DBNull));
 
             ArrayList ar = new ArrayList(result.Length);
             foreach (object v in result)
