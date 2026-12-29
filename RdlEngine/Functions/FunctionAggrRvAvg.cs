@@ -57,7 +57,7 @@ namespace Majorsilence.Reporting.Rdl
 			var (sum, count) = ((double, int)) await RunningState(rpt, _key + "d", row, re, async (r, s) =>
 			{
 				var (sumSoFar, countSoFar) = s is ValueTuple<double, int> t ? t : (0d, 0);
-				double v = await _Expr.EvaluateDouble(rpt, r).ConfigureAwait(false);
+				double v = await RowDouble(rpt, r).ConfigureAwait(false);
 				return double.IsNaN(v) ? (object)(sumSoFar, countSoFar) : (object)(sumSoFar + v, countSoFar + 1);	// NaN is a null value
 			}).ConfigureAwait(false);
 			return count > 0 ? sum / count : double.NaN;
@@ -72,7 +72,7 @@ namespace Majorsilence.Reporting.Rdl
 			var (sum, count) = ((decimal, int)) await RunningState(rpt, _key + "m", row, re, async (r, s) =>
 			{
 				var (sumSoFar, countSoFar) = s is ValueTuple<decimal, int> t ? t : (0m, 0);
-				decimal v = await _Expr.EvaluateDecimal(rpt, r).ConfigureAwait(false);
+				decimal v = await RowDecimal(rpt, r).ConfigureAwait(false);
 				return v == decimal.MinValue ? (object)(sumSoFar, countSoFar) : (object)(sumSoFar + v, countSoFar + 1);	// MinValue is a null value
 			}).ConfigureAwait(false);
 			return count > 0 ? sum / count : decimal.MinValue;

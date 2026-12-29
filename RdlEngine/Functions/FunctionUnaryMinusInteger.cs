@@ -55,6 +55,8 @@ namespace Majorsilence.Reporting.Rdl
 		// Evaluate is for interpretation  (and is relatively slow)
 		public async Task<object> Evaluate(Report rpt, Row row)
 		{
+			if (EmptyNumber.Is(await _rhs.Evaluate(rpt, row).ConfigureAwait(false)))
+				return double.NaN;
 			return (int)await EvaluateInt32(rpt, row).ConfigureAwait(false);
 		}
 		
@@ -81,8 +83,8 @@ namespace Majorsilence.Reporting.Rdl
 
 		public async Task<string> EvaluateString(Report rpt, Row row)
 		{
-			int result = (int)await EvaluateDouble(rpt, row).ConfigureAwait(false);
-			return result.ToString();
+			double result = await EvaluateDouble(rpt, row).ConfigureAwait(false);
+			return double.IsNaN(result) ? "" : ((int)result).ToString();
 		}
 
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row)

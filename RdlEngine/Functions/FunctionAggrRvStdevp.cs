@@ -49,7 +49,7 @@ namespace Majorsilence.Reporting.Rdl
 			var (sum, sum2, count) = ((double, double, int)) await RunningState(rpt, _key, row, re, async (r, s) =>
 			{
 				var (sumSoFar, sum2SoFar, countSoFar) = s is ValueTuple<double, double, int> t ? t : (0d, 0d, 0);
-				double v = await _Expr.EvaluateDouble(rpt, r).ConfigureAwait(false);
+				double v = await RowDouble(rpt, r).ConfigureAwait(false);
 				return (object)(v.CompareTo(double.NaN) == 0
 					? (sumSoFar, sum2SoFar, countSoFar)
 					: (sumSoFar + v, sum2SoFar + v * v, countSoFar + 1));

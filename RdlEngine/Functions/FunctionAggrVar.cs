@@ -61,7 +61,7 @@ namespace Majorsilence.Reporting.Rdl
 			double temp;
 			foreach (Row r in re)
 			{
-				temp = await _Expr.EvaluateDouble(rpt, r).ConfigureAwait(false);
+				temp = await RowDouble(rpt, r).ConfigureAwait(false);
 				if (temp.CompareTo(double.NaN) != 0)
 				{
 					sum += temp;

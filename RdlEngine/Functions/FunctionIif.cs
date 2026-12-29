@@ -66,7 +66,14 @@ namespace Majorsilence.Reporting.Rdl
 			if (_IfTrue.GetTypeCode() == _IfFalse.GetTypeCode())
 				return o;
 
-			return Convert.ChangeType(o, _IfTrue.GetTypeCode());
+			// Nothing, and a number without a value, stay so in the other type
+			TypeCode tc = _IfTrue.GetTypeCode();
+			if (o == null)
+				return null;
+			if (EmptyNumber.Is(o))
+				return tc is TypeCode.String or TypeCode.DateTime or TypeCode.Boolean ? null : o;
+
+			return Convert.ChangeType(o, tc);
 		}
 
 		public async Task<bool> EvaluateBoolean(Report rpt, Row row)

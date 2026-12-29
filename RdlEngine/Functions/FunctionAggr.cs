@@ -73,6 +73,26 @@ namespace Majorsilence.Reporting.Rdl
 			return v == null || v is DBNull || (v is double d && double.IsNaN(d));
 		}
 
+		// What a row adds to an average or a deviation: its number, or double.NaN for a null, which
+		// isn't counted. Where the expression's type doesn't say that it is a number, a null is
+		// Nothing, and Nothing read as a number is 0: hence the look at the value.
+		protected async Task<double> RowDouble(Report rpt, Row row)
+		{
+			object v = await _Expr.Evaluate(rpt, row).ConfigureAwait(false);
+			if (IsNullValue(v))
+				return double.NaN;
+			return v is string ? await _Expr.EvaluateDouble(rpt, row).ConfigureAwait(false) : Convert.ToDouble(v);
+		}
+
+		// The same for a decimal expression: a null is decimal.MinValue.
+		protected async Task<decimal> RowDecimal(Report rpt, Row row)
+		{
+			object v = await _Expr.Evaluate(rpt, row).ConfigureAwait(false);
+			if (IsNullValue(v))
+				return decimal.MinValue;
+			return v is string ? await _Expr.EvaluateDecimal(rpt, row).ConfigureAwait(false) : Convert.ToDecimal(v);
+		}
+
 		// A decimal aggregate of no values is decimal.MinValue; as a value it is Nothing.
 		protected static object NullIfNoValue(decimal d)
 		{
