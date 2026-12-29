@@ -59,6 +59,33 @@ namespace ReportTests
   <Language>en-US</Language>
 </Report>";
 
+        private static string MatrixReport(string cellValue) => $@"<?xml version=""1.0"" encoding=""utf-8""?>
+<Report xmlns=""{Ns}"">
+  <Width>18cm</Width>
+  <DataSources><DataSource Name=""Src""><ConnectionProperties><DataProvider>SQL</DataProvider><ConnectString /></ConnectionProperties></DataSource></DataSources>
+  <DataSets><DataSet Name=""Data"">
+    <Query><DataSourceName>Src</DataSourceName><CommandText /></Query>
+    <Fields><Field Name=""Name""><DataField>Name</DataField></Field></Fields>
+  </DataSet></DataSets>
+  <Body><Height>10cm</Height><ReportItems>
+    <Matrix Name=""M""><DataSetName>Data</DataSetName><Top>0cm</Top><Left>0cm</Left>
+      <Corner><ReportItems><Textbox Name=""Corner""><Value>Corner</Value></Textbox></ReportItems></Corner>
+      <ColumnGroupings><ColumnGrouping><Height>14pt</Height><DynamicColumns>
+        <Grouping Name=""Cols""><GroupExpressions><GroupExpression>=1</GroupExpression></GroupExpressions></Grouping>
+        <ReportItems><Textbox Name=""ColHead""><Value>Col</Value></Textbox></ReportItems>
+      </DynamicColumns></ColumnGrouping></ColumnGroupings>
+      <RowGroupings><RowGrouping><Width>40pt</Width><DynamicRows>
+        <Grouping Name=""Rows""><GroupExpressions><GroupExpression>=Fields!Name.Value</GroupExpression></GroupExpressions></Grouping>
+        <ReportItems><Textbox Name=""RowHead""><Value>=Fields!Name.Value</Value></Textbox></ReportItems>
+      </DynamicRows></RowGrouping></RowGroupings>
+      <MatrixRows><MatrixRow><Height>14pt</Height><MatrixCells><MatrixCell><ReportItems>
+        {Textbox("Cell", cellValue)}
+      </ReportItems></MatrixCell></MatrixCells></MatrixRow></MatrixRows>
+      <MatrixColumns><MatrixColumn><Width>40pt</Width></MatrixColumn></MatrixColumns>
+    </Matrix>
+  </ReportItems></Body>
+</Report>";
+
         private async Task<Report> Load(string rdl, bool withExtraColumn = false)
         {
             var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true, NativeTablix = _native }.Parse();
@@ -104,6 +131,15 @@ namespace ReportTests
         {
             Assert.That(await Texts(Report("=Fields!Extra.Value"), withExtraColumn: true),
                 Is.EqualTo(new[] { "ea", "eb", "ec", "ed" }));
+        }
+
+        [Test]
+        public async Task AMatrixUndeclaredField_UsesItsContextDataSet()
+        {
+            string rdl = MatrixReport("=Fields!Extra.Value");
+            Assert.That(await Texts(rdl, withExtraColumn: true),
+                Is.SupersetOf(new[] { "ea", "eb", "ec", "ed" }));
+            Assert.That(await Texts(rdl), Is.Not.Contain("ea"));
         }
 
         [Test]
