@@ -24,6 +24,7 @@
 using System;
 using Majorsilence.Reporting.Rdl;
 using System.IO;
+using Majorsilence.Reporting.Rdl.Utility;
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -151,9 +152,10 @@ namespace Majorsilence.Reporting.Rdl
                 System.Drawing.RectangleF rect = new System.Drawing.RectangleF(PixelsX(pi.X), PixelsY(pi.Y), PixelsX(pi.W), PixelsY(pi.H));
 
                 if (pi.SI.BackgroundImage != null)
-                {   // put out any background image
-                    PageImage i = pi.SI.BackgroundImage;
-                    DrawImage(i, g, rect);
+                {   // put out any background image, over the color
+                    if (pi is PageText || pi is PageRectangle)
+                        DrawBackground(g, rect, pi.SI);
+                    DrawBackgroundImage(pi.SI, g, rect);
                 }
 
                 if (pi is PageText)
@@ -168,7 +170,8 @@ namespace Majorsilence.Reporting.Rdl
                 }
                 else if (pi is PageRectangle)
                 {
-                    this.DrawBackground(g, rect, pi.SI);
+                    if (pi.SI.BackgroundImage == null)      // otherwise painted already, under the image
+                        this.DrawBackground(g, rect, pi.SI);
                 }
                 else if (pi is PageEllipse)
                 {
@@ -461,8 +464,9 @@ namespace Majorsilence.Reporting.Rdl
                         drawFormat.LineAlignment = Draw2.StringAlignment.Near;
                         break;
                 }
-                // draw the background
-                DrawBackground(g, r, si);
+                // draw the background, unless it is painted already, under the background image
+                if (si.BackgroundImage == null)
+                    DrawBackground(g, r, si);
 
                 // adjust drawing rectangle based on padding
                 System.Drawing.RectangleF r2 = new System.Drawing.RectangleF(r.Left + si.PaddingLeft,
@@ -531,6 +535,39 @@ namespace Majorsilence.Reporting.Rdl
                     im.Dispose();
             }
 
+        }
+
+        // A background image is drawn at its own size, 96 of its pixels to the inch, as many whole
+        // times as fit in the item where it repeats, and cut off at the item's padding.
+        private void DrawBackgroundImage(StyleInfo si, Draw2.Graphics g, System.Drawing.RectangleF r)
+        {
+            PageImage pi = si.BackgroundImage;
+            byte[] data = pi.GetImageData();
+            var box = new System.Drawing.RectangleF(r.Left + PixelsX(si.PaddingLeft),
+                r.Top + PixelsY(si.PaddingTop),
+                r.Width - PixelsX(si.PaddingLeft + si.PaddingRight),
+                r.Height - PixelsY(si.PaddingTop + si.PaddingBottom));
+            if (data == null || data.Length == 0 || pi.SamplesW <= 0 || pi.SamplesH <= 0 || box.Width <= 0 || box.Height <= 0)
+                return;
+
+            float width = PixelsX(Measurement.PointsFromPixels(pi.SamplesW, Measurement.STANDARD_DPI_X));
+            float height = PixelsY(Measurement.PointsFromPixels(pi.SamplesH, Measurement.STANDARD_DPI_Y));
+            int across = 1, down = 1;
+            if (pi.Repeat == ImageRepeat.Repeat || pi.Repeat == ImageRepeat.RepeatX)
+                across = Math.Max(1, (int)Math.Floor(box.Width / width));
+            if (pi.Repeat == ImageRepeat.Repeat || pi.Repeat == ImageRepeat.RepeatY)
+                down = Math.Max(1, (int)Math.Floor(box.Height / height));
+
+            using var stream = new MemoryStream(data);
+            using Draw2.Image im = Draw2.Image.FromStream(stream);
+            var clipState = g.Save();
+            g.IntersectClip(box);
+            for (int i = 0; i < across; i++)
+            {
+                for (int j = 0; j < down; j++)
+                    g.DrawImage(im, new System.Drawing.RectangleF(box.X + i * width, box.Y + j * height, width, height));
+            }
+            g.Restore(clipState);
         }
 
         private void DrawImageSized(PageImage pi, Draw2.Image im, Draw2.Graphics g, System.Drawing.RectangleF r)
