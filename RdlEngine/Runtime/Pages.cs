@@ -146,7 +146,7 @@ namespace Majorsilence.Reporting.Rdl
         {
             for (int i = (_totalPagesTexts?.Count ?? 0) - 1; i >= 0; i--)
                 if (_totalPagesTexts[i].Text == item)
-                    _totalPagesTexts.Add((_totalPagesTexts[i].Textbox, (PageText)copy, _totalPagesTexts[i].Row));
+					_totalPagesTexts.Add((_totalPagesTexts[i].Textbox, (PageText)copy, _totalPagesTexts[i].Row, _totalPagesTexts[i].Run));
             for (int i = (_hiddenByPage?.Count ?? 0) - 1; i >= 0; i--)
                 if (_hiddenByPage[i].Drawn == item)
                     _hiddenByPage.Add((_hiddenByPage[i].Item, copy, _hiddenByPage[i].Row));
