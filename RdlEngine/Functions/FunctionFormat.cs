@@ -89,6 +89,8 @@ namespace Majorsilence.Reporting.Rdl
 			object o = await _Formatee.Evaluate(rpt, row).ConfigureAwait(false);
 			if (o == null)
 				return null;
+			if (EmptyNumber.Is(o))
+				return "";
 			string format = await _Format.EvaluateString(rpt, row).ConfigureAwait(false);
 			if (format == null)
 				return o.ToString();	// just return string version of object

@@ -68,10 +68,15 @@ namespace Majorsilence.Reporting.Rdl
 			foreach(IExpr a  in _Args)
 			{
 				argResults[i] = await a.Evaluate(rpt, row).ConfigureAwait(false);
+				if (_Cls == "System.String" && EmptyNumber.Is(argResults[i]))	// String.Format("{0}", number)
+					argResults[i] = null;
                 if (argResults[i] == null)
                     bNull = true;
                 i++;
 			}
+			if (_Cls == "System.Convert" && _Func == "ToString" && EmptyNumber.Is(argResults[0]))
+				return "";
+
 			Type[] argTypes;
             if (bNull)
             {

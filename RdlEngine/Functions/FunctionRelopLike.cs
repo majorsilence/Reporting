@@ -45,7 +45,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		public async Task<bool> EvaluateBoolean(Report rpt, Row row)
 		{
-			string text = await _lhs.EvaluateString(rpt, row).ConfigureAwait(false);
+			string text = await EmptyNumber.Text(_lhs, rpt, row).ConfigureAwait(false);
 			string pattern = await _rhs.EvaluateString(rpt, row).ConfigureAwait(false);
 			return VBFunctions.Like(text, pattern);
 		}

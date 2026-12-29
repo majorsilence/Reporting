@@ -367,7 +367,7 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			try 
 			{
-				return await _Expr.EvaluateString(rpt, row).ConfigureAwait(false);
+				return await EmptyNumber.Text(_Expr, rpt, row).ConfigureAwait(false);
 			}
 			catch (Exception e)
 			{	

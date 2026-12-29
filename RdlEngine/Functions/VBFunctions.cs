@@ -390,7 +390,7 @@ namespace Majorsilence.Reporting.Rdl
 		/// <returns></returns>
 		static public string CStr(object o)
 		{
-			return Convert.ToString(o);
+			return EmptyNumber.Text(o);
 		}
 		/// <summary>
 		/// Crystal's own 2-argument CStr — formats a value either to a fixed number of
@@ -404,6 +404,8 @@ namespace Majorsilence.Reporting.Rdl
 		/// <returns></returns>
 		static public string CStr(object value, object format)
 		{
+			if (EmptyNumber.Is(value))
+				return "";
 			if (format is string fmt)
 				return value is IFormattable formattable ? formattable.ToString(fmt, null) : Convert.ToString(value);
 			return Convert.ToDouble(value).ToString("F" + Convert.ToInt32(format));
@@ -433,6 +435,8 @@ namespace Majorsilence.Reporting.Rdl
 		/// <returns></returns>
 		static public string CStr(object value, object places, object thousandsSeparator, object decimalSeparator)
 		{
+			if (EmptyNumber.Is(value))
+				return "";
 			if (places is string fmt)
 				return value is IFormattable formattable ? formattable.ToString(fmt, null) : Convert.ToString(value);
 
@@ -897,7 +901,7 @@ namespace Majorsilence.Reporting.Rdl
 
         // Object-typed overload -- see Left(object, object)'s comment for why (a
         // parameter value is the common case here, e.g. LCase(Parameters!X.Value)).
-        static public string LCase(object str) => str == null ? null : LCase(Convert.ToString(str));
+        static public string LCase(object str) => str == null ? null : LCase(EmptyNumber.Text(str));
 
 		/// <summary>
 		/// Returns the left n characters from the string
@@ -921,7 +925,7 @@ namespace Majorsilence.Reporting.Rdl
         // didn't bind).
         static public string Left(object str, object count)
         {
-            return Left(Convert.ToString(str), (int)Convert.ToDouble(count));
+            return Left(EmptyNumber.Text(str), (int)Convert.ToDouble(count));
         }
 
 		/// <summary>
@@ -1111,7 +1115,7 @@ namespace Majorsilence.Reporting.Rdl
         // Object-typed overload -- see Left(object, object)'s comment above for why.
         static public string Right(object str, object length)
         {
-            return Right(Convert.ToString(str), (int)Convert.ToDouble(length));
+            return Right(EmptyNumber.Text(str), (int)Convert.ToDouble(length));
         }
 		/// <summary>
 		/// Removes trailing blanks from string.
@@ -1236,7 +1240,7 @@ namespace Majorsilence.Reporting.Rdl
 		}
 
         // Object-typed overload -- see LCase(object)'s comment above.
-        static public string UCase(object str) => str == null ? null : UCase(Convert.ToString(str));
+        static public string UCase(object str) => str == null ? null : UCase(EmptyNumber.Text(str));
         /// <summary>
         /// Rounds a number to zero decimal places
         /// </summary>
@@ -1299,17 +1303,17 @@ namespace Majorsilence.Reporting.Rdl
 
         static public string Trim(object str)
         {
-            return str == null || str is DBNull ? "" : Convert.ToString(str).Trim(' ');
+            return str == null || str is DBNull ? "" : EmptyNumber.Text(str).Trim(' ');
         }
 
         static public string LTrim(object str)
         {
-            return str == null || str is DBNull ? "" : Convert.ToString(str).TrimStart(' ');
+            return str == null || str is DBNull ? "" : EmptyNumber.Text(str).TrimStart(' ');
         }
 
         static public string RTrim(object str)
         {
-            return str == null || str is DBNull ? "" : Convert.ToString(str).TrimEnd(' ');
+            return str == null || str is DBNull ? "" : EmptyNumber.Text(str).TrimEnd(' ');
         }
 
         static public string TrimLeft(object str) => LTrim(str);
@@ -1344,7 +1348,7 @@ namespace Majorsilence.Reporting.Rdl
 
         static public string FormatCurrency(object value, object digits)
         {
-            return Convert.ToDouble(value).ToString("C" + (int)Convert.ToDouble(digits));
+            return EmptyNumber.Is(value) ? "" : Convert.ToDouble(value).ToString("C" + (int)Convert.ToDouble(digits));
         }
 
         /// <summary>Microsoft.VisualBasic.Interaction.IIf, reached via qualified calls.
@@ -1445,22 +1449,22 @@ namespace Majorsilence.Reporting.Rdl
 
         static public string Mid(object str, object start)
         {
-            return Mid(Convert.ToString(str), (int)Convert.ToDouble(start));
+            return Mid(EmptyNumber.Text(str), (int)Convert.ToDouble(start));
         }
 
         static public string Mid(object str, object start, object length)
         {
-            return Mid(Convert.ToString(str), (int)Convert.ToDouble(start), (int)Convert.ToDouble(length));
+            return Mid(EmptyNumber.Text(str), (int)Convert.ToDouble(start), (int)Convert.ToDouble(length));
         }
 
         static public int InStr(object string1, object string2)
         {
-            return InStr(1, Convert.ToString(string1), Convert.ToString(string2), 0);
+            return InStr(1, EmptyNumber.Text(string1), EmptyNumber.Text(string2), 0);
         }
 
         static public int Len(object str)
         {
-            return str == null ? 0 : Convert.ToString(str).Length;
+            return str == null ? 0 : EmptyNumber.Text(str).Length;
         }
 
         /// <summary>
@@ -1473,7 +1477,7 @@ namespace Majorsilence.Reporting.Rdl
         /// </summary>
         static public bool Like(object text, object pattern)
         {
-            string s = text == null ? "" : Convert.ToString(text);
+            string s = text == null ? "" : EmptyNumber.Text(text);
             string p = pattern == null ? "" : Convert.ToString(pattern);
 
             var re = new StringBuilder("^");
@@ -1518,7 +1522,7 @@ namespace Majorsilence.Reporting.Rdl
 
         static public string Replace(object str, object find, object replacewith)
         {
-            return Replace(Convert.ToString(str), Convert.ToString(find), Convert.ToString(replacewith));
+            return Replace(EmptyNumber.Text(str), EmptyNumber.Text(find), EmptyNumber.Text(replacewith));
         }
 
         static public DateTime CDate(object value)
@@ -1572,7 +1576,7 @@ namespace Majorsilence.Reporting.Rdl
         /// </summary>
         static public string StrConv(object value, object conversion)
         {
-            string s = Convert.ToString(value) ?? "";
+            string s = EmptyNumber.Text(value) ?? "";
             switch ((int)Convert.ToDouble(conversion))
             {
                 case 1: return s.ToUpperInvariant();
@@ -1733,7 +1737,7 @@ namespace Majorsilence.Reporting.Rdl
         /// </summary>
         static public string Picture(object text, object template)
         {
-            string s = text == null ? "" : Convert.ToString(text);
+            string s = text == null ? "" : EmptyNumber.Text(text);
             string t = template == null ? "" : Convert.ToString(template);
             var sb = new StringBuilder(t.Length);
             int next = 0;
@@ -1798,7 +1802,7 @@ namespace Majorsilence.Reporting.Rdl
         /// </summary>
         static public string SplitPart(object text, object delimiter, object index)
         {
-            string s = Convert.ToString(text) ?? "";
+            string s = EmptyNumber.Text(text) ?? "";
             string d = Convert.ToString(delimiter) ?? "";
             int n = (int)Convert.ToDouble(index);
             if (d.Length == 0 || n < 1)

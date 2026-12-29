@@ -70,8 +70,8 @@ namespace Majorsilence.Reporting.Rdl
 
 		public async Task<string> EvaluateString(Report rpt, Row row)
 		{
-			string lhs = await _lhs.EvaluateString(rpt, row).ConfigureAwait(false);
-			string rhs = await _rhs.EvaluateString(rpt, row).ConfigureAwait(false);
+			string lhs = await EmptyNumber.Text(_lhs, rpt, row).ConfigureAwait(false);
+			string rhs = await EmptyNumber.Text(_rhs, rpt, row).ConfigureAwait(false);
 
 			return lhs + rhs;		// a null is "", as VB's & and + take Nothing
 		}

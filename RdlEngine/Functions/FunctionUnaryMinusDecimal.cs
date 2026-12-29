@@ -55,14 +55,15 @@ namespace Majorsilence.Reporting.Rdl
 		// Evaluate is for interpretation  (and is relatively slow)
 		public async Task<object> Evaluate(Report rpt, Row row)
 		{
-			return await EvaluateDecimal(rpt, row).ConfigureAwait(false);
+			decimal result = await EvaluateDecimal(rpt, row).ConfigureAwait(false);
+			return result == decimal.MinValue ? double.NaN : (object)result;
 		}
 		
 		public async Task<double> EvaluateDouble(Report rpt, Row row)
 		{
 			decimal result = await EvaluateDecimal(rpt, row).ConfigureAwait(false);
 
-			return Convert.ToDouble(result);
+			return result == decimal.MinValue ? double.NaN : Convert.ToDouble(result);
 		}
 
         public async Task<int> EvaluateInt32(Report rpt, Row row)
@@ -76,13 +77,13 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			decimal rhs = await _rhs.EvaluateDecimal(rpt, row).ConfigureAwait(false);
 
-			return (decimal) (-rhs);
+			return rhs == decimal.MinValue ? rhs : -rhs;		// MinValue is a null value
 		}
 
 		public async Task<string> EvaluateString(Report rpt, Row row)
 		{
 			decimal result = await EvaluateDecimal(rpt, row).ConfigureAwait(false);
-			return result.ToString();
+			return result == decimal.MinValue ? "" : result.ToString();
 		}
 
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row)
