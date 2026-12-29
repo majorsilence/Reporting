@@ -114,12 +114,12 @@ namespace Majorsilence.Reporting.Rdl
             if (member == null)
                 return Index(target, args);
             string m = member.ToLowerInvariant();
-            if (target == null || target is DBNull)
-            {
-                if (m == "tostring")
-                    return string.Empty;
-                return null;
-            }
+			if (target == null || target is DBNull)
+			{
+				if (m == "tostring")
+					return string.Empty;
+				throw new InvalidOperationException($"Cannot call member '{member}' on Nothing.");
+			}
             if (target is string s)
                 return InvokeString(s, m, hasArgs, args);
             if (target is char ch)

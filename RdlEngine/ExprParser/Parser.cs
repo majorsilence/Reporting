@@ -1674,7 +1674,6 @@ namespace Majorsilence.Reporting.Rdl
 					if (property != null)
 					{
 						expr = property;
-						takesFormat = false;
 						continue;
 					}
 					Token name = tokens.Peek();
@@ -1711,7 +1710,10 @@ namespace Majorsilence.Reporting.Rdl
 						takesFormat = false;
 					}
 					else
+					{
+						ValidateMember(expr.GetTypeCode(), name.Value, args != null);
 						expr = new FunctionMemberCall(expr, name.Value, args);
+					}
 					continue;
 				}
 				if (curToken.Type == TokenTypes.LPAREN)
@@ -1724,6 +1726,47 @@ namespace Majorsilence.Reporting.Rdl
 				break;
 			}
 			return expr;
+		}
+
+		private static void ValidateMember(TypeCode baseType, string member, bool hasCall)
+		{
+			string m = member.ToLowerInvariant();
+			if (m == "tostring" || m == "equals" || m == "compareto")
+				return;
+			if (m == "length" || m == "count" || m == "year" || m == "month" || m == "day" || m == "hour"
+				|| m == "minute" || m == "second" || m == "millisecond" || m == "dayofyear" || m == "dayofweek"
+				|| m == "date" || m == "timeofday" || m == "ticks" || m == "kind")
+			{
+				if (hasCall)
+					throw new ParserException("Member '" + member + "' is a property, not a call.");
+				if (m == "length" || m == "count")
+				{
+					if (baseType != TypeCode.String && baseType != TypeCode.Object)
+						throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
+				}
+				else if (baseType != TypeCode.DateTime && baseType != TypeCode.Object)
+					throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
+				return;
+			}
+			bool textMember = m == "contains" || m == "startswith" || m == "endswith" || m == "tolower"
+				|| m == "tolowerinvariant" || m == "toupper" || m == "toupperinvariant" || m == "trim"
+				|| m == "trimstart" || m == "trimend" || m == "substring" || m == "replace" || m == "remove"
+				|| m == "insert" || m == "padleft" || m == "padright" || m == "split" || m == "tochararray"
+				|| m == "indexof" || m == "lastindexof";
+			bool dateMember = m == "adddays" || m == "addhours" || m == "addminutes" || m == "addseconds"
+				|| m == "addmilliseconds" || m == "addmonths" || m == "addyears" || m == "toshortdatestring"
+				|| m == "tolongdatestring" || m == "toshorttimestring" || m == "tolongtimestring";
+			bool arrayMember = m == "getupperbound" || m == "getlowerbound";
+			if (!textMember && !dateMember && !arrayMember)
+				throw new ParserException("Member '" + member + "' is not supported.");
+			if (!hasCall)
+				throw new ParserException("Member '" + member + "' requires a call.");
+			if (textMember && baseType != TypeCode.String && baseType != TypeCode.Object)
+				throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
+			if (dateMember && baseType != TypeCode.DateTime && baseType != TypeCode.Object)
+				throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
+			if (arrayMember && baseType != TypeCode.Object)
+				throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
 		}
 
 		private async Task<IExpr[]> ParsePostfixArgs()
