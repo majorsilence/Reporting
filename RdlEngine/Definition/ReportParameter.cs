@@ -287,6 +287,17 @@ namespace Majorsilence.Reporting.Rdl
 			rpt.Cache.AddReplace(this, RuntimeValueKey, rtv);
 		}
 
+		// The value, or values, set for a run of the report, to go back to in a later one: a
+		// subreport's are set again for each row it runs for (SubreportRun).
+		internal (object Value, object Values) SaveRuntimeValue(Report rpt) =>
+			(rpt.Cache.Get(this, RuntimeValueKey), rpt.Cache.Get(this, RuntimeValuesKey));
+
+		internal void RestoreRuntimeValue(Report rpt, (object Value, object Values) saved)
+		{
+			rpt.Cache.AddReplace(this, RuntimeValueKey, saved.Value);
+			rpt.Cache.AddReplace(this, RuntimeValuesKey, saved.Values);
+		}
+
         internal void SetRuntimeValues(Report rpt, ArrayList vs)
         {
             if (!this.MultiValue)

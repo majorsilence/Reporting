@@ -975,6 +975,74 @@ namespace Majorsilence.Reporting.Rdl
 			get { return _LUEmbeddedImages; }
 		}
 
+		private static readonly string[] PageCountGlobals = { "Globals!TotalPages", "Globals!OverallTotalPages" };
+		private static readonly string[] PageGlobals =
+			{ "Globals!TotalPages", "Globals!OverallTotalPages", "Globals!PageNumber", "Globals!OverallPageNumber", "Globals!PageName" };
+
+		string[] _PageCountNames;	// what an expression names to read the page count; see NamesReading
+		string[] _PageNames;		//   and to read any of the page globals
+
+		/// <summary>
+		/// Whether an expression of this report reads the page count: the global itself, a parameter
+		/// it is passed to a subreport in, or a calculated field that reads one of these.
+		/// </summary>
+		internal bool ReadsPageCount(Expression e) =>
+			ReadsOneOf(e, _PageCountNames ??= NamesReading(PageCountGlobals, Subreport?.PageCountParameters));
+
+		/// <summary>Whether an expression of this report reads, in the same ways, the page count, number or name.</summary>
+		internal bool ReadsPageGlobals(Expression e) =>
+			ReadsOneOf(e, _PageNames ??= NamesReading(PageGlobals, Subreport?.PageParameters));
+
+		// What an expression of this report names to read one of the globals: the globals themselves,
+		// in a subreport the parameters it is passed them in, and the calculated fields that read
+		// one of these. Looked for once the report runs, when a subreport knows its parent.
+		private string[] NamesReading(string[] globals, SubreportParameter[] passed)
+		{
+			var names = new List<string>(globals);
+			if (passed != null)
+				foreach (SubreportParameter p in passed)
+					names.Add("Parameters!" + p.Name.Nm);
+
+			var calculated = new List<Field>();
+			if (DataSetsDefn != null)
+				foreach (DataSetDefn ds in DataSetsDefn.Items.Values)
+					if (ds.Fields != null)
+						foreach (Field f in ds.Fields)
+							if (f.Value != null)
+								calculated.Add(f);
+			int i;		// one may read another, whichever comes first
+			while ((i = calculated.FindIndex(f => ReadsOneOf(f.Value, names))) >= 0)
+			{
+				names.Add("Fields!" + calculated[i].Name.Nm);
+				calculated.RemoveAt(i);
+			}
+			return names.ToArray();
+		}
+
+		private static bool ReadsOneOf(Expression e, IEnumerable<string> names)
+		{
+			string source = e?.Source;
+			if (source == null)
+				return false;
+			foreach (string name in names)
+				if (Names(source, name))
+					return true;
+			return false;
+		}
+
+		// Whether an expression names a global, parameter or field: Fields!Page is not Fields!Pages.
+		private static bool Names(string source, string name)
+		{
+			for (int i = source.IndexOf(name, StringComparison.OrdinalIgnoreCase); i >= 0;
+				i = source.IndexOf(name, i + 1, StringComparison.OrdinalIgnoreCase))
+			{
+				int end = i + name.Length;
+				if (end == source.Length || !char.IsLetterOrDigit(source[end]) && source[end] != '_')
+					return true;
+			}
+			return false;
+		}
+
 		internal Subreport Subreport
 		{
 			get { return _Subreport; }

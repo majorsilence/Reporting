@@ -213,6 +213,19 @@ namespace Majorsilence.Reporting.Rdl
 			return true;
 		}
 
+		// Gives what the box drew before the page count was known its text with the count, the lines
+		// broken as the first text's were. It keeps the height it was laid out with.
+		internal void SetTextWithPageCount(PageText pt, string t)
+		{
+			if (t != null)
+			{
+				t = LineBreaksAsLineFeeds(t);
+				bool broken = BreakLines(ref t);
+				pt.NoWrap = _NoWrap && !this.CanGrow || broken;
+			}
+			pt.Text = t;
+		}
+
 		// What html text needs of its box to be laid out, wherever it is measured or drawn.
 		private void PrepareHtml(PageTextHtml pth)
 		{
@@ -466,8 +479,9 @@ namespace Majorsilence.Reporting.Rdl
                 else
                 {
                     p.AddObject(pt);
-                    if (_TotalPagesLater && !bDup && !html)
-                        pgs.AddTotalPagesText(this, pt, row);
+                    SubreportRun run = SubreportRun.Of(OwnerReport, pgs.PageCountRun);
+                    if (!bDup && !html && (_TotalPagesLater || run != null && OwnerReport.ReadsPageCount(_Value)))
+                        pgs.AddTotalPagesText(this, pt, row, run);
                     if (HiddenByPageLater)
                         pgs.AddHiddenByPage(this, pt, row);
                 }

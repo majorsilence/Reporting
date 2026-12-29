@@ -163,22 +163,27 @@ namespace Majorsilence.Reporting.Rdl
             }
         }
 
-        // Body textboxes that read Globals!TotalPages, with the row each was run for. The count is
-        // only known once the body is laid out; until then it is 1.
-        List<(Textbox Textbox, PageText Text, Row Row)> _totalPagesTexts;
+        // The innermost subreport running that is passed the page count; null outside such a one.
+        internal SubreportRun PageCountRun { get; set; }
 
-        internal void AddTotalPagesText(Textbox tb, PageText pt, Row row)
+        // Body textboxes that read Globals!TotalPages, with the row each was run for, and in a
+        // subreport that is passed the count, the run. The count is only known once the body is
+        // laid out; until then it is 1.
+        List<(Textbox Textbox, PageText Text, Row Row, SubreportRun Run)> _totalPagesTexts;
+
+        internal void AddTotalPagesText(Textbox tb, PageText pt, Row row, SubreportRun run)
         {
             if (_totalPagesTexts == null)
-                _totalPagesTexts = new List<(Textbox, PageText, Row)>();
-            _totalPagesTexts.Add((tb, pt, row));
+                _totalPagesTexts = new List<(Textbox, PageText, Row, SubreportRun)>();
+            _totalPagesTexts.Add((tb, pt, row, run));
         }
 
         /// <summary>
         /// Works out again, with the page count, each body textbox that reads Globals!TotalPages
         /// (a "Page N of M" box in a table header repeated on every page, say), with the number
         /// of the page it is on. A box taken off its page again, as when rows are moved to the
-        /// next page, is left alone.
+        /// next page, is left alone. One in a subreport that is passed the count is worked out with
+        /// the parameters its run had, and the count and the page's number in them.
         /// </summary>
         internal async Task RunTotalPagesTexts()
         {
@@ -189,18 +194,28 @@ namespace Majorsilence.Reporting.Rdl
                 foreach (PageItem pi in p)
                     placed.Add(pi);
             Report.TotalPages = PageCount;
-            foreach (var (tb, pt, row) in _totalPagesTexts)
+            var definition = Report.SaveReportDefinition();
+            SubreportRun current = null;
+            Page page = null;
+            foreach (var (tb, pt, row, run) in _totalPagesTexts)
             {
                 if (!placed.Contains(pt))
                     continue;
                 SetPageGlobals(pt.Page);
+                if (run != current || run != null && pt.Page != page)
+                {
+                    Report.RestoreReportDefinition(definition);
+                    if (run != null)
+                        await run.SetParameters(Report).ConfigureAwait(false);
+                    (current, page) = (run, pt.Page);
+                }
                 // The textbox keeps the value it last worked out for a row, and the same box can
                 // print for the same row on two pages (a table's bottom rows): each is worked out
                 // again with its own page's number.
                 TextboxRuntime.GetTextboxRuntime(Report, tb).LastRow = null;
-                string t = await tb.RunText(Report, row).ConfigureAwait(false);
-                pt.Text = t == null ? t : Textbox.LineBreaksAsLineFeeds(t);
+                tb.SetTextWithPageCount(pt, await tb.RunText(Report, row).ConfigureAwait(false));
             }
+            Report.RestoreReportDefinition(definition);
             _totalPagesTexts = null;
         }
 
