@@ -210,7 +210,14 @@ async function connect(chrome, problems, profile) {
         return r?.width > 0 && e.getAttribute("aria-disabled") !== "true" ? { x: at.x + r.x, y: at.y + r.y, width: r.width, height: r.height } : null;
     })()`);
     page.click = async (name, atEnd = false, limitMs = undefined, role = undefined) => {
-        const r = await page.until(`"${name}" to be on screen`, () => page.find(name, role), limitMs);
+        // Where it stays: a control can be announced before the layout has given it its place.
+        let last = null;
+        const r = await page.until(`"${name}" to be on screen`, async () => {
+            const now = await page.find(name, role);
+            const settled = now && last && ["x", "y", "width", "height"].every(k => now[k] === last[k]);
+            last = now;
+            return settled ? now : null;
+        }, limitMs);
         await page.clickAt(atEnd ? r.x + r.width - 10 : r.x + r.width / 2, r.y + r.height / 2);
     };
     page.type = text => send("Input.insertText", { text });

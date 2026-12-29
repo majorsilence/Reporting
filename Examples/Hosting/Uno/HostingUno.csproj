@@ -1,19 +1,21 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<!-- Uno 7 builds an application only from an Uno.Sdk project (UNOB0029); its version is in global.json. The SDK brings
+     Uno.WinUI and the desktop runtimes (X11, Win32, macOS), so none is named here. -->
+<Project Sdk="Uno.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net10.0-desktop</TargetFramework>
+    <UnoSingleProject>true</UnoSingleProject>
+    <!-- The native libraries the SDK adds have to be the managed ones' versions (Directory.Packages.props). -->
+    <SkiaSharpVersion>4.159.0</SkiaSharpVersion>
+    <HarfBuzzSharpVersion>15.0.0.100</HarfBuzzSharpVersion>
+    <!-- Uno's design-time tooling has no use here. -->
+    <UnoDisableHotDesign>true</UnoDisableHotDesign>
+    <UnoDisableMCPSupport>true</UnoDisableMCPSupport>
     <RootNamespace>HostingUno</RootNamespace>
     <NoWarn>$(NoWarn);CA1416;Uno0001;NU1903;NU1605</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Majorsilence.Forms.Uno" />
-    <!-- Uno.WinUI.Runtime.Skia.X11 needs the 0.21 D-Bus API; Avalonia.FreeDesktop (pulled in by
-         Majorsilence.Forms) would otherwise raise it to 0.94 and the X11 host crashes at startup. -->
-    <PackageReference Include="Tmds.DBus.Protocol" VersionOverride="0.21.3" />
-    <PackageReference Include="Uno.WinUI" />
-    <PackageReference Include="Uno.WinUI.Runtime.Skia.X11" />
-    <PackageReference Include="Uno.WinUI.Runtime.Skia.Win32" />
-    <PackageReference Include="Uno.WinUI.Runtime.Skia.MacOS" />
   </ItemGroup>
   <Import Project="..\Shared\Hosting.Shared.targets" />
 </Project>

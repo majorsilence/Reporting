@@ -112,6 +112,7 @@ await check("BROWSER-DESIGNER-CHECK", join(dirname(fileURLToPath(import.meta.url
         await click("File");
         await hover("Ribbon.Menu.Export");
         await click("File.Export.Csv");
+        await until("the File menu to close with its submenu", async () => !await find("Ribbon.Menu.Export"));
         const csv = (await page.download("the CSV file", f => f.endsWith(".csv"))).toString();
         expect(/Edited in the browser/.test(csv) && /Ikura/.test(csv), `unexpected content: ${csv.slice(0, 200)}`);
         await view("Designer");

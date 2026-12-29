@@ -377,7 +377,7 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
 
         // ── Submenus ─────────────────────────────────────────────────────────────
 
-        // In a browser the toolkit closes only the submenu, and the File menu stayed open over the report.
+        // Before Majorsilence.Forms 26.13.1 only the submenu closed in a browser, and the File menu stayed open over the report.
         [Test]
         public void AnEntryOfASubmenu_ClosesTheMenuItIsIn()
         {
@@ -386,14 +386,27 @@ namespace Majorsilence.Reporting.RdlDesign.Tests
             Editor.DrawCtl.SetSelection(DialogOutputTests.Named(Editor.DrawCtl, "Title"), false);
             Chrome.SelectionChanged();
             var padding = (ToolStripDropDownButton)DesignerShell.TabItems(_designer, "Home").First(i => i.Name == "Ribbon.Group.Padding" || i.Name == "Ribbon.Menu.Padding");
-            var entry = padding.DropDownItems.OfType<ToolStripMenuItem>().First().DropDownItems.OfType<ToolStripMenuItem>().First();
+            var sub = padding.DropDownItems.OfType<ToolStripMenuItem>().First();
+            var entry = sub.DropDownItems.OfType<ToolStripMenuItem>().First();
             padding.ShowDropDown();
-            Assert.That(padding.IsDropDownOpened, Is.True);
+            sub.ShowDropDown();
+            Assert.That(padding.IsDropDownOpened && sub.IsDropDownOpened, Is.True);
+            bool clicked = false;
+            entry.Click += (_, _) => clicked = true;
 
-            entry.PerformClick();
+            // With the mouse: PerformClick only runs the entry.
+            WindowBase popup = PopupOf(entry), menu = PopupOf(sub);
+            Assert.That(popup.Visible && menu.Visible && popup != menu, Is.True);
+            HeadlessRenderer.CapturePng(popup);     // lays the entries out
+            HeadlessRenderer.Click(popup, entry.Bounds.X + entry.Bounds.Width / 2, entry.Bounds.Y + entry.Bounds.Height / 2);
 
-            Assert.That(padding.IsDropDownOpened, Is.False);
+            Assert.That(clicked, Is.True);
+            Assert.That(popup.Visible, Is.False, "the submenu");
+            Assert.That(menu.Visible, Is.False, "the menu it is in");
         }
+
+        private static WindowBase PopupOf(ToolStripItem entry) =>
+            (WindowBase)typeof(Control).GetMethod("FindWindow", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(entry.GetCurrentParent(), null);
 
         // ── The keyboard in a text field ─────────────────────────────────────────
 

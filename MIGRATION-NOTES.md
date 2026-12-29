@@ -1133,6 +1133,16 @@ project references `Majorsilence.Forms.WinFormsShims.Compat` any more (D11/D12 a
   `int.MaxValue` (no limit) as no width at all, so text wrapped at every character and rows came out too tall.
   Do not use 26.12.0 with the report engine on .NET 8.
 
+## Majorsilence.Forms 26.13.1, SkiaSharp 4 (2026-12)
+
+- **The whole family is pinned at `26.13.1`,** which needs **SkiaSharp 4.159.0** and Avalonia 12.2.2. HarfBuzzSharp goes to 15.0.0.100
+  and ZXing.Net.Bindings.SkiaSharp to 0.16.25 with them. An application that references SkiaSharp 3 itself has to move to 4 too.
+- **Keep the native libraries on the version of the managed ones.** A browser app references
+  `HarfBuzzSharp.NativeAssets.WebAssembly` 15.0.0.100 itself: Avalonia brings 8.3. One that uses Avalonia without Majorsilence.Forms also
+  references `SkiaSharp.NativeAssets.WebAssembly` 4.159.0, or it does not link.
+- **Uno 7.** An application that hosts the viewer in Uno has to be an `Uno.Sdk` project: see `Examples/Hosting/Uno`.
+- **An entry of a ribbon's submenu closes the whole menu in a browser** in the toolkit now. The designer's own workaround is gone.
+
 ## JavaScript report designer removed (2026-12)
 
 - **`<report-designer>`, its Blazor, React and Angular wrappers and `AddRdlDesigner` / `MapRdlDesigner` are gone**, replaced by

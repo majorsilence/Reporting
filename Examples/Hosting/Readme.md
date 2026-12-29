@@ -60,7 +60,7 @@ to change it, for instance to register a data provider of your own. Publish and 
   your app needs the `CustomResourceTypesSupport`, `UseSystemResourceKeys` and `TrimmerRootAssembly` lines of
   `HostingBrowserDesigner.csproj`.
 
-The packages need Majorsilence.Forms 26.12.1 or later. Version 26.12.0 moved its SkiaSharp-typed members
+The packages need Majorsilence.Forms 26.13.1 or later. Version 26.12.0 moved its SkiaSharp-typed members
 (`Graphics.FromCanvas`, `SkiaGraphics`, `SkiaConversions`) to the package `Majorsilence.Forms.Skia`, which comes with
 the report engine; keep the `Majorsilence.Forms.*` packages you reference yourself on the same version.
 
