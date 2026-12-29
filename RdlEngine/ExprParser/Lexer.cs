@@ -362,6 +362,9 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			if (lastToken == null)
 				return true;
+			if (lastToken.Type == TokenTypes.IDENTIFIER
+				&& string.Equals(lastToken.Value, "Is", StringComparison.OrdinalIgnoreCase))
+				return true;
 			switch (lastToken.Type)
 			{
 				case TokenTypes.QUOTE:

@@ -68,6 +68,8 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<double> EvaluateDouble(Report rpt, Row row)
 		{
 			string result = await EvaluateString(rpt, row).ConfigureAwait(false);
+			if (result == null)
+				return 0d;
 			var culture = await NumericText.GetCulture(rpt, row).ConfigureAwait(false);
 			return NumericText.ParseDouble(result, culture);
 		}
@@ -75,6 +77,8 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<decimal> EvaluateDecimal(Report rpt, Row row)
 		{
 			string result = await EvaluateString(rpt, row).ConfigureAwait(false);
+			if (result == null)
+				return 0m;
 			var culture = await NumericText.GetCulture(rpt, row).ConfigureAwait(false);
 			return NumericText.ParseDecimal(result, culture);
 		}
@@ -82,6 +86,8 @@ namespace Majorsilence.Reporting.Rdl
         public async Task<int> EvaluateInt32(Report rpt, Row row)
         {
             string result = await EvaluateString(rpt, row).ConfigureAwait(false);
+            if (result == null)
+                return 0;
             var culture = await NumericText.GetCulture(rpt, row).ConfigureAwait(false);
             return NumericText.ParseInt32(result, culture);
         }
@@ -95,7 +101,10 @@ namespace Majorsilence.Reporting.Rdl
 				return "";
 			string format = await _Format.EvaluateString(rpt, row).ConfigureAwait(false);
 			if (format == null)
-				return o.ToString();	// just return string version of object
+			{
+				var culture = await NumericText.GetCulture(rpt, row).ConfigureAwait(false);
+				return Convert.ToString(o, culture);	// just return string version of object
+			}
 
 			string result=null;
 			try
@@ -110,7 +119,8 @@ namespace Majorsilence.Reporting.Rdl
 			catch (Exception ex) 		// invalid format string specified
 			{           //    treat as a weak error
 				rpt.rl.LogError(2, String.Format("Format string:{1} Value Type:{2} Exception:{0}", ex.Message, format, o.GetType().Name));
-				result = o.ToString();
+				var culture = await NumericText.GetCulture(rpt, row).ConfigureAwait(false);
+				result = Convert.ToString(o, culture);
 			}
 			return result;
 		}

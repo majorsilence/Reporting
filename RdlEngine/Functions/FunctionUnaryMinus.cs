@@ -90,9 +90,10 @@ namespace Majorsilence.Reporting.Rdl
 			return Convert.ToDateTime(result);
 		}
 
-		public Task<bool> EvaluateBoolean(Report rpt, Row row)
+		public async Task<bool> EvaluateBoolean(Report rpt, Row row)
 		{
-			return Task.FromResult(false);
+			double result = await EvaluateDouble(rpt, row).ConfigureAwait(false);
+			return Convert.ToBoolean(result);
 		}
 
 		public IExpr Rhs

@@ -1483,14 +1483,15 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			if (UseDecimalRounding(format, value))
 			{
-				try
-				{
-					decimal dec = Convert.ToDecimal(value);
-					return UnsignedZero(dec.ToString(format, ci), double.IsNegative(value), format, ci);
-				}
-				catch (OverflowException)
-				{
-				}
+					try
+					{
+						decimal dec = Convert.ToDecimal(value);
+						if ((double)dec == value)
+							return UnsignedZero(dec.ToString(format, ci), double.IsNegative(value), format, ci);
+					}
+					catch (OverflowException)
+					{
+					}
 			}
 			return UnsignedZero(value.ToString(format, ci), double.IsNegative(value), format, ci);
 		}

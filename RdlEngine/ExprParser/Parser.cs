@@ -563,8 +563,9 @@ namespace Majorsilence.Reporting.Rdl
 								throw new ParserException(string.Format(Strings.Parser_ErrorP_FieldNotFound, method));
 							ReportDefn owner = idLookup.Context?.OwnerReport;
 							owner?.rl?.LogError(4, "Field '" + method + "' is not in the dataset; it is treated as Nothing.");
-							f = idLookup.ContextDataSet?.Fields != null
-								? idLookup.ContextDataSet.Fields.AddMissingField(method)
+							Fields fields = idLookup.ContextDataSet?.Fields ?? idLookup.ImplicitDataSet?.Fields;
+							f = fields != null
+								? fields.AddMissingField(method)
 								: new Field(owner, idLookup.Context, method);
 						}
 					}
@@ -883,6 +884,7 @@ namespace Majorsilence.Reporting.Rdl
                         case TypeCode.UInt16:
                         case TypeCode.UInt32:
                         case TypeCode.UInt64:
+                        case TypeCode.Object:
 							break;
 						default:
 							throw new ParserException(Strings.Parser_ErrorP_ChooseFirstArgumentMustNumeric + GetLocationInfo(curToken));

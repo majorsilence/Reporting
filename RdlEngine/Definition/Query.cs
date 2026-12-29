@@ -553,16 +553,45 @@ namespace Majorsilence.Reporting.Rdl
             int maxRows = _RowLimit > 0 ? _RowLimit : int.MaxValue;
             
             var asyncReader = dr as IAsyncDataReader;
+            int fieldCount = flds?.Items.Count ?? 0;
+            var ordinals = new int[flds?.Items.Count ?? 0];
+            if (flds != null)
+            {
+                for (int i = 0; i < ordinals.Length; i++)
+                    ordinals[i] = -1;
+                foreach (Field fld in flds.Items.Values)
+                {
+                    if (fld.Value != null || fld.DataField == null || fld.ColumnNumber < 0 || fld.ColumnNumber >= ordinals.Length)
+                        continue;
+                    try { ordinals[fld.ColumnNumber] = dr.GetOrdinal(fld.DataField); }
+                    catch (IndexOutOfRangeException) { }
+                }
+            }
             while (asyncReader != null ? await asyncReader.ReadAsync().ConfigureAwait(false) : dr.Read())
             {
-                Row or = new Row(rows, dr.FieldCount);
-                dr.GetValues(or.Data);
-                for (int i = 0; i < dr.FieldCount; i++)
-                    or.SetColumnPresent(i);
-                // Filtered when the report gets its data (FilterUserData)
-                or.RowNumber = rowCount;
-                rowCount++;
-                ar.Add(or);
+                if (fieldCount > 0)
+                {
+                    Row or = new Row(rows, fieldCount);
+                    for (int i = 0; i < ordinals.Length; i++)
+                        if (ordinals[i] >= 0)
+                        {
+                            or.Data[i] = dr.GetValue(ordinals[i]);
+                            or.SetColumnPresent(i);
+                        }
+                    or.RowNumber = rowCount;
+                    rowCount++;
+                    ar.Add(or);
+                }
+                else
+                {
+                    Row or = new Row(rows, dr.FieldCount);
+                    dr.GetValues(or.Data);
+                    for (int i = 0; i < dr.FieldCount; i++)
+                        or.SetColumnPresent(i);
+                    or.RowNumber = rowCount;
+                    rowCount++;
+                    ar.Add(or);
+                }
                 if (--maxRows <= 0)             // don't retrieve more than max
                     break;
             }

@@ -13,6 +13,7 @@ namespace ReportTests
     /// </summary>
     [TestFixture(true)]
     [TestFixture(false)]
+    [SetCulture("en-US")]
     public class ArithmeticCurrencyTextTests
     {
         private const string Ns2008 = "http://schemas.microsoft.com/sqlserver/reporting/2008/01/reportdefinition";
