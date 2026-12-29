@@ -285,5 +285,55 @@ namespace ReportTests
                     Throws.ArgumentException.With.Message.StartsWith("Unable to convert '").And.Message.EndsWith(" for P"), $"{value.GetType().Name} as {type}");
             }
         }
+
+        #region Filters
+
+        private static string Filtered(string rdl, string op) => rdl.Replace("</Fields>", $@"</Fields>
+    <Filters><Filter><FilterExpression>=Fields!A.Value</FilterExpression><Operator>{op}</Operator><FilterValues><FilterValue>=Parameters!P.Value</FilterValue></FilterValues></Filter></Filters>");
+
+        // The first value of a type three times, the second once and one below them five times, so that the
+        // number of records a filter keeps tells which they are.
+        private static object[] Records(string kind)
+        {
+            object[] v = Pair(kind).Values;
+            object low = kind switch { "Guid" => Guid.Empty, "TimeSpan" => TimeSpan.Zero, _ => Moment("2000-01-01T00:00Z") };
+            return new[] { low, v[0], low, v[1], low, v[0], low, v[0], low };
+        }
+
+        private const string Kept = "=CountRows(\"Data\")";
+
+        private static IEnumerable<TestCaseData> Filters()
+        {
+            foreach (var (kind, type) in new[] { ("Guid", "String"), ("TimeSpan", "String"), ("DateTimeOffset", "String"), ("DateTimeOffset", "DateTime") })
+                foreach (var (op, kept) in new[] { ("Equal", "3"), ("NotEqual", "6"), ("GreaterThan", "1"), ("GreaterThanOrEqual", "4"), ("LessThan", "5"), ("LessThanOrEqual", "8"), ("In", "4") })
+                    yield return new TestCaseData(kind, type, op, kept).SetArgDisplayNames(kind, type, op);
+        }
+
+        /// <summary>A field is compared with a parameter given a value of the field's type.</summary>
+        [TestCaseSource(nameof(Filters))]
+        public async Task AFilter_ComparesTheFieldWithTheParameter(string kind, string type, string op, string kept)
+        {
+            object[] v = Pair(kind).Values;
+            using Report report = await Open(Filtered(Report(Parameter(type, op == "In"), Text(Kept), kind), op), Records(kind));
+
+            await report.RunGetData(new Hashtable { ["P"] = op == "In" ? new ArrayList(v) : v[0] });
+
+            Assert.That(await Print(report), Is.EqualTo(new[] { kept }));
+        }
+
+        /// <summary>The usual link of a subreport: its records are those with the value of the parent's record.</summary>
+        [Test]
+        public async Task ASubreportsFilter_KeepsTheRecordsOfItsParent([Values("Guid", "TimeSpan", "DateTimeOffset")] string kind, [Values] bool several)
+        {
+            File.WriteAllText(Path.Combine(_folder, "Sub.rdl"), Filtered(Report(Parameter("String", several), Text(Kept), kind), several ? "In" : "Equal"));
+            using Report report = await Open(Report("", Calls, kind), Pair(kind).Values);
+            report.SubreportDataRetrieval += (_, e) => e.Report.DataSets["Data"].SetData(Rows(Records(kind))).GetAwaiter().GetResult();
+
+            await report.RunGetData(null);
+
+            Assert.That(await Print(report), Is.EqualTo(new[] { "3", "1" }));
+        }
+
+        #endregion
     }
 }
