@@ -357,6 +357,25 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task EmptyExpressionBetweenText_KeepsWordBreak()
+        {
+            string paragraphs = "<Paragraph><TextRuns>" +
+                Run("Hello", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("=Fields!Name.Value", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run(" world", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
+                "</TextRuns></Paragraph>";
+            string box = $"<Textbox Name=\"A\"><CanGrow>true</CanGrow><Paragraphs>{paragraphs}</Paragraphs><Top>0cm</Top><Left>0cm</Left><Height>0.6cm</Height><Width>1.6cm</Width><Style /></Textbox>";
+            using var report = await Parse(Report(box), "");
+            var pages = await report.BuildPages();
+            var html = pages.Cast<Majorsilence.Reporting.Rdl.Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await html.Build(pages.G);
+            var runs = html.Cast<PageItem>().OfType<PageText>().Skip(1).ToArray();
+            var hello = runs.First(r => r.Text.Contains("Hello"));
+            var world = runs.First(r => r.Text.Contains("world"));
+            Assert.That(world.Y, Is.GreaterThan(hello.Y), "the space after the empty expression can break");
+        }
+
+        [Test]
         public async Task AllowOverflowKeepsHtmlLinesBeyondTheBoxHeight()
         {
             string paragraphs = "<Paragraph><TextRuns>" +

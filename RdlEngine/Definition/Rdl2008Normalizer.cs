@@ -661,7 +661,8 @@ namespace Majorsilence.Reporting.Rdl
         private static void AppendRuns (List<HtmlPiece> pieces, ParagraphInfo paragraph, XmlElement boxStyle)
         {
             bool atLineStart = true;
-            string prevExpr = null;
+            string literalPrefix = "";
+            string prefixExpr = null;
             foreach (var run in paragraph.Runs) {
                 var css = RunCss (run, paragraph, boxStyle);
                 if (css.Count > 0) {
@@ -671,7 +672,8 @@ namespace Majorsilence.Reporting.Rdl
                     AppendPiece (pieces, false, "\">");
                 }
                 if (Expression.IsExpression (run.Value)) {
-                    string body = "(" + run.Value.TrimStart ().Substring (1) + ")";
+                    string curExpr = "(" + run.Value.TrimStart ().Substring (1) + ")";
+                    string body = curExpr;
                     string format = EffectiveProperty ("Format", boxStyle, paragraph.Style, run.Style);
                     if (string.Equals (format, "html", StringComparison.OrdinalIgnoreCase))
                         format = "";
@@ -682,30 +684,42 @@ namespace Majorsilence.Reporting.Rdl
                             body = "Format(" + body + ", " + QuoteExpressionLiteral (format) + ")";
                     }
                     if (!run.IsHtml)
-                        body = prevExpr != null
-                            ? "HtmlEncodePlainAfter(" + prevExpr + ", " + body + ")"
+                        body = prefixExpr != null
+                            ? "HtmlEncodePlainAfter(" + prefixExpr + ", " + body + ")"
                             : (atLineStart ? "HtmlEncodePlain(" : "HtmlEncodePlainMid(") + body + ")";
                     AppendPiece (pieces, true, body);
+                    if (!run.IsHtml) {
+                        if (prefixExpr != null)
+                            prefixExpr = "(" + prefixExpr + ") & " + curExpr;
+                        else if (literalPrefix.Length > 0)
+                            prefixExpr = QuoteExpressionLiteral (literalPrefix) + " & " + curExpr;
+                        else
+                            prefixExpr = curExpr;
+                    } else {
+                        prefixExpr = null;
+                        literalPrefix = "";
+                        atLineStart = true;
+                    }
                 } else {
-                    if (!run.IsHtml && prevExpr != null)
-                        AppendPiece (pieces, true, "HtmlEncodePlainAfter(" + prevExpr + ", " + QuoteExpressionLiteral (run.Value) + ")");
-                    else
+                    if (!run.IsHtml && prefixExpr != null) {
+                        AppendPiece (pieces, true, "HtmlEncodePlainAfter(" + prefixExpr + ", " + QuoteExpressionLiteral (run.Value) + ")");
+                        prefixExpr = "(" + prefixExpr + ") & " + QuoteExpressionLiteral (run.Value);
+                    } else {
                         AppendPiece (pieces, false, run.IsHtml ? run.Value : FunctionHtmlEncode.EscapePlain (run.Value, atLineStart));
+                        if (run.IsHtml) {
+                            prefixExpr = null;
+                            literalPrefix = "";
+                            atLineStart = true;
+                        } else {
+                            literalPrefix += run.Value;
+                            atLineStart = literalPrefix.Length == 0
+                                || literalPrefix.EndsWith ("\n", StringComparison.Ordinal)
+                                || literalPrefix.EndsWith ("\r", StringComparison.Ordinal);
+                        }
+                    }
                 }
                 if (css.Count > 0)
                     AppendPiece (pieces, false, "</span>");
-                if (Expression.IsExpression (run.Value)) {
-                    prevExpr = "(" + run.Value.TrimStart ().Substring (1) + ")";
-                    atLineStart = true;
-                } else if (run.IsHtml) {
-                    prevExpr = null;
-                    atLineStart = true;
-                } else {
-                    prevExpr = null;
-                    atLineStart = run.Value.Length == 0
-                        || run.Value.EndsWith ("\n", StringComparison.Ordinal)
-                        || run.Value.EndsWith ("\r", StringComparison.Ordinal);
-                }
             }
         }
 
