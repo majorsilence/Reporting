@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.IO;
 using System.Reflection;
@@ -16,7 +16,7 @@ namespace Majorsilence.Reporting.Rdl
 	[Serializable]
 	internal class FunctionRelopIs : FunctionBinary, IExpr
 	{
-		public FunctionRelopIs(IExpr lhs, IExpr rhs) 
+		public FunctionRelopIs(IExpr lhs, IExpr rhs)
 		{
 			_lhs = lhs;
 			_rhs = rhs;
@@ -56,12 +56,12 @@ namespace Majorsilence.Reporting.Rdl
 				return leftNothing && rightNothing;
 			return Filter.ApplyCompare(_lhs.GetTypeCode(), left, right) == 0;
 		}
-		
+
 		public Task<double> EvaluateDouble(Report rpt, Row row)
 		{
 			return Task.FromResult(double.NaN);
 		}
-		
+
 		public Task<decimal> EvaluateDecimal(Report rpt, Row row)
 		{
 			return Task.FromResult(decimal.MinValue);
