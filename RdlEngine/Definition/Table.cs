@@ -428,6 +428,17 @@ namespace Majorsilence.Reporting.Rdl
 			return wc.Data?.Data != null && wc.Data.Data.Count > 0 ? wc.Data.Data[0] : null;
 		}
 
+		internal override async Task PrepareForHidden(Report rpt, Row row)
+		{
+			TableWorkClass wc = GetValue(rpt);
+			if (wc.Data != null)
+				return;
+			if (_IsGrid)
+				wc.Data = Rows.CreateOneRow(rpt);
+			else
+				wc.Data = await GetFilteredData(rpt, row).ConfigureAwait(false);
+		}
+
 		private async Task RunPageContents(Pages pgs, Row row)
 		{	
 			Report r = pgs.Report;

@@ -146,6 +146,88 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task AnOuterToggleKeysAFilteredNestedTableByItsEnclosingRow()
+        {
+            string rdl = $@"<?xml version=""1.0"" encoding=""utf-8""?>
+<Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
+  <Width>400pt</Width>
+  <DataSources><DataSource Name=""D""><ConnectionProperties><DataProvider>SQL</DataProvider><ConnectString /></ConnectionProperties></DataSource></DataSources>
+  <DataSets><DataSet Name=""Data"">
+    <Query><DataSourceName>D</DataSourceName><CommandText>none</CommandText></Query>
+    <Fields><Field Name=""K""><DataField>K</DataField></Field></Fields>
+  </DataSet></DataSets>
+  <Body><Height>300pt</Height><ReportItems>
+    <Table Name=""Outer"">
+      <DataSetName>Data</DataSetName>
+      <TableColumns><TableColumn><Width>100pt</Width></TableColumn><TableColumn><Width>100pt</Width></TableColumn></TableColumns>
+      <Details><TableRows><TableRow><Height>14pt</Height><TableCells>
+        <TableCell><ReportItems>
+          <Textbox Name=""Tog""><Value>=Fields!K.Value</Value></Textbox>
+        </ReportItems></TableCell>
+        <TableCell><ReportItems>
+          <Table Name=""Inner"">
+            <DataSetName>Data</DataSetName>
+            <Filters><Filter><FilterExpression>=Fields!K.Value</FilterExpression><Operator>NotEqual</Operator><FilterValues><FilterValue>zzz</FilterValue></FilterValues></Filter></Filters>
+            <TableColumns><TableColumn><Width>100pt</Width></TableColumn></TableColumns>
+            <Details><TableRows><TableRow><Height>14pt</Height><TableCells><TableCell><ReportItems>
+              <Textbox Name=""InnerText""><Value>=Fields!K.Value</Value></Textbox>
+            </ReportItems></TableCell></TableCells></TableRow></TableRows></Details>
+            <Visibility><Hidden>=False</Hidden><ToggleItem>Tog</ToggleItem></Visibility>
+          </Table>
+        </ReportItems></TableCell>
+      </TableCells></TableRow></TableRows></Details>
+    </Table>
+  </ReportItems></Body>
+  <PageHeight>800pt</PageHeight><PageWidth>500pt</PageWidth>
+</Report>";
+            using var report = await Load(rdl);
+            var pages = await report.BuildPages();
+            Assert.That(Lines(pages), Is.EqualTo(new[] { "a", "a", "a", "a", "b", "b", "b", "b", "b", "b" }));
+            var tog = Texts(pages).Where(t => t.Text == "b" && t.ToggleKey != null).ToArray();
+            Assert.That(tog, Is.Not.Empty);
+
+            report.Toggle(tog[0].ToggleKey);
+            pages = await report.BuildPages();
+            Assert.That(Lines(pages), Is.EqualTo(new[] { "a", "a", "a", "a", "b", "b", "b", "b", "b" }));
+        }
+
+        [Test]
+        public async Task AToggleBeforeItsTable_StartsExpandedAndFirstClickCollapsesIt()
+        {
+            string rdl = $@"<?xml version=""1.0"" encoding=""utf-8""?>
+<Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
+  <Width>400pt</Width>
+  <DataSources><DataSource Name=""D""><ConnectionProperties><DataProvider>SQL</DataProvider><ConnectString /></ConnectionProperties></DataSource></DataSources>
+  <DataSets><DataSet Name=""Data"">
+    <Query><DataSourceName>D</DataSourceName><CommandText>none</CommandText></Query>
+    <Fields><Field Name=""K""><DataField>K</DataField></Field></Fields>
+  </DataSet></DataSets>
+  <Body><Height>300pt</Height><ReportItems>
+    <Textbox Name=""Tog""><Value>Tog</Value></Textbox>
+    <Table Name=""Target"">
+      <DataSetName>Data</DataSetName>
+      <TableColumns><TableColumn><Width>200pt</Width></TableColumn></TableColumns>
+      <Details><TableRows><TableRow><Height>14pt</Height><TableCells><TableCell><ReportItems>
+        <Textbox Name=""RowText""><Value>=Fields!K.Value</Value></Textbox>
+      </ReportItems></TableCell></TableCells></TableRow></TableRows></Details>
+      <Visibility><Hidden>=CountRows() = 0</Hidden><ToggleItem>Tog</ToggleItem></Visibility>
+    </Table>
+  </ReportItems></Body>
+  <PageHeight>800pt</PageHeight><PageWidth>500pt</PageWidth>
+</Report>";
+            using var report = await Load(rdl);
+            var pages = await report.BuildPages();
+            Assert.That(Lines(pages), Is.EqualTo(new[] { "Tog", "a", "a", "b", "b", "b" }));
+            var tog = Toggle(pages, "Tog");
+            Assert.That(tog.ToggleExpanded, Is.True);
+
+            report.Toggle(tog.ToggleKey);
+            pages = await report.BuildPages();
+            Assert.That(Lines(pages), Is.EqualTo(new[] { "Tog" }));
+            Assert.That(Toggle(pages, "Tog").ToggleExpanded, Is.False);
+        }
+
+        [Test]
         public async Task TheGlyph_IsInsideTheToggle_InTheRoomTheViewerMovesItsTextOver()
         {
             using var report = await Load(Rdl());

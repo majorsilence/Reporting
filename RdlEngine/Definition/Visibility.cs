@@ -95,36 +95,46 @@ namespace Majorsilence.Reporting.Rdl
 			set {  _Hidden = value; }
 		}
 
-		internal Task<bool> IsHidden(Report rpt, Row r)
+		internal async Task<bool> IsHidden(Report rpt, Row r)
 		{
 			// A data region's own Hidden sees its first filtered row (or no row when it has none).
+			// Keep the enclosing row for the toggle key: filtering the region's rows can change
+			// the row number that names the toggle's instance.
+			Row toggleRow = r;
 			if (rpt != null && Parent is ReportItem item)
+			{
+				await item.PrepareForHidden(rpt, r).ConfigureAwait(false);
 				r = item.FirstRowForHidden(rpt, r);
+			}
 
 			// An instance of the toggle item clicked in a viewer flips the state it starts in. With
 			// nothing toggled (every static render) this is the Hidden expression alone.
 			if (_ToggleTextbox == null || rpt == null || !rpt.HasToggles)
-				return IsInitiallyHidden(rpt, r);
-			return IsHiddenToggled(rpt, r);
+				return await IsInitiallyHidden(rpt, r).ConfigureAwait(false);
+			return await IsHiddenToggled(rpt, r, toggleRow).ConfigureAwait(false);
 		}
 
-		private async Task<bool> IsHiddenToggled(Report rpt, Row r)
+		private async Task<bool> IsHiddenToggled(Report rpt, Row r, Row toggleRow)
 		{
 			bool hidden = await IsInitiallyHidden(rpt, r).ConfigureAwait(false);
-			if (rpt.IsToggled(await _ToggleTextbox.ToggleKey(rpt, r).ConfigureAwait(false)))
+			if (rpt.IsToggled(await _ToggleTextbox.ToggleKey(rpt, toggleRow).ConfigureAwait(false)))
 				hidden = !hidden;
 			return hidden;
 		}
 
 		// The Hidden expression alone: the state before any toggle is clicked.
-		internal Task<bool> IsInitiallyHidden(Report rpt, Row r)
+		internal async Task<bool> IsInitiallyHidden(Report rpt, Row r)
 		{
 			if (_Hidden == null)
-				return Task.FromResult(false);
+				return false;
 
 			if (rpt != null && Parent is ReportItem item)
+			{
+				// A toggle textbox can be laid out before the region it toggles.
+				await item.PrepareForHidden(rpt, r).ConfigureAwait(false);
 				r = item.FirstRowForHidden(rpt, r);
-			return _Hidden.EvaluateBoolean(rpt, r);
+			}
+			return await _Hidden.EvaluateBoolean(rpt, r).ConfigureAwait(false);
 		}
 
 		// The textbox that toggles this item; null when there is none.

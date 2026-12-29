@@ -502,6 +502,13 @@ namespace Majorsilence.Reporting.Rdl
 			return row;
 		}
 
+		// Load a data region's rows when its Visibility is evaluated before its own layout
+		// (a toggle textbox toggling a region that comes later on the page).
+		internal virtual Task PrepareForHidden(Report rpt, Row row)
+		{
+			return Task.CompletedTask;
+		}
+
 		internal void SetPageLeft(Report rpt)
 		{
 			if (this._TC != null)		
