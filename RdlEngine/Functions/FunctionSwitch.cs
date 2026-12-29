@@ -13,7 +13,7 @@ namespace Majorsilence.Reporting.Rdl
 	/// switch function like this example: Switch(a=1, "a1", a=2, "a2", true, "other")
 	/// </summary>
 	[Serializable]
-	internal class FunctionSwitch : IExpr
+	internal class FunctionSwitch : IExpr, IUntypedValue
 	{
 		IExpr[] _expr;		// boolean expression
 		TypeCode _tc;
@@ -31,6 +31,18 @@ namespace Majorsilence.Reporting.Rdl
 		public TypeCode GetTypeCode()
 		{
 			return _tc;
+		}
+
+		// The other results are converted to the type of the first one where that is known
+		public bool IsUntyped
+		{
+			get
+			{
+				for (int i = 1; i < _expr.Length; i += 2)
+					if (FunctionPlusUntyped.IsUntyped(_expr[i]))
+						return i == 1 || _tc is TypeCode.String or TypeCode.Object;
+				return false;
+			}
 		}
 
 		public Task<bool> IsConstant()
@@ -60,7 +72,7 @@ namespace Majorsilence.Reporting.Rdl
 				{
 					object o = await _expr[i+1].Evaluate(rpt, row).ConfigureAwait(false);
 					// We may need to convert to same type as first type
-					if (i == 0 || _tc == _expr[i+1].GetTypeCode())	// first typecode will always match 
+					if (i == 0 || _tc == _expr[i+1].GetTypeCode() || FunctionPlusUntyped.IsUntyped(_expr[1]))	// first typecode will always match
 						return o;
 
 					return Convert.ChangeType(o, _tc);

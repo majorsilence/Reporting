@@ -15,7 +15,7 @@ namespace Majorsilence.Reporting.Rdl
 	/// Aggregate function: max
 	/// </summary>
 	[Serializable]
-	internal class FunctionAggrMax : FunctionAggr, IExpr, ICacheData
+	internal class FunctionAggrMax : FunctionAggr, IExpr, ICacheData, IUntypedValue
 	{
 		private TypeCode _tc;		// type of result: decimal or double
 		string _key;				// key for caching
@@ -32,6 +32,8 @@ namespace Majorsilence.Reporting.Rdl
 			_tc = e.GetTypeCode();
 			dataCache.Add(this);
 		}
+
+		public bool IsUntyped => FunctionPlusUntyped.IsUntyped(_Expr);
 
 		public TypeCode GetTypeCode()
 		{

@@ -30,6 +30,8 @@ namespace Majorsilence.Reporting.Rdl
 			return TypeCode.Boolean;
 		}
 
+		public override bool IsUntyped => false;
+
 		public override Task<bool> IsConstant()
 		{
 			return Task.FromResult(false);

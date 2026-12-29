@@ -21,6 +21,7 @@ namespace Majorsilence.Reporting.Rdl
 		// data field.
 		int _ColumnNumber;	// Column number
 		TypeCode _Type;	// The data type of the field
+		bool _HasTypeName;	// the report says what the type is
 		QueryColumn qc;		// Query column: resolved from the query SQL
 		Expression _Value;	// (Variant) An expression that evaluates to the value of
 		//  this field.  For example, =Fields!Price.Value+Fields!Tax.Value
@@ -55,6 +56,7 @@ namespace Majorsilence.Reporting.Rdl
 						break;
 					case "TypeName":		// Extension !!!!!!!!!!!!!!!!!
 					case "rd:TypeName":		// Microsoft Designer uses this extension
+						_HasTypeName = true;
 						_Type = DataType.GetStyle(xNodeLoop.InnerText, this.OwnerReport);
 						break;
 					case "Value":
@@ -135,6 +137,20 @@ namespace Majorsilence.Reporting.Rdl
                 return _Value.Expr.GetTypeCode();
             }
 			set {  _Type = value; }
+		}
+
+		/// <summary>
+		/// Whether nothing says what type the values have: neither the report nor the query's columns. The type
+		/// is String then, whatever the values are.
+		/// </summary>
+		internal bool IsUntyped
+		{
+			get
+			{
+				if (qc != null)
+					return false;
+				return _Value == null ? !_HasTypeName : FunctionPlusUntyped.IsUntyped(_Value.Expr);
+			}
 		}
 
 		internal TypeCode RunType

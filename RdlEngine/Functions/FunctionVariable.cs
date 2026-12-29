@@ -10,7 +10,7 @@ namespace Majorsilence.Reporting.Rdl
 	/// so an aggregate in it is that group instance's.
 	/// </summary>
 	[Serializable]
-	internal class FunctionVariable : IExpr
+	internal class FunctionVariable : IExpr, IUntypedValue
 	{
 		private const string CacheKey = "variablevalue";
 		private readonly Variable _Variable;
@@ -21,6 +21,8 @@ namespace Majorsilence.Reporting.Rdl
 		}
 
 		public TypeCode GetTypeCode() => _Variable.Value.GetTypeCode();
+
+		public bool IsUntyped => FunctionPlusUntyped.IsUntyped(_Variable.Value.Expr);
 
 		public Task<bool> IsConstant() => Task.FromResult(false);
 

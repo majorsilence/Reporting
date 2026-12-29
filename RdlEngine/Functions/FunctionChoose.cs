@@ -15,7 +15,7 @@ namespace Majorsilence.Reporting.Rdl
 	///	
 	/// </summary>
 	[Serializable]
-	internal class FunctionChoose : IExpr
+	internal class FunctionChoose : IExpr, IUntypedValue
 	{
 		IExpr[] _expr;
 		TypeCode _tc;
@@ -34,6 +34,8 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			return _tc;
 		}
+
+		public bool IsUntyped => Array.Exists(_expr, e => e != _expr[0] && FunctionPlusUntyped.IsUntyped(e));
 
 		public Task<bool> IsConstant()
 		{

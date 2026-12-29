@@ -13,7 +13,7 @@ namespace Majorsilence.Reporting.Rdl
 	/// iif function of the form iif(boolean, expr1, expr2)
 	/// </summary>
 	[Serializable]
-	internal class FunctionIif : IExpr
+	internal class FunctionIif : IExpr, IUntypedValue
 	{
 		IExpr _If;		// boolean expression
 		IExpr _IfTrue;		// result if true
@@ -33,6 +33,10 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			return _IfTrue.GetTypeCode();
 		}
+
+		// A false result is converted to the type of the true one where that is known
+		public bool IsUntyped => FunctionPlusUntyped.IsUntyped(_IfTrue)
+			|| _IfTrue.GetTypeCode() is TypeCode.String or TypeCode.Object && FunctionPlusUntyped.IsUntyped(_IfFalse);
 
 		public async Task<bool> IsConstant()
 		{
@@ -63,7 +67,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			object o = await _IfFalse.Evaluate(rpt, row).ConfigureAwait(false);
 			// We may need to convert IfFalse to same type as IfTrue
-			if (_IfTrue.GetTypeCode() == _IfFalse.GetTypeCode())
+			if (_IfTrue.GetTypeCode() == _IfFalse.GetTypeCode() || FunctionPlusUntyped.IsUntyped(_IfTrue))
 				return o;
 
 			// Nothing, and a number without a value, stay so in the other type
