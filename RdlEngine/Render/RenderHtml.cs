@@ -122,6 +122,22 @@ namespace Majorsilence.Reporting.Rdl
 				: string.Format("<a id='{0}' style=\"{1}align-self: start; justify-self: start;\"></a>", id, grid.Placement(ri));
 		}
 
+		// What is written around an item in a grid, for its bookmark or its link, takes the item's place there.
+		// A picture gets no line of text to stand on, which could be taller than the picture is.
+		private string PlacementStyle(ReportItem ri)
+		{
+			GridLayout grid = GridContaining(ri);
+			return grid == null
+				? ""
+				: string.Format(" style=\"{0}{1}\"", grid.Placement(ri), ri is Image || ri is Chart ? "display: flex; align-items: flex-start; " : "");
+		}
+
+		private async Task<string> ActionOnItem(ReportItem ri, Row row, string t, string tooltip)
+		{
+			string link = await Action(ri.Action, row, t, tooltip).ConfigureAwait(false);
+			return ReferenceEquals(link, t) ? t : "<a" + PlacementStyle(ri) + link.Substring("<a".Length);
+		}
+
 		private async Task WriteDocumentMapAnchor(ReportItem ri, Row row)
 		{
 			tw.Write(DocumentMapAnchor(ri, await DocumentMapAnchorId(ri, row).ConfigureAwait(false)));
@@ -555,9 +571,19 @@ namespace Majorsilence.Reporting.Rdl
 				return string.Format(NumberFormatInfo.InvariantInfo, "grid-row: {0} / {1}; grid-column: {2} / {3}; ", c.RowStart, c.RowEnd, c.ColStart, c.ColEnd);
 			}
 
+			// The same for an absolutely positioned item, whose left and top count from its grid area: what
+			// is left of its design position once its edges are on the grid's lines.
+			internal (float Left, float Top) Offset(Report rpt, ReportItem ri)
+			{
+				var c = _cells[ri];
+				var (top, _, left, _) = Edges(rpt, ri);
+				return (left - _cols[c.ColStart - 1], top - _rows[c.RowStart - 1]);
+			}
+
 			// Columns are the design widths; rows are the design heights at least, so a region that renders
-			// shorter than it was drawn leaves the space the designer left, as SSRS does.
-			internal string Template()
+			// shorter than it was drawn leaves the space the designer left, as SSRS does. With a height, the
+			// space below the last item is a row too, and stays below it when the items grow.
+			internal string Template(RSize height = null)
 			{
 				var sb = new StringBuilder("display: grid; align-content: start; justify-content: start; grid-template-columns:");
 				for (int i = 0; i < _colTracks; i++)
@@ -565,6 +591,8 @@ namespace Majorsilence.Reporting.Rdl
 				sb.Append("; grid-template-rows:");
 				for (int i = 0; i < _rowTracks; i++)
 					sb.AppendFormat(NumberFormatInfo.InvariantInfo, " minmax({0:0.###}pt, auto)", Track(_rows, i));
+				if (height != null && height.Points > _rows[_rows.Count - 1])
+					sb.AppendFormat(NumberFormatInfo.InvariantInfo, " {0:0.###}pt", height.Points - _rows[_rows.Count - 1]);
 				sb.Append("; ");
 				return sb.ToString();
 			}
@@ -582,14 +610,14 @@ namespace Majorsilence.Reporting.Rdl
 			return grid;
 		}
 
-		// The body, and a rectangle outside any table or matrix cell, lay their items out as a grid. Page
-		// headers and footers keep absolute positioning: they are fixed-height and clipped, so nothing in
-		// them grows. A rectangle in a cell keeps its table markup, as its items are not positioned at all.
+		// The body, the page header and footer, and a rectangle outside any table or matrix cell, lay their
+		// items out as a grid. As in SSRS, a header or footer grows with its contents in HTML (in a PDF it keeps
+		// its height). A rectangle in a cell keeps its table markup, as its items are not positioned at all.
 		private static bool IsGridContainer(ReportItems items)
 		{
 			if (items == null)
 				return false;
-			if (items.Parent is Body)
+			if (items.Parent is Body || items.Parent is PageHeader || items.Parent is PageFooter)
 				return true;
 			if (!(items.Parent is Rectangle))
 				return false;
@@ -653,7 +681,14 @@ namespace Majorsilence.Reporting.Rdl
 						sb.AppendFormat(NumberFormatInfo.InvariantInfo, "min-height: {0}; ", ri.Height.CSS);
 				}
 				else if (!(ri is Matrix || ri is Table || ri is Image || ri is Chart) && ri.Height != null)
-					sb.AppendFormat(NumberFormatInfo.InvariantInfo, "height: {0}; ", ri.Height.CSS);
+				{
+					// A text box that may grow has its design height at least, and its row grows with it.
+					bool grows = ri is Textbox tb && tb.CanGrow;
+					sb.AppendFormat(NumberFormatInfo.InvariantInfo, "{0}height: {1}; ", grows ? "min-" : "", ri.Height.CSS);
+				}
+				// In a header or footer the padding is part of the design size: text that fits moves nothing.
+				if ((ri is Textbox || ri is Image) && ri.Parent.Parent is PageHeader or PageFooter)
+					sb.Append("box-sizing: border-box; ");
 				return sb.ToString();
 			}
 
@@ -866,7 +901,7 @@ namespace Majorsilence.Reporting.Rdl
 		public void PageHeaderStart(PageHeader ph)
 		{
 			if (ph.ReportItems != null && ph.ReportItems.Items.Count > 0)
-				tw.WriteLine("<tr><td><div style=\"overflow: clip; POSITION: relative; HEIGHT: {0};\">", ph.Height.CSS);
+				tw.WriteLine("<tr><td><div style=\"overflow: clip; POSITION: relative; {0}\">", GridFor(ph.ReportItems).Template(ph.Height));
 		}
 
 		public void PageHeaderEnd(PageHeader ph)
@@ -878,7 +913,7 @@ namespace Majorsilence.Reporting.Rdl
 		public void PageFooterStart(PageFooter pf)
 		{
 			if (pf.ReportItems != null && pf.ReportItems.Items.Count > 0)
-				tw.WriteLine("<tr><td><div style=\"overflow: clip; POSITION: relative; HEIGHT: {0};\">", pf.Height.CSS);
+				tw.WriteLine("<tr><td><div style=\"overflow: clip; POSITION: relative; {0}\">", GridFor(pf.ReportItems).Template(pf.Height));
 		}
 
 		public void PageFooterEnd(PageFooter pf)
@@ -992,7 +1027,7 @@ namespace Majorsilence.Reporting.Rdl
 			// identifiy reportitem it if necessary
 			string bookmark = await l.BookmarkValue(this.r, r).ConfigureAwait(false);
 			if (bookmark != null)	//
-				tw.WriteLine("<div id=\"{0}\">", bookmark);		// can't use the table id since we're using for css style
+				tw.WriteLine("<div id=\"{0}\"{1}>", bookmark, PlacementStyle(l));		// can't use the table id since we're using for css style
 			GridLayout grid = GridContaining(l);
 			if (grid != null)		// the entries flow inside this wrapper, which takes the list's place on the grid
 				tw.WriteLine("<div style=\"{0}\">", grid.Placement(l));
@@ -1040,7 +1075,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			string bookmark = await t.BookmarkValue(r, row).ConfigureAwait(false);
 			if (bookmark != null)
-				tw.WriteLine("<div id=\"{0}\">", bookmark);		// can't use the table id since we're using for css style
+				tw.WriteLine("<div id=\"{0}\"{1}>", bookmark, PlacementStyle(t));		// can't use the table id since we're using for css style
 
 			// Calculate the width of all the columns
 			int width = await t.WidthInPixels(r, row).ConfigureAwait(false);
@@ -1323,7 +1358,7 @@ namespace Majorsilence.Reporting.Rdl
 				await _map.BeginItem(this.r, m, r).ConfigureAwait(false);
 			string bookmark = await m.BookmarkValue(this.r, r).ConfigureAwait(false);
 			if (bookmark != null)
-				tw.WriteLine("<div id=\"{0}\">", bookmark);		// can't use the table id since we're using for css style
+				tw.WriteLine("<div id=\"{0}\"{1}>", bookmark, PlacementStyle(m));		// can't use the table id since we're using for css style
 
 			// output some of the table styles
 			string cssName = await CssAdd(m.Style, m, r).ConfigureAwait(false);	// get the style name for this item
@@ -1471,7 +1506,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			string bookmark = await c.BookmarkValue(this.r, r).ConfigureAwait(false);
 			if (bookmark != null)
-				sw.WriteLine("<div id=\"{0}\">", bookmark);		// can't use the table id since we're using for css style
+				sw.WriteLine("<div id=\"{0}\"{1}>", bookmark, PlacementStyle(c));		// can't use the table id since we're using for css style
 
 			string cssName = await CssAdd(c.Style, c, null).ConfigureAwait(false);	// get the style name for this item
 
@@ -1487,7 +1522,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (bookmark != null)
 				sw.Write("</div>");
 
-			tw.Write(await Action(c.Action, r, sw.ToString(), tooltip).ConfigureAwait(false));
+			tw.Write(await ActionOnItem(c, r, sw.ToString(), tooltip).ConfigureAwait(false));
 			
 			return;
 		}
@@ -1546,7 +1581,7 @@ namespace Majorsilence.Reporting.Rdl
             await WriteDocumentMapAnchor(i, r).ConfigureAwait(false);
             string bookmark = await i.BookmarkValue(this.r, r).ConfigureAwait(false);
             if (bookmark != null)
-                sw.WriteLine("<div id=\"{0}\">", bookmark);     // we're using for css style
+                sw.WriteLine("<div id=\"{0}\"{1}>", bookmark, PlacementStyle(i));     // we're using for css style
 
             string cssName = await CssAdd(i.Style, i, null).ConfigureAwait(false);    // get the style name for this item
 
@@ -1562,7 +1597,8 @@ namespace Majorsilence.Reporting.Rdl
                 case ImageSizingEnum.AutoSize:
                     break;          // this is right
                 case ImageSizingEnum.Clip:
-                    break;          // not sure how to clip it    
+                    WriteImageBox(sw, i, "none");
+                    break;
                 case ImageSizingEnum.Fit:
                     if (h > 0)
                         sw.Write(" height=\"{0}\"", h.ToString());
@@ -1570,7 +1606,8 @@ namespace Majorsilence.Reporting.Rdl
                         sw.Write(" width=\"{0}\"", w.ToString());
                     break;
                 case ImageSizingEnum.FitProportional:
-                    break;          // would have to create an image to handle this
+                    WriteImageBox(sw, i, "contain");
+                    break;
             }
 
             sw.Write("/>");
@@ -1578,7 +1615,16 @@ namespace Majorsilence.Reporting.Rdl
             if (bookmark != null)
                 sw.Write("</div>");
 
-            tw.Write(await Action(i.Action, r, sw.ToString(), tooltip).ConfigureAwait(false));
+            tw.Write(await ActionOnItem(i, r, sw.ToString(), tooltip).ConfigureAwait(false));
+        }
+
+        // An image that keeps the size of its item: the picture is fitted into it, or cut, from its top left corner
+        // as in the other renderers. An item without a size (in a table cell) leaves the picture its own.
+        private static void WriteImageBox(TextWriter sw, Image i, string fit)
+        {
+            if (i.Width == null || i.Height == null)
+                return;
+            sw.Write(" style=\"width: {0}; height: {1}; object-fit: {2}; object-position: left top;\"", i.Width.CSS, i.Height.CSS, fit);
         }
 
         private async Task<string> WriteImageToBase64String(Stream ioin)
@@ -1634,12 +1680,12 @@ namespace Majorsilence.Reporting.Rdl
 				if (l.Width == null || l.Width.PixelsX > 0)	//    and vertical rules
 					return;
 				bVertical = true;
-				t = "<TABLE style=\"border-collapse:collapse;BORDER-STYLE: none;WIDTH: {0}; POSITION: absolute; LEFT: {1}; TOP: {2}; HEIGHT: {3}; BACKGROUND-COLOR:{4};\"><TBODY><TR style=\"WIDTH:{0}\"><TD style=\"WIDTH:{0}\"></TD></TR></TBODY></TABLE>";
+				t = "<TABLE style=\"border-collapse:collapse;BORDER-STYLE: none;WIDTH: {0}; {5}POSITION: absolute; LEFT: {1}; TOP: {2}; HEIGHT: {3}; BACKGROUND-COLOR:{4};\"><TBODY><TR style=\"WIDTH:{0}\"><TD style=\"WIDTH:{0}\"></TD></TR></TBODY></TABLE>";
 			}
 			else
 			{
 				bVertical = false;			
-				t = "<TABLE style=\"border-collapse:collapse;BORDER-STYLE: none;WIDTH: {0}; POSITION: absolute; LEFT: {1}; TOP: {2}; HEIGHT: {3}; BACKGROUND-COLOR:{4};\"><TBODY><TR style=\"HEIGHT:{3}\"><TD style=\"HEIGHT:{3}\"></TD></TR></TBODY></TABLE>";
+				t = "<TABLE style=\"border-collapse:collapse;BORDER-STYLE: none;WIDTH: {0}; {5}POSITION: absolute; LEFT: {1}; TOP: {2}; HEIGHT: {3}; BACKGROUND-COLOR:{4};\"><TBODY><TR style=\"HEIGHT:{3}\"><TD style=\"HEIGHT:{3}\"></TD></TR></TBODY></TABLE>";
 			}
 
 			string width, left, top, height, color;
@@ -1647,6 +1693,16 @@ namespace Majorsilence.Reporting.Rdl
 
 			left = l.Left == null? "0px": l.Left.CSS;
 			top = l.Top == null? "0px": l.Top.CSS;
+
+			string placement = "";
+			GridLayout grid = GridContaining(l);
+			if (grid != null)		// it moves down with the row it is drawn in
+			{
+				placement = grid.Placement(l);
+				var offset = grid.Offset(this.r, l);
+				left = offset.Left.ToString("0.###", NumberFormatInfo.InvariantInfo) + "pt";
+				top = offset.Top.ToString("0.###", NumberFormatInfo.InvariantInfo) + "pt";
+			}
 
 			if (bVertical)
 			{
@@ -1673,7 +1729,7 @@ namespace Majorsilence.Reporting.Rdl
 				color = "black";
 			
 			await WriteDocumentMapAnchor(l, r).ConfigureAwait(false);
-			tw.WriteLine(t, width, left, top, height, color);
+			tw.WriteLine(t, width, left, top, height, color, placement);
 			return;
 		}
 
@@ -1685,7 +1741,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			string bookmark = await rect.BookmarkValue(this.r, r).ConfigureAwait(false);
 			if (bookmark != null)
-				tw.WriteLine("<div id=\"{0}\">", bookmark);		// can't use the table id since we're using for css style
+				tw.WriteLine("<div id=\"{0}\"{1}>", bookmark, PlacementStyle(rect));		// can't use the table id since we're using for css style
 
 			if (IsGridContainer(rect.ReportItems))
 			{
