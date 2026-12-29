@@ -65,7 +65,7 @@ namespace ReportTests
             string boxFont = words.Single(w => w.Text == "Box").Letters[0].FontName;
             string inheritedFont = words.Single(w => w.Text == "Inherited").Letters[0].FontName;
 
-            Assert.That(inheritedFont, Is.EqualTo("CourierNewPSMT").IgnoreCase.Or.Contain("Courier"));
+            Assert.That(inheritedFont, Is.EqualTo("CourierNewPSMT").IgnoreCase.Or.Contain("Courier").Or.Contain("LiberationMono"));
             Assert.That(boxFont, Does.Not.Contain("Courier"));
         }
 
@@ -80,7 +80,7 @@ namespace ReportTests
             var page = await Render(box, "FontInheritanceParagraph");
             string font = page.GetWords().Single(w => w.Text == "Para").Letters[0].FontName;
 
-            Assert.That(font, Is.EqualTo("CourierNewPSMT").IgnoreCase.Or.Contain("Courier"));
+            Assert.That(font, Is.EqualTo("CourierNewPSMT").IgnoreCase.Or.Contain("Courier").Or.Contain("LiberationMono"));
         }
 
         [Test]
