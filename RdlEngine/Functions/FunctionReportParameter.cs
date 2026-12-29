@@ -107,9 +107,15 @@ namespace Majorsilence.Reporting.Rdl
             return this.p.MultiValue? await EvaluateMV(rpt, row).ConfigureAwait(false) : await p.GetRuntimeValue(rpt).ConfigureAwait(false);
 		}
 
+        // What a multi-value parameter's list and its methods work on: the values
+        protected virtual Task<ArrayList> GetList(Report rpt)
+        {
+            return p.GetRuntimeValues(rpt);
+        }
+
         private async Task<object> EvaluateMV(Report rpt, Row row)
         {
-            ArrayList ar = await p.GetRuntimeValues(rpt).ConfigureAwait(false);
+            ArrayList ar = await GetList(rpt).ConfigureAwait(false);
             
             object va = this._arg == null ? null : await _arg.Evaluate(rpt, row).ConfigureAwait(false);
 

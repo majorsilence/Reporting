@@ -334,7 +334,7 @@ namespace Majorsilence.Reporting.Rdl
 		// the value: {0a00b0c0-...}, 08:30:00 and, with its offset, 2026-01-15T09:00:00.0000000-08:00. A DateTime
 		// parameter holds the date and time a DateTimeOffset prints with, and no time zone, so that it does not
 		// depend on the time zone of the machine.
-		private object ConvertToDataType(object v)
+		internal object ConvertToDataType(object v)
 		{
 			switch (v)
 			{
