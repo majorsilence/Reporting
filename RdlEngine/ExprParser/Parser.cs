@@ -917,7 +917,12 @@ namespace Majorsilence.Reporting.Rdl
 				case "htmlencodeplain":
 					if (args.Length != 1)
 						throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfo(curToken));
-					result = new FunctionHtmlEncode(args[0], true);
+					result = new FunctionHtmlEncode(args[0], true, true);
+					break;
+				case "htmlencodeplainmid":
+					if (args.Length != 1)
+						throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfo(curToken));
+					result = new FunctionHtmlEncode(args[0], true, false);
 					break;
 				case "format":
 					if (args.Length > 2 || args.Length < 1)

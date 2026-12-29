@@ -12,16 +12,18 @@ namespace Majorsilence.Reporting.Rdl
 	{
 		private readonly IExpr _arg;
 		private readonly bool _plain;
+		private readonly bool _atLineStart;
 
 		public FunctionHtmlEncode(IExpr arg)
 		{
 			_arg = arg;
 		}
 
-		public FunctionHtmlEncode(IExpr arg, bool plain)
+		public FunctionHtmlEncode(IExpr arg, bool plain, bool atLineStart = true)
 		{
 			_arg = arg;
 			_plain = plain;
+			_atLineStart = atLineStart;
 		}
 
 		public TypeCode GetTypeCode() => TypeCode.String;
@@ -45,7 +47,7 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<string> EvaluateString(Report rpt, Row row)
 		{
 			string value = await _arg.EvaluateString(rpt, row).ConfigureAwait(false);
-			return _plain ? EscapePlain(value) : Escape(value);
+			return _plain ? EscapePlain(value, _atLineStart) : Escape(value);
 		}
 
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row) =>
@@ -58,13 +60,13 @@ namespace Majorsilence.Reporting.Rdl
 		// (leading spaces and extra spaces in a run) as non-breaking spaces so the HTML
 		// layout does not discard or collapse them. A single space between words stays
 		// ordinary, so wrapping is unchanged.
-		internal static string EscapePlain(string value)
+		internal static string EscapePlain(string value, bool atLineStart = true)
 		{
 			if (string.IsNullOrEmpty(value))
 				return string.Empty;
 
 			var sb = new System.Text.StringBuilder(value.Length);
-			bool lineStart = true;
+			bool lineStart = atLineStart;
 			for (int i = 0; i < value.Length; i++)
 			{
 				char c = value[i];
