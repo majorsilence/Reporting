@@ -427,8 +427,8 @@ namespace Majorsilence.Reporting.Rdl
                     paragraphText = runValues[0];
 
                 if (marker.Length > 0) {
-                    if (paragraphText.StartsWith ("=", StringComparison.Ordinal))
-                        paragraphText = "=" + QuoteExpressionLiteral (marker) + " & (" + paragraphText.Substring (1) + ")";
+                    if (Expression.IsExpression (paragraphText))
+                        paragraphText = "=" + QuoteExpressionLiteral (marker) + " & (" + paragraphText.TrimStart ().Substring (1) + ")";
                     else
                         paragraphText = marker + paragraphText;
                 }
@@ -460,8 +460,8 @@ namespace Majorsilence.Reporting.Rdl
 			// the joined Value above for exports and expressions that read the box. Build the html
 			// before the box style is merged with the first run's, so a run that has no FontFamily
 			// inherits the box's own family rather than the first run's.
-			var rich = !forEditing && (totalRuns > 1 || anyListOrIndentOrSpace ||
-				runStyleKeys.Count > 1 || paragraphStyleKeys.Count > 1);
+            var rich = !forEditing && (anyListOrIndentOrSpace ||
+                runStyleKeys.Count > 1 || paragraphStyleKeys.Count > 1 || (htmlRuns > 0 && totalRuns > 1));
 			var html = rich ? BuildHtml (infos, boxStyle) : null;
 
 			// Least specific first: the box's own style is the base, the paragraph overrides it
@@ -647,8 +647,8 @@ namespace Majorsilence.Reporting.Rdl
                 if (css.Length > 0) {
                     AppendPiece (pieces, false, "<span style=\"" + css.Replace ("\"", "&quot;") + "\">");
                 }
-                if (run.Value.StartsWith ("=", StringComparison.Ordinal)) {
-                    string body = "(" + run.Value.Substring (1) + ")";
+                if (Expression.IsExpression (run.Value)) {
+                    string body = "(" + run.Value.TrimStart ().Substring (1) + ")";
                     string format = EffectiveProperty ("Format", boxStyle, paragraph.Style, run.Style);
                     if (string.Equals (format, "html", StringComparison.OrdinalIgnoreCase))
                         format = "";
