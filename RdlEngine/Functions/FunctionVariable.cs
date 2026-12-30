@@ -15,7 +15,13 @@ namespace Majorsilence.Reporting.Rdl
 	{
 		private const string CacheKey = "variablevalue";
 		private static readonly AsyncLocal<int> _variableDepth = new AsyncLocal<int>();
+		private static readonly AsyncLocal<FailureFlag> _variableFailure = new AsyncLocal<FailureFlag>();
 		private readonly Variable _Variable;
+
+		private sealed class FailureFlag
+		{
+			internal bool Failed;
+		}
 
 		public FunctionVariable(Variable v)
 		{
@@ -31,12 +37,15 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<object> Evaluate(Report rpt, Row row)
 		{
 			if (!_Variable.IsReportVariable || rpt == null)
-				return await _Variable.Value.Evaluate(rpt, row).ConfigureAwait(false);
+				return await EvaluateGroupVariable(rpt, row).ConfigureAwait(false);
 
 			if (rpt.Cache.Get(_Variable, CacheKey) is Box cached)
 				return Resolve(cached.Value);
 			int depth = _variableDepth.Value;
 			_variableDepth.Value = depth + 1;
+			var failure = new FailureFlag();
+			FailureFlag previousFailure = _variableFailure.Value;
+			_variableFailure.Value = failure;
 			object value;
 			try
 			{
@@ -45,9 +54,40 @@ namespace Majorsilence.Reporting.Rdl
 			finally
 			{
 				_variableDepth.Value = depth;
+				_variableFailure.Value = previousFailure;
 			}
+			if (failure.Failed && value == null)
+				value = Expression.ErrorValue;
 			rpt.Cache.AddReplace(_Variable, CacheKey, new Box(value));
 			return Resolve(value);
+		}
+
+		private async Task<object> EvaluateGroupVariable(Report rpt, Row row)
+		{
+			int depth = _variableDepth.Value;
+			_variableDepth.Value = depth + 1;
+			var failure = new FailureFlag();
+			FailureFlag previousFailure = _variableFailure.Value;
+			_variableFailure.Value = failure;
+			object value;
+			try
+			{
+				value = await _Variable.Value.Evaluate(rpt, row).ConfigureAwait(false);
+			}
+			finally
+			{
+				_variableDepth.Value = depth;
+				_variableFailure.Value = previousFailure;
+			}
+			if (failure.Failed && value == null)
+			{
+				if (depth == 0 && Expression.InTextboxErrorContext)
+					throw new InvalidOperationException("Variable evaluation failed.");
+				if (previousFailure != null)
+					previousFailure.Failed = true;
+				return null;
+			}
+			return value;
 		}
 
 		// A report variable is evaluated once. Its failure is cached as the sentinel and replayed
@@ -57,7 +97,14 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			if (ReferenceEquals(value, Expression.ErrorValue))
 			{
-				if (_variableDepth.Value == 0 && Expression.InTextboxErrorContext)
+				if (_variableDepth.Value > 0)
+				{
+					FailureFlag failure = _variableFailure.Value;
+					if (failure != null)
+						failure.Failed = true;
+					return null;
+				}
+				if (Expression.InTextboxErrorContext)
 					throw new InvalidOperationException("Variable evaluation failed.");
 				return null;
 			}

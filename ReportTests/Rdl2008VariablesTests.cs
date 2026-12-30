@@ -195,6 +195,28 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task GroupVariableNullConsumer_UsesOrdinaryFallbackForFailedReportVariable()
+        {
+            var texts = await Texts(Report(
+                share: "=Variables!A.Value",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable></Variables>",
+                groupExtras: @"<Variables><Variable Name=""A""><Value>=IsNothing(Variables!Bad.Value)</Value></Variable></Variables>"));
+
+            Assert.That(texts, Does.Contain("True"));
+        }
+
+        [Test]
+        public async Task GroupVariableFailureForwarder_StillPrintsError()
+        {
+            var texts = await Texts(Report(
+                share: "=Variables!G.Value",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable></Variables>",
+                groupExtras: @"<Variables><Variable Name=""G""><Value>=Variables!Bad.Value</Value></Variable></Variables>"));
+
+            Assert.That(texts, Does.Contain("#Error"));
+        }
+
+        [Test]
         public async Task AnUnknownVariable_IsAnError()
         {
             using var report = await Parse(Report(share: "=Variables!Missing.Value"));
