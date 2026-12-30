@@ -43,7 +43,8 @@ namespace Majorsilence.Reporting.Rdl
 
         internal static string ToString(object value, CultureInfo culture)
         {
-			if (value == null || value is DBNull || EmptyNumber.Is(value))
+			if (value == null || value is DBNull || EmptyNumber.Is(value)
+				|| ReferenceEquals(value, Expression.NestedErrorValue))
 				return string.Empty;
             if (value is DateTime date)
             {

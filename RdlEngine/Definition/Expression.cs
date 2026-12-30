@@ -287,6 +287,7 @@ namespace Majorsilence.Reporting.Rdl
 		private FunctionField _field;
 
 		internal static readonly object ErrorValue = new object();
+		internal static readonly object NestedErrorValue = new object();
 		private static readonly AsyncLocal<bool> _textboxError = new AsyncLocal<bool>();
 		internal static bool InTextboxErrorContext => _textboxError.Value;
 

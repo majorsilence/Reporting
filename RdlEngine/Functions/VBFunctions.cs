@@ -860,7 +860,8 @@ namespace Majorsilence.Reporting.Rdl
         /// <returns></returns>
         static public bool IsNothing(object value)
         {
-            return value == null || value is DBNull || (value is double d && double.IsNaN(d));
+            return value == null || ReferenceEquals(value, Expression.NestedErrorValue)
+                || value is DBNull || (value is double d && double.IsNaN(d));
         }
 
         static public bool IsNumeric(object expression)

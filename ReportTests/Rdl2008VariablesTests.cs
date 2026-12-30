@@ -217,6 +217,27 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task ReportVariable_HandledFailureCanStillReturnNothing()
+        {
+            var texts = await Texts(Report(
+                share: "=Variables!A.Value",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable><Variable Name=""A""><Value>=IIf(IsNothing(Variables!Bad.Value), Nothing, 1)</Value></Variable></Variables>"));
+
+            Assert.That(texts, Does.Not.Contain("#Error"));
+        }
+
+        [Test]
+        public async Task GroupVariableDirectConversionFailure_PrintsError()
+        {
+            var texts = await Texts(Report(
+                share: "=CStr(Variables!G.Value)",
+                groupExtras: @"<Variables><Variable Name=""G""><Value>=CInt(""bad"")</Value></Variable></Variables>"));
+
+            Assert.That(texts, Does.Contain("#Error"));
+            Assert.That(texts, Does.Not.Contain("System.Object"));
+        }
+
+        [Test]
         public async Task AnUnknownVariable_IsAnError()
         {
             using var report = await Parse(Report(share: "=Variables!Missing.Value"));

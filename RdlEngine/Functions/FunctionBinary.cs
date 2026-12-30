@@ -45,7 +45,8 @@ namespace Majorsilence.Reporting.Rdl
 		// Nothing equals "", 0 and False. Filters keep using Filter.ApplyCompare unchanged.
 		protected static bool IsNothingValue(object o)
 		{
-			return o == null || o is DBNull || (o is double d && double.IsNaN(d));
+			return o == null || ReferenceEquals(o, Expression.NestedErrorValue)
+				|| o is DBNull || (o is double d && double.IsNaN(d));
 		}
 
 		private static object DefaultOf(object o)
