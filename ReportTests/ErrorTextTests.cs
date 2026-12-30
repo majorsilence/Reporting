@@ -73,6 +73,37 @@ namespace ReportTests
             Assert.That(rendered.Texts.Where(t => t.Length > 0), Is.EqualTo(new[] { "#Error", "AFTER" }));
         }
 
+        private async Task<string[]> RenderCalc(string value)
+        {
+            string rdl = Report(value).Replace(
+                "<Fields><Field Name=\"Qty\"><DataField>Qty</DataField><TypeName>Int32</TypeName></Field></Fields>",
+                "<Fields><Field Name=\"Qty\"><DataField>Qty</DataField><TypeName>Int32</TypeName></Field><Field Name=\"Raw\"><DataField>Raw</DataField></Field><Field Name=\"Calc\"><Value>=CInt(Fields!Raw.Value)</Value></Field></Fields>");
+            var data = new DataTable();
+            data.Columns.Add("Qty", typeof(int));
+            data.Columns.Add("Raw", typeof(string));
+            data.Rows.Add(1, "bad");
+            using var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true, NativeTablix = _native }.Parse();
+            await report.DataSets["Data"].SetData(data);
+            await report.RunGetData(null);
+            var pages = await report.BuildPages();
+            return pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageText>()
+                .OrderBy(t => t.Y).ThenBy(t => t.X).Select(t => t.Text).Where(t => t.Length > 0).ToArray();
+        }
+
+        [Test]
+        public async Task AFailingCalculatedFieldInsideOperators_PrintsError()
+        {
+            var lenTexts = await RenderCalc("=Len(Fields!Calc.Value)");
+            var comparisonTexts = await RenderCalc("=Fields!Calc.Value > 0");
+            var formatTexts = await RenderCalc("=Format(Fields!Calc.Value, \"0\")");
+            Assert.Multiple(() =>
+            {
+                Assert.That(lenTexts, Is.EqualTo(new[] { "#Error", "AFTER" }));
+                Assert.That(comparisonTexts, Is.EqualTo(new[] { "#Error", "AFTER" }));
+                Assert.That(formatTexts, Is.EqualTo(new[] { "#Error", "AFTER" }));
+            });
+        }
+
         [Test]
         public async Task AFailingNestedCalculatedField_PrintsError()
         {

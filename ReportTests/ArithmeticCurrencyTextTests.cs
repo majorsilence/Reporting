@@ -130,6 +130,10 @@ namespace ReportTests
                 CultureInfo.CurrentCulture = new CultureInfo("de-DE");
                 Assert.That((await Texts(rdl, data))[0],
                     Is.EqualTo((1.5 - 1).ToString(new CultureInfo("de-DE"))));
+                string stringRdl = Report(@"=FormatNumber(""1.5"", 2) - 1")
+                    .Replace("</Report>", "<Language>en-US</Language></Report>");
+                Assert.That((await Texts(stringRdl, data))[0],
+                    Is.EqualTo((1.5 - 1).ToString(new CultureInfo("de-DE"))));
             }
             finally
             {

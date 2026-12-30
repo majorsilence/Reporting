@@ -57,7 +57,7 @@ namespace Majorsilence.Reporting.Rdl
 			object value;
 			try
 			{
-				value = await _Variable.Value.Evaluate(rpt, row).ConfigureAwait(false);
+				value = await _Variable.Value.EvaluateForTextbox(rpt, row).ConfigureAwait(false);
 			}
 			finally
 			{
@@ -91,6 +91,8 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<double> EvaluateDouble(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
+			if (ReferenceEquals(v, Expression.NestedErrorValue))
+				v = null;
 			ThrowIfError(v);
 			if (v == null)
 				return double.NaN;
@@ -102,6 +104,8 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<decimal> EvaluateDecimal(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
+			if (ReferenceEquals(v, Expression.NestedErrorValue))
+				v = null;
 			ThrowIfError(v);
 			if (v == null)
 				return decimal.MinValue;
@@ -113,6 +117,8 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<int> EvaluateInt32(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
+			if (ReferenceEquals(v, Expression.NestedErrorValue))
+				v = null;
 			ThrowIfError(v);
 			if (v == null)
 				return int.MinValue;
@@ -124,6 +130,8 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<string> EvaluateString(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
+			if (ReferenceEquals(v, Expression.NestedErrorValue))
+				v = null;
 			ThrowIfError(v);
 			return v == null ? null : await ValueText.ToString(v, rpt, row).ConfigureAwait(false);
 		}
@@ -131,6 +139,8 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
+			if (ReferenceEquals(v, Expression.NestedErrorValue))
+				v = null;
 			ThrowIfError(v);
 			return v == null ? DateTime.MinValue : Convert.ToDateTime(v);
 		}
@@ -138,6 +148,8 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<bool> EvaluateBoolean(Report rpt, Row row)
 		{
 			object v = await Evaluate(rpt, row).ConfigureAwait(false);
+			if (ReferenceEquals(v, Expression.NestedErrorValue))
+				v = null;
 			ThrowIfError(v);
 			return v != null && Convert.ToBoolean(v);
 		}

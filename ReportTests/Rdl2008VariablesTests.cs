@@ -238,6 +238,34 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task TextFunctionsOfFailedNestedVariable_TreatItAsEmpty()
+        {
+            var texts = await Texts(Report(
+                share: "ok",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable><Variable Name=""LenVar""><Value>=Len(Variables!Bad.Value)</Value></Variable><Variable Name=""FmtVar""><Value>=Format(Variables!Bad.Value, ""0"")</Value></Variable></Variables>",
+                bodyExtras: Tb("Len", "=Variables!LenVar.Value", "<Top>2in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>") +
+                    Tb("Fmt", "=Variables!FmtVar.Value", "<Top>3in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")));
+
+            Assert.That(texts, Does.Contain("0"));
+            Assert.That(texts, Does.Not.Contain("13"));
+            Assert.That(texts, Does.Not.Contain("System.Object"));
+        }
+
+        [Test]
+        public async Task AFailedVariableInNot_HiddenStillHidesAndValueStillErrors()
+        {
+            var texts = await Texts(Report(
+                share: "ok",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CBool(""bad"")</Value></Variable><Variable Name=""A""><Value>=Not Variables!Bad.Value</Value></Variable></Variables>",
+                bodyExtras: Tb("HiddenBox", "VISIBLE", "<Visibility><Hidden>=Variables!A.Value</Hidden></Visibility><Top>2in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>") +
+                    Tb("Err", "=Variables!Bad.Value + 1", "<Top>3in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")));
+
+            Assert.That(texts, Does.Not.Contain("VISIBLE"));
+            Assert.That(texts, Does.Contain("#Error"));
+            Assert.That(texts, Does.Not.Contain("NaN"));
+        }
+
+        [Test]
         public async Task AnUnknownVariable_IsAnError()
         {
             using var report = await Parse(Report(share: "=Variables!Missing.Value"));

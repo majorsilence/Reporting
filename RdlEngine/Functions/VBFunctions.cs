@@ -1532,7 +1532,9 @@ namespace Majorsilence.Reporting.Rdl
 			if (value is decimal dec) return dec.ToString(format, culture);
 			if (value is long or int or short or byte or sbyte or ushort or uint or ulong)
 				return ((IFormattable)value).ToString(format, culture);
-			return Style.FormatDouble(Convert.ToDouble(value), format, culture);
+			if (value is string text)
+				return Style.FormatDouble(Majorsilence.Reporting.Rdl.NumericText.ParseDouble(text, culture), format, culture);
+			return Style.FormatDouble(Convert.ToDouble(value, culture), format, culture);
 		}
 
         /// <summary>Microsoft.VisualBasic.Interaction.IIf, reached via qualified calls.

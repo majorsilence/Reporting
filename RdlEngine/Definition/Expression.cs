@@ -372,21 +372,19 @@ namespace Majorsilence.Reporting.Rdl
 		public Task<object> Evaluate(Report rpt, Row row)
 		{
 			ICachedConstant c = _constant;
-			return c != null ? c.ObjectTask : EvaluateAsync(rpt, row, _textboxError.Value);
+			if (c != null)
+				return c.ObjectTask;
+			bool inTextbox = _textboxError.Value;
+			return EvaluateAsync(rpt, row, inTextbox, inTextbox);
 		}
 
 		internal Task<object> EvaluateForTextbox(Report rpt, Row row)
 		{
 			ICachedConstant c = _constant;
-			return c != null ? c.ObjectTask : EvaluateAsync(rpt, row, true);
+			return c != null ? c.ObjectTask : EvaluateAsync(rpt, row, true, false);
 		}
 
-		private Task<object> EvaluateAsync(Report rpt, Row row)
-		{
-			return EvaluateAsync(rpt, row, _textboxError.Value);
-		}
-
-		private async Task<object> EvaluateAsync(Report rpt, Row row, bool errorText)
+		private async Task<object> EvaluateAsync(Report rpt, Row row, bool errorText, bool propagate)
 		{
 			bool previousErrorMode = _textboxError.Value;
 			if (errorText)
@@ -413,6 +411,8 @@ namespace Majorsilence.Reporting.Rdl
 					err = String.Format("Exception evaluating {0}.  {1}", _Source, e.Message);
 
 					ReportError(rpt, 4, err);
+					if (propagate)
+						throw;
 					return errorText ? ErrorValue : null;
 				}
 				finally
