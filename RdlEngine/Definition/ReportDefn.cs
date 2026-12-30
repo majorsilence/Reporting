@@ -265,6 +265,7 @@ namespace Majorsilence.Reporting.Rdl
 						_Customer = new Custom(this, null, xNodeLoop);
 						_Kerning = string.Equals(CustomValue(_Customer, "Kerning"), "true", StringComparison.OrdinalIgnoreCase);
 						_UnkernedCharacters = CustomValue(_Customer, "UnkernedCharacters") is { Length: > 0 } unkerned ? unkerned : null;
+						_AdvanceUnitsPerInch = int.TryParse(CustomValue(_Customer, "AdvanceUnitsPerInch"), NumberStyles.None, CultureInfo.InvariantCulture, out int units) ? units : 0;
 						_LineBreakFonts = LineBreakFont.FontsOf(_Customer.CustomXmlNode);
 						_ColumnsAcrossThenDown = string.Equals(CustomValue(_Customer, "ColumnDirection"), "AcrossThenDown", StringComparison.OrdinalIgnoreCase);
 						_ColumnsStartLevel = string.Equals(CustomValue(_Customer, "ColumnsStartLevel"), "true", StringComparison.OrdinalIgnoreCase);
@@ -615,6 +616,18 @@ namespace Majorsilence.Reporting.Rdl
 		/// glyphs' own advances. Null, kerning every pair, by default.
 		/// </summary>
 		internal string UnkernedCharacters => _UnkernedCharacters;
+
+		int _AdvanceUnitsPerInch;
+
+		/// <summary>
+		/// The report's <c>&lt;Custom&gt;&lt;AdvanceUnitsPerInch&gt;1440&lt;/AdvanceUnitsPerInch&gt;&lt;/Custom&gt;</c>:
+		/// its text is placed by a width that gives each glyph a whole number of these units, as a print
+		/// layout kept in twips does, and drawn at the font's own advances. That width sets where
+		/// right-aligned and centred text starts, where the next run of html text starts, and how much a
+		/// justified line has left for its spaces, which share it in whole units, the odd ones going to the
+		/// last. Lines break as they do without it. 0, placing text by its drawn width, by default.
+		/// </summary>
+		internal int AdvanceUnitsPerInch => _AdvanceUnitsPerInch;
 
 		Dictionary<string, LineBreakFont> _LineBreakFonts;
 
