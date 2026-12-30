@@ -27,6 +27,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Browser" />
+    <!-- The one Avalonia brings is older than the managed HarfBuzzSharp of the report engine. -->
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" />
     <PackageReference Include="Majorsilence.Forms" />
     <PackageReference Include="Majorsilence.Forms.Avalonia" />
     <ProjectReference Include="..\..\..\RdlViewer\RdlViewer.csproj" />
