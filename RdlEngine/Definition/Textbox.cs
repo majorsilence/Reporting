@@ -363,6 +363,11 @@ namespace Majorsilence.Reporting.Rdl
             await base.Run(ip, row).ConfigureAwait(false);
 
 			TextboxRuntime tbr = TextboxRuntime.GetTextboxRuntime(rpt, this);
+			if (row == null)
+			{
+				tbr.RunRow = null;
+				tbr.RunValues.Clear();
+			}
 
 			tbr.RunCount++;		// Increment the run count
 			string t;

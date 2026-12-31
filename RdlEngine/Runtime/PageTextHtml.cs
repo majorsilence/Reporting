@@ -180,6 +180,7 @@ namespace Majorsilence.Reporting.Rdl
 			float blockLeft = 0, blockRight = 0;
 			float lineLeft = 0;
 			float blockAfter = 0;
+			var blockStates = new Stack<(float after, float left, float right, float lineLeft)>();
 			var listItemStyles = new Stack<(int depth, bool pushed, float prevLineLeft, float after)>();
 			int listDepth = 0;
 			_lineLeft = _blockLeft = _blockRight = 0;
@@ -391,14 +392,27 @@ namespace Majorsilence.Reporting.Rdl
 							PopStyle();
 							if (blockAfter != 0)
 								yPos += blockAfter;
-							blockAfter = 0;
-							blockLeft = blockRight = _blockLeft = _blockRight = 0;
-							lineLeft = 0;
-							_lineLeft = 0;
+							if (blockStates.Count > 0)
+							{
+								var outer = blockStates.Pop();
+								blockAfter = outer.after;
+								_blockLeft = blockLeft = outer.left;
+								_blockRight = blockRight = outer.right;
+								lineLeft = outer.lineLeft;
+								_lineLeft = lineLeft;
+							}
+							else
+							{
+								blockAfter = 0;
+								blockLeft = blockRight = _blockLeft = _blockRight = 0;
+								lineLeft = 0;
+								_lineLeft = 0;
+							}
 							xPos = lineXPos = 0;
 						}
 						else
 						{
+							blockStates.Push((blockAfter, blockLeft, blockRight, lineLeft));
 							HandleBlock(token.Substring(1), cs);
 							// Its margins, and its first line's indent from the left one: negative
 							// for a hanging first line, as a bullet's is.
@@ -538,6 +552,7 @@ namespace Majorsilence.Reporting.Rdl
 						markerPt.Y = this.Y + padTop + yPos;
 						markerPt.W = markerWidth;
 						markerPt.H = this.MeasureString(marker, markerStyle, g, out descent).Height;
+						markerPt.Descent = descent;
 						_items.Add(markerPt);
 						lineItems.Add(markerPt);
 						maxLineHeight = Math.Max(maxLineHeight, markerPt.H);

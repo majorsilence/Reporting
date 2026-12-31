@@ -320,6 +320,36 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task RichRuns_KeepConditionalColorAndEffectiveLanguage()
+        {
+            string paragraphs = "<Paragraph><LeftIndent>10pt</LeftIndent><TextRuns>" +
+                Run("=Fields!Qty.Value", "<Format>N2</Format><Color>=\"Red\"</Color>") +
+                "</TextRuns></Paragraph>";
+            string box = Textbox("A", paragraphs).Replace("<Style />", "<Style><Language>de-DE</Language></Style>");
+            using var ms = new MemoryStreamGen();
+            using (var report = await Parse(Report(box), "R", 1234))
+            {
+                await report.RunRender(ms, OutputPresentationType.HTML);
+            }
+            string html = ms.GetText();
+            Assert.That(html, Does.Contain("1.234,00"));
+            Assert.That(html, Does.Contain("color:#ff0000").IgnoreCase);
+        }
+
+        [Test]
+        public async Task NestedDivision_KeepsOuterParagraphSpaceAfter()
+        {
+            string paragraphs = "<Paragraph><SpaceAfter>20pt</SpaceAfter><TextRuns>" +
+                Run("=Fields!Name.Value", "", "<MarkupType>HTML</MarkupType>") +
+                "</TextRuns></Paragraph>" +
+                "<Paragraph><TextRuns>" + Run("After") + "</TextRuns></Paragraph>";
+            var page = (await Pdf(Report(Textbox("A", paragraphs)), "NestedDivSpaceAfter", "<div>Inner</div>")).Single();
+            var inner = page.Letters.First(l => l.Value == "I");
+            var after = page.Letters.First(l => l.Value == "A");
+            Assert.That(inner.StartBaseLine.Y - after.StartBaseLine.Y, Is.GreaterThan(20f));
+        }
+
+        [Test]
         public async Task RichRuns_EvaluateStatefulCodeOncePerRow()
         {
             const string code = "Function NextValue() As Integer\r\n    Return 1\r\nEnd Function";

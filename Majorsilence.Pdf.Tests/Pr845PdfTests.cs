@@ -32,6 +32,27 @@ namespace Majorsilence.Pdf.Tests
             var canvas = doc.AddPage(PageSizes.A4);
             float width = canvas.MeasureTextWidth("A", TextStyle.Default.WithStandardFont("Symbol").WithSize(10));
             Assert.That(width, Is.EqualTo(7.22f).Within(0.01f));
+            Assert.That(canvas.MeasureTextWidth("H", TextStyle.Default.WithStandardFont("Symbol").WithSize(10)), Is.EqualTo(7.22f).Within(0.01f));
+            Assert.That(canvas.MeasureTextWidth("G", TextStyle.Default.WithStandardFont("Symbol").WithSize(10)), Is.EqualTo(6.03f).Within(0.01f));
+            Assert.That(canvas.MeasureTextWidth("M", TextStyle.Default.WithStandardFont("Symbol").WithSize(10)), Is.EqualTo(8.89f).Within(0.01f));
+        }
+
+        [Test]
+        public void StandardZapfDingbats_UsesItsOwnWidths()
+        {
+            var canvas = PdfDocument.Create().AddPage(PageSizes.A4);
+            float width = canvas.MeasureTextWidth("!!", TextStyle.Default.WithStandardFont("ZapfDingbats").WithSize(10));
+            Assert.That(width, Is.EqualTo(19.48f).Within(0.01f));
+        }
+
+        [Test]
+        public void StandardSymbolFontObject_UsesBuiltInEncoding()
+        {
+            var style = TextStyle.Default.WithStandardFont("Symbol").WithSize(10);
+            byte[] bytes = PdfDocument.Create().AddPage(PageSizes.A4, c => c.DrawText("A", 100, 100, style)).ToBytes();
+            string pdf = System.Text.Encoding.Latin1.GetString(bytes);
+            Assert.That(pdf, Does.Contain("/BaseFont /Symbol"));
+            Assert.That(pdf, Does.Not.Contain("/Encoding /WinAnsiEncoding"));
         }
 
         [Test]

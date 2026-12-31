@@ -44,7 +44,7 @@ namespace Majorsilence.Reporting.Rdl
 
         public TypeCode GetTypeCode() => _expr.GetTypeCode();
 
-        public Task<bool> IsConstant() => Task.FromResult(false);
+        public Task<bool> IsConstant() => _expr.IsConstant();
 
         public Task<IExpr> ConstantOptimization() => Task.FromResult<IExpr>(this);
 
@@ -65,7 +65,7 @@ namespace Majorsilence.Reporting.Rdl
             Convert.ToInt32(await Get(rpt, row).ConfigureAwait(false), NumberFormatInfo.InvariantInfo);
 
         public async Task<string> EvaluateString(Report rpt, Row row) =>
-            Convert.ToString(await Get(rpt, row).ConfigureAwait(false));
+            EmptyNumber.Text(await Get(rpt, row).ConfigureAwait(false));
 
         public async Task<DateTime> EvaluateDateTime(Report rpt, Row row) =>
             Convert.ToDateTime(await Get(rpt, row).ConfigureAwait(false));

@@ -505,6 +505,75 @@ namespace Majorsilence.Reporting.Rdl
 		}
 	}
 
+	/// <summary>Evaluates an expression-valued run style to a safe CSS value.</summary>
+	[Serializable]
+	internal class FunctionCssValue : IExpr
+	{
+		private readonly int _kind;
+		private readonly IExpr _arg;
+
+		public FunctionCssValue(int kind, IExpr arg)
+		{
+			_kind = kind;
+			_arg = arg;
+		}
+
+		public TypeCode GetTypeCode() => TypeCode.String;
+
+		public Task<bool> IsConstant() => Task.FromResult(false);
+
+		public Task<IExpr> ConstantOptimization() => Task.FromResult<IExpr>(this);
+
+		public async Task<object> Evaluate(Report rpt, Row row) => await EvaluateString(rpt, row).ConfigureAwait(false);
+
+		public async Task<double> EvaluateDouble(Report rpt, Row row) => Convert.ToDouble(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		public async Task<decimal> EvaluateDecimal(Report rpt, Row row) => Convert.ToDecimal(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		public async Task<int> EvaluateInt32(Report rpt, Row row) => Convert.ToInt32(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row) => Convert.ToDateTime(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		public async Task<bool> EvaluateBoolean(Report rpt, Row row) => Convert.ToBoolean(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		public async Task<string> EvaluateString(Report rpt, Row row)
+		{
+			object raw = await _arg.Evaluate(rpt, row).ConfigureAwait(false);
+			string value = Convert.ToString(raw)?.Trim() ?? string.Empty;
+			switch (_kind)
+			{
+				case 0:
+					if (value.Length == 0)
+						return "Arial";
+					foreach (char c in value)
+						if (!(char.IsLetterOrDigit(c) || c == ' ' || c == '-' || c == '_' || c == ','))
+							return "Arial";
+					return value;
+				case 1:
+					try
+					{
+						float points = new RSize(null, value).Points;
+						if (points > 0f)
+							return points.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "pt";
+					}
+					catch { }
+					return "10pt";
+				case 2:
+					var color = XmlUtil.ColorFromHtml(value, System.Drawing.Color.Black, null);
+					return "#" + color.R.ToString("X2") + color.G.ToString("X2") + color.B.ToString("X2");
+				default:
+					switch (value.ToLowerInvariant())
+					{
+						case "underline": return "underline";
+						case "overline": return "overline";
+						case "linethrough":
+						case "line-through": return "line-through";
+						default: return "none";
+					}
+			}
+		}
+	}
+
 	/// <summary>
 	/// Evaluates the pieces of a rich-text HtmlValue once each, in order, escaping plain runs and
 	/// sanitising HTML-marked runs. Mode letters: m is trusted markup (spans, CSS), p is a plain

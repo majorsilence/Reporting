@@ -94,7 +94,7 @@ namespace ReportTests
 
             var page = await Render(box, "SymbolRun");
             var words = page.GetWords().ToArray();
-            string symbolFont = words.Single(w => w.Text == "·").Letters[0].FontName;
+            string symbolFont = page.Letters.Single(l => l.FontName.Contains("Symbol", StringComparison.OrdinalIgnoreCase)).FontName;
             string textFont = words.Single(w => w.Text == "after").Letters[0].FontName;
 
             Assert.That(symbolFont, Does.StartWith("Symbol").IgnoreCase);

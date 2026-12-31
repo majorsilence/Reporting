@@ -463,9 +463,8 @@ namespace Majorsilence.Reporting.Rdl
             var ignoredRunStyles = new SortedSet<string> (StringComparer.Ordinal);
             foreach (var info in infos)
                 foreach (var run in info.Runs)
-                    foreach (var property in new[] { "FontFamily", "FontSize", "FontStyle", "TextDecoration", "Color" })
-                        if (Expression.IsExpression (StyleProperty (run.Style, property)))
-                            ignoredRunStyles.Add (property);
+                    if (Expression.IsExpression (StyleProperty (run.Style, "FontStyle")))
+                        ignoredRunStyles.Add ("FontStyle");
             if (ignoredRunStyles.Count > 0) {
                 string boxName = textbox.GetAttribute ("Name");
                 rl?.LogError (4, "Textbox '" + boxName + "': expression-valued TextRun style properties (" +
@@ -622,22 +621,30 @@ namespace Majorsilence.Reporting.Rdl
                 Separator ();
                 parts.Add (new HtmlPiece { Text = text });
             }
-            string family = InheritableProperty ("FontFamily", boxStyle, paragraph.Style, run.Style);
-            if (family.Length > 0)
-                AddLiteral ("font-family:" + family);
+            void AddExpressionProperty (string name, string function, string value)
+            {
+                Separator ();
+                parts.Add (new HtmlPiece { Text = name + ":" });
+                string source = value.TrimStart ();
+                if (source.StartsWith ("=", StringComparison.Ordinal))
+                    source = source.Substring (1);
+                parts.Add (new HtmlPiece { Expression = true, Text = function + "((" + source + "))" });
+            }
+            string family = EffectiveProperty ("FontFamily", boxStyle, paragraph.Style, run.Style);
+            if (Expression.IsExpression (family))
+                AddExpressionProperty ("font-family", "CssFontFamily", family);
             else
-                AddLiteral ("font-family:Arial");
-            string rawSize = InheritableProperty ("FontSize", boxStyle, paragraph.Style, run.Style);
-            string size = PointsString (rawSize);
-            if (size.Length > 0)
-                AddLiteral ("font-size:" + size);
-            else
-                AddLiteral ("font-size:10pt");
+                AddLiteral ("font-family:" + (family.Length > 0 ? family : "Arial"));
+            string rawSize = EffectiveProperty ("FontSize", boxStyle, paragraph.Style, run.Style);
+            if (Expression.IsExpression (rawSize))
+                AddExpressionProperty ("font-size", "CssFontSize", rawSize);
+            else {
+                string size = PointsString (rawSize);
+                AddLiteral ("font-size:" + (size.Length > 0 ? size : "10pt"));
+            }
             string weight = EffectiveProperty ("FontWeight", boxStyle, paragraph.Style, run.Style);
             if (weight.Length > 0 && Expression.IsExpression (weight)) {
-                Separator ();
-                parts.Add (new HtmlPiece { Text = "font-weight:" });
-                parts.Add (new HtmlPiece { Expression = true, Text = "CssFontWeight((" + weight.TrimStart ().Substring (1) + "))" });
+                AddExpressionProperty ("font-weight", "CssFontWeight", weight);
             } else if (weight.Length > 0)
                 AddLiteral ("font-weight:" + FontWeightCss (weight));
             else
@@ -647,20 +654,24 @@ namespace Majorsilence.Reporting.Rdl
                 fontStyle = "normal";
             if (fontStyle == "italic" || fontStyle == "normal")
                 AddLiteral ("font-style:" + fontStyle);
-            string decoration = InheritableProperty ("TextDecoration", boxStyle, paragraph.Style, run.Style).ToLowerInvariant ();
-            if (decoration.Length == 0)
-                decoration = "none";
-            switch (decoration) {
-                case "underline": AddLiteral ("text-decoration:underline"); break;
-                case "overline": AddLiteral ("text-decoration:overline"); break;
-                case "linethrough": AddLiteral ("text-decoration:line-through"); break;
-                case "none": AddLiteral ("text-decoration:none"); break;
+            string decoration = EffectiveProperty ("TextDecoration", boxStyle, paragraph.Style, run.Style);
+            if (Expression.IsExpression (decoration))
+                AddExpressionProperty ("text-decoration", "CssTextDecoration", decoration);
+            else {
+                decoration = decoration.ToLowerInvariant ();
+                switch (decoration) {
+                    case "underline": AddLiteral ("text-decoration:underline"); break;
+                    case "overline": AddLiteral ("text-decoration:overline"); break;
+                    case "linethrough": AddLiteral ("text-decoration:line-through"); break;
+                    case "none":
+                    case "": AddLiteral ("text-decoration:none"); break;
+                }
             }
-            string color = InheritableProperty ("Color", boxStyle, paragraph.Style, run.Style);
-            if (color.Length > 0)
-                AddLiteral ("color:" + color);
+            string color = EffectiveProperty ("Color", boxStyle, paragraph.Style, run.Style);
+            if (Expression.IsExpression (color))
+                AddExpressionProperty ("color", "CssColor", color);
             else
-                AddLiteral ("color:black");
+                AddLiteral ("color:" + (color.Length > 0 ? color : "black"));
             return parts;
         }
 
@@ -743,10 +754,16 @@ namespace Majorsilence.Reporting.Rdl
                     if (string.Equals (format, "html", StringComparison.OrdinalIgnoreCase))
                         format = "";
                     if (!run.IsHtml && format.Length > 0) {
-                        if (Expression.IsExpression (format))
-                            body = "Format(" + body + ", (" + format.TrimStart ().Substring (1) + "))";
-                        else
-                            body = "Format(" + body + ", " + QuoteExpressionLiteral (format) + ")";
+                        string formatArg = Expression.IsExpression (format)
+                            ? "(" + format.TrimStart ().Substring (1) + ")"
+                            : QuoteExpressionLiteral (format);
+                        string call = "Format(" + body + ", " + formatArg;
+                        string language = EffectiveProperty ("Language", boxStyle, paragraph.Style, run.Style);
+                        if (Expression.IsExpression (language))
+                            call += ", (" + language.TrimStart ().Substring (1) + ")";
+                        else if (language.Length > 0)
+                            call += ", " + QuoteExpressionLiteral (language);
+                        body = call + ")";
                     }
                     AppendPiece (pieces, true, body, run.IsHtml ? "r" : "p");
                 } else {
