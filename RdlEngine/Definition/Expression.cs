@@ -164,13 +164,9 @@ namespace Majorsilence.Reporting.Rdl
 			lu.Context = Parent;
 			lu.ImplicitDataSet = implicitDataSet;
 			lu.ContextTable = dr as Table;
-<<<<<<< HEAD
 			lu.ContextRegion = dr as DataRegion;
-			lu.ContextDataSet = dr is Table || dr is List || dr is Matrix ? ((DataRegion) dr).DataSetDefn : null;
-=======
-				lu.ContextDataSet = dr is Table || dr is List || dr is Matrix || dr is Chart ? ((DataRegion) dr).DataSetDefn : null;
+			lu.ContextDataSet = dr is Table || dr is List || dr is Matrix || dr is Chart ? ((DataRegion) dr).DataSetDefn : null;
 			lu.ContextIsChart = dr is Chart;
->>>>>>> ce4c16b6 (Address third round of expression review findings)
 			lu.InDataRegion = dr is DataRegion;
 			lu.InTableDetails = inDetails;
 			lu.Rdl2008OrLater = OwnerReport.Rdl2008OrLater;

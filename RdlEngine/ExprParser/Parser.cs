@@ -1975,10 +1975,8 @@ namespace Majorsilence.Reporting.Rdl
 				cType = idLookup.CodeClassType;					// get the code class type
 				if (cType != null)
 				{
-D
 					if (XmlUtil.GetCodeMethod(cType, method, argTypes) == null)
 						cType = null;		// try for the method in the instance
-					}
 					else 
 						bCodeFunction = true;
 				}
