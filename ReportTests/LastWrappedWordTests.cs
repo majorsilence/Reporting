@@ -12,9 +12,9 @@ using UglyToad.PdfPig.Content;
 namespace ReportTests
 {
     /// <summary>
-    /// A Textbox that omits CanGrow still wraps its value and draws every line, as the
-    /// Windows renderer does: a long cell value kept the last word on its second line.
-    /// An explicit CanGrow=false keeps the clipping tested by CanGrowFalseClipTests.
+    /// A Textbox that omits CanGrow clips like an explicit false by default; the Custom flag
+    /// OmittedCanGrowOverflow lets it wrap its value and draw every line, as the Windows renderer
+    /// did for some existing reports.
     /// </summary>
     [TestFixture]
     public class LastWrappedWordTests
@@ -39,13 +39,16 @@ namespace ReportTests
   </Body>
 </Report>";
 
-        private static string Box(string name, string top, string canGrow, string value) => $@"
+        private const string Overflow = "<Custom><OmittedCanGrowOverflow>true</OmittedCanGrowOverflow></Custom>";
+
+        private static string Box(string name, string top, string canGrow, string value, string custom = "") => $@"
       <Textbox Name=""{name}"">
         <Top>{top}</Top>
         <Left>0.25in</Left>
         <Width>0.75in</Width>
         <Height>0.5cm</Height>
         {canGrow}
+        {custom}
         <Value>{value}</Value>
         <Style>
           <FontFamily>Tahoma</FontFamily>
@@ -95,9 +98,22 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task OmittedCanGrow_WithoutOptIn_ClipsTheWrappedLastWord()
+        {
+            string rdl = Rdl(
+                Box("A", "0.25in", "", "Blue Midi Shirt") +
+                Box("B", "0.5in", "", "Example"));
+
+            var (_, words) = await Render(rdl);
+
+            Assert.That(words, Does.Contain("Blue").And.Contain("Midi").And.Not.Contain("Shirt"));
+            Assert.That(words, Does.Contain("Example"));
+        }
+
+        [Test]
         public async Task OmittedCanGrow_SvgDrawsTheWrappedLastLine()
         {
-            string svg = await RenderSvg(Rdl(Box("A", "0.25in", "", "Blue Midi Shirt")));
+            string svg = await RenderSvg(Rdl(Box("A", "0.25in", "", "Blue Midi Shirt", Overflow)));
             Assert.That(svg, Does.Contain("Shirt"));
         }
 
@@ -105,7 +121,7 @@ namespace ReportTests
         public async Task OmittedCanGrow_DrawsTheWrappedLastWord()
         {
             string rdl = Rdl(
-                Box("A", "0.25in", "", "Blue Midi Shirt") +
+                Box("A", "0.25in", "", "Blue Midi Shirt", Overflow) +
                 Box("B", "0.5in", "", "Example"));
 
             var (letters, words) = await Render(rdl);
@@ -139,7 +155,7 @@ namespace ReportTests
         public async Task ExplicitCanGrowFalse_StillClipsTheWrappedLastWord()
         {
             string rdl = Rdl(
-                Box("A", "0.25in", "<CanGrow>false</CanGrow>", "Blue Midi Shirt") +
+                Box("A", "0.25in", "<CanGrow>false</CanGrow>", "Blue Midi Shirt", Overflow) +
                 Box("B", "0.5in", "<CanGrow>false</CanGrow>", "Example"));
 
             var (_, words) = await Render(rdl);

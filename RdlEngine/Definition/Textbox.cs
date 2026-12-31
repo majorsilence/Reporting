@@ -25,7 +25,9 @@ namespace Majorsilence.Reporting.Rdl
 							// This can be a constant expression for constant labels.
 		bool _CanGrow;		// Indicates the Textbox size can
 							// increase to accommodate the contents
-		bool _CanGrowSpecified;	// whether the report gave CanGrow; omitted ones in converted reports draw their wrapped lines
+		bool _CanGrowSpecified;	// whether the report gave CanGrow
+		bool _OmittedCanGrowOverflow;	// <Custom><OmittedCanGrowOverflow>true</OmittedCanGrowOverflow></Custom>
+							// lets a box that omits CanGrow draw wrapped lines past its height
 		bool _HtmlNoImages;	// the normalizer routed an HTML-marked run here; SSRS HTML has no images
 		bool _HtmlMarkupRun;	// a single HTML-marked run converted to Format=html, whose value is sanitized
 		bool _CanShrink;	// Indicates the Textbox size can
@@ -130,9 +132,10 @@ namespace Majorsilence.Reporting.Rdl
 			// before it end. A box that does not ask has that only where its value runs to a second line:
 			// a value of one line is drawn in one piece, at its font's own advances.
 			_PlacedByStretch = OwnerReport.StretchKerningUnits > 0 && IsAsked(Custom, "PlacedByStretch");
+			_OmittedCanGrowOverflow = IsAsked(Custom, "OmittedCanGrowOverflow");
 			_TabStopPoints = TabStopIntervalOf(r, Custom);
-			_HtmlNoImages = CustomFlag(Custom, "NoHtmlImages");
-			_HtmlMarkupRun = CustomFlag(Custom, "HtmlMarkupRun");
+			_HtmlNoImages = IsAsked(Custom, "NoHtmlImages");
+			_HtmlMarkupRun = IsAsked(Custom, "HtmlMarkupRun");
 			ReadLineBreaks(r);
 
 			if (_Value == null)
@@ -255,7 +258,7 @@ namespace Majorsilence.Reporting.Rdl
 			pth.AdvanceUnitsPerInch = OwnerReport.AdvanceUnitsPerInch;
 			pth.StretchKerningUnits = OwnerReport.StretchKerningUnits;
 			pth.NoImageFetch = _HtmlNoImages;
-			pth.AllowOverflow = !_CanGrowSpecified && OwnerReport.Rdl2008OrLater;
+			pth.AllowOverflow = _OmittedCanGrowOverflow && !_CanGrowSpecified;
 		}
 
 		// Wide enough that a text BreakLines has broken is never broken again.
@@ -454,16 +457,23 @@ namespace Majorsilence.Reporting.Rdl
             {
                 // The declared/static field type (e.g. from a DataReader schema or <rd:TypeName>) isn't known
                 // for an in-memory DataTable pushed with no declared type, so prefer the actual runtime value's
-                // type.
+                // type when the value is already available without evaluating the expression again. Rich text
+                // boxes evaluate their RunOnce-wrapped value once here and the html text reuses that cache.
                 TypeCode rtc = this.Value.GetTypeCode();
-                object alignVal = null;
                 if (!bHidden)
                 {
-                    if (!TryEvaluate(r, row, out alignVal))
+                    if (TryEvaluate(r, row, out object alignVal))
+                    {
+                        if (alignVal != null)
+                            rtc = Type.GetTypeCode(alignVal.GetType());
+                    }
+                    else if (_HtmlValue != null)
+                    {
                         alignVal = await Evaluate(r, row).ConfigureAwait(false);
+                        if (alignVal != null)
+                            rtc = Type.GetTypeCode(alignVal.GetType());
+                    }
                 }
-                if (alignVal != null)
-                    rtc = Type.GetTypeCode(alignVal.GetType());
 
                 if (DataType.IsNumeric(rtc) || rtc == TypeCode.DateTime)
                 {
@@ -488,7 +498,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (pt.SI.BackgroundImage != null)
 				pt.SI.BackgroundImage.H = pt.H;		//   and in the background image
 			pt.CanGrow = this.CanGrow;
-			pt.AllowOverflow = !_CanGrowSpecified && OwnerReport.Rdl2008OrLater;
+			pt.AllowOverflow = _OmittedCanGrowOverflow && !_CanGrowSpecified;
 			// A box that may not grow keeps its text to its own width. Not a table or matrix
 			// cell: its width is its column's rather than one chosen for the text, and a table
 			// laid out in narrow columns relies on a cell's text running on over the empty cells

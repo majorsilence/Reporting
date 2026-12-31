@@ -589,13 +589,29 @@ namespace ReportTests
                 Run("one two three four five six", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
                 Run(" seven eight nine ten", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
                 "</TextRuns></Paragraph>";
-            string box = $"<Textbox Name=\"A\"><Paragraphs>{paragraphs}</Paragraphs><Top>0cm</Top><Left>0cm</Left><Height>10pt</Height><Width>3cm</Width><Style /></Textbox>";
+            string box = $"<Textbox Name=\"A\"><Custom><OmittedCanGrowOverflow>true</OmittedCanGrowOverflow></Custom><Paragraphs>{paragraphs}</Paragraphs><Top>0cm</Top><Left>0cm</Left><Height>10pt</Height><Width>3cm</Width><Style /></Textbox>";
             using var report = await Parse(Report(box));
             var pages = await report.BuildPages();
             var html = pages.Cast<Majorsilence.Reporting.Rdl.Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
             await html.Build(pages.G);
             var text = string.Concat(html.Cast<PageItem>().OfType<PageText>().Skip(1).Select(t => t.Text));
             Assert.That(text, Does.Contain("ten"));
+        }
+
+        [Test]
+        public async Task HtmlLinesBeyondTheBoxHeightAreClippedWithoutOptIn()
+        {
+            string paragraphs = "<Paragraph><TextRuns>" +
+                Run("one two three four five six", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run(" seven eight nine ten", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
+                "</TextRuns></Paragraph>";
+            string box = $"<Textbox Name=\"A\"><Paragraphs>{paragraphs}</Paragraphs><Top>0cm</Top><Left>0cm</Left><Height>10pt</Height><Width>3cm</Width><Style /></Textbox>";
+            using var report = await Parse(Report(box));
+            var pages = await report.BuildPages();
+            var html = pages.Cast<Majorsilence.Reporting.Rdl.Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await html.Build(pages.G);
+            var text = string.Concat(html.Cast<PageItem>().OfType<PageText>().Skip(1).Select(t => t.Text));
+            Assert.That(text, Does.Not.Contain("ten"));
         }
 
         [Test]

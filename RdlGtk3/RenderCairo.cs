@@ -333,27 +333,48 @@ namespace Majorsilence.Reporting.RdlGtk3
         // Style.WrappedHeight measured the box with.
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int PangoFontMetricsGetHeight(IntPtr metrics);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void PangoLayoutSetLineSpacing(IntPtr layout, float factor);
         private static PangoFontMetricsGetHeight _pangoFontMetricsGetHeight;
+        private static PangoLayoutSetLineSpacing _pangoLayoutSetLineSpacing;
+        private static bool _pangoResolved;
         private static IntPtr _pangoLibrary;
+
+        private static void ResolvePangoFunctions()
+        {
+            if (_pangoResolved)
+                return;
+            _pangoResolved = true;
+            foreach (string candidate in new[] { "libpango-1.0.so.0", "libpango-1.0-0", "libpango-1.0.so" })
+            {
+                if (!NativeLibrary.TryLoad(candidate, out IntPtr handle))
+                    continue;
+                bool found = false;
+                if (_pangoFontMetricsGetHeight == null
+                    && NativeLibrary.TryGetExport(handle, "pango_font_metrics_get_height", out IntPtr metricsExport))
+                {
+                    _pangoFontMetricsGetHeight = Marshal.GetDelegateForFunctionPointer<PangoFontMetricsGetHeight>(metricsExport);
+                    found = true;
+                }
+                if (_pangoLayoutSetLineSpacing == null
+                    && NativeLibrary.TryGetExport(handle, "pango_layout_set_line_spacing", out IntPtr spacingExport))
+                {
+                    _pangoLayoutSetLineSpacing = Marshal.GetDelegateForFunctionPointer<PangoLayoutSetLineSpacing>(spacingExport);
+                    found = true;
+                }
+                if (found)
+                {
+                    _pangoLibrary = handle;
+                    break;
+                }
+                NativeLibrary.Free(handle);
+            }
+        }
 
         private static int PangoFontLineHeight(FontMetrics metrics)
         {
             int height = metrics.Ascent + metrics.Descent;
-            if (_pangoFontMetricsGetHeight == null)
-            {
-                foreach (string candidate in new[] { "libpango-1.0.so.0", "libpango-1.0-0", "libpango-1.0.so" })
-                {
-                    if (!NativeLibrary.TryLoad(candidate, out IntPtr handle))
-                        continue;
-                    if (NativeLibrary.TryGetExport(handle, "pango_font_metrics_get_height", out IntPtr export))
-                    {
-                        _pangoFontMetricsGetHeight = Marshal.GetDelegateForFunctionPointer<PangoFontMetricsGetHeight>(export);
-                        _pangoLibrary = handle;
-                        break;
-                    }
-                    NativeLibrary.Free(handle);
-                }
-            }
+            ResolvePangoFunctions();
             if (_pangoFontMetricsGetHeight != null)
             {
                 int lineHeight = _pangoFontMetricsGetHeight(metrics.Handle);
@@ -371,8 +392,8 @@ namespace Majorsilence.Reporting.RdlGtk3
             using (var metrics = layout.Context.GetMetrics(layout.FontDescription, layout.Context.Language))
             {
                 double lineHeight = PangoFontLineHeight(metrics) / Scale.PangoScale;
-                if (lineHeight > 0 && pitch > 0)
-                    layout.LineSpacing = (float) (pitch / lineHeight);
+                if (lineHeight > 0 && pitch > 0 && _pangoLayoutSetLineSpacing != null)
+                    _pangoLayoutSetLineSpacing(layout.Handle, (float) (pitch / lineHeight));
             }
         }
 
