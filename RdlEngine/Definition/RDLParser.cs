@@ -122,7 +122,7 @@ namespace Majorsilence.Reporting.Rdl
 			bool rdl2008 = Rdl2008Normalizer.NeedsNormalizing(_RdlDocument);
 			if (rdl2008)
 			{
-				Rdl2008Normalizer.Normalize(_RdlDocument, rl, nativeTablix: NativeTablix);
+				Rdl2008Normalizer.Normalize(_RdlDocument, rl, nativeTablix: NativeTablix, forRuntime: true);
 				xNode = _RdlDocument.LastChild;
 			}
 

@@ -1654,7 +1654,7 @@ namespace Majorsilence.Reporting.RdlViewer
                                 DrawJustifiedLine(g, lines[i], drawFont, drawBrush, lineRect, i < lines.Count - 1, drawFormat);
                             else
                                 g.DrawString(lines[i], drawFont, drawBrush, lineRect, drawFormat);
-                            HighlightString(g, pt, lineRect, drawFont, drawFormat, lines[i]);
+                            HighlightString(g, pt, new RectangleF(r2.Left, y, r2.Width, pitch), drawFont, drawFormat, lines[i]);
                         }
                         drewLines = true;
                     }

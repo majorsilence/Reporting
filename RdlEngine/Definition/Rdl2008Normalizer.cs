@@ -67,7 +67,12 @@ namespace Majorsilence.Reporting.Rdl
         /// The engine runs table-shaped Tablixes itself (RDLParser.NativeTablix): those are left as
         /// they are, and only the shapes it does not run yet are rewritten.
         /// </param>
-        internal static void Normalize (XmlDocument doc, ReportLog rl, bool forEditing = false, bool nativeTablix = false)
+        /// <param name="forRuntime">
+        /// True for a report being parsed to run, where rich-text run expressions are wrapped so the
+        /// plain Value and HtmlValue share one evaluation snapshot. Exports and editing keep the
+        /// original run expressions.
+        /// </param>
+        internal static void Normalize (XmlDocument doc, ReportLog rl, bool forEditing = false, bool nativeTablix = false, bool forRuntime = false)
         {
             var report = FindReportElement (doc);
             if (report == null)
@@ -80,7 +85,7 @@ namespace Majorsilence.Reporting.Rdl
                 UnwrapPage (report);
                 NormalizeBorders (report);
             }
-            NormalizeTextboxes (report, rl, forEditing);
+            NormalizeTextboxes (report, rl, forEditing, forRuntime);
             if (!forEditing)
                 ReplaceUnsupportedItems (report, rl);
             if (forEditing)
@@ -308,10 +313,10 @@ namespace Majorsilence.Reporting.Rdl
         /// <summary>
         /// Collapses the 2008 Paragraphs/TextRuns tree back to a single Value plus a merged Style.
         /// </summary>
-        private static void NormalizeTextboxes (XmlElement root, ReportLog rl, bool forEditing)
+        private static void NormalizeTextboxes (XmlElement root, ReportLog rl, bool forEditing, bool forRuntime)
         {
             foreach (var textbox in FindDescendants (root, "Textbox"))
-                NormalizeTextbox (textbox, rl, forEditing);
+                NormalizeTextbox (textbox, rl, forEditing, forRuntime);
         }
 
         private sealed class TextRunInfo
@@ -336,7 +341,7 @@ namespace Majorsilence.Reporting.Rdl
             public string SpaceAfter = "";
         }
 
-        private static void NormalizeTextbox (XmlElement textbox, ReportLog rl, bool forEditing)
+        private static void NormalizeTextbox (XmlElement textbox, ReportLog rl, bool forEditing, bool forRuntime)
         {
             var paragraphs = FindChild (textbox, "Paragraphs");
             if (paragraphs == null)
@@ -387,6 +392,7 @@ namespace Majorsilence.Reporting.Rdl
 
                 foreach (var run in ChildrenNamed (runs, "TextRun")) {
                     firstRunStyle ??= FindChild (run, "Style");
+                    int runIndex = totalRuns;
                     totalRuns++;
                     var isHtml = string.Equals (FindChild (run, "MarkupType")?.InnerText?.Trim (), "HTML", StringComparison.OrdinalIgnoreCase);
                     if (isHtml)
@@ -396,6 +402,12 @@ namespace Majorsilence.Reporting.Rdl
                         Style = FindChild (run, "Style"),
                         IsHtml = isHtml,
                     };
+                    if (!forEditing && forRuntime && Expression.IsExpression (runInfo.Value)) {
+                        string source = runInfo.Value.TrimStart ();
+                        if (source.StartsWith ("=", StringComparison.Ordinal))
+                            source = source.Substring (1);
+                        runInfo.Value = "=RunOnce(" + runIndex.ToString (CultureInfo.InvariantCulture) + ", (" + source + "))";
+                    }
                     runInfo.StyleKey = StyleKey (runInfo.Style);
                     runStyleKeys.Add (runInfo.StyleKey);
                     info.Runs.Add (runInfo);
@@ -553,10 +565,13 @@ namespace Majorsilence.Reporting.Rdl
 
         private static string PointsString (string value)
         {
-            if (string.IsNullOrEmpty (value))
+            if (string.IsNullOrEmpty (value) || Expression.IsExpression (value))
                 return "";
             try {
-                return new RSize (null, value).Points.ToString ("0.###", CultureInfo.InvariantCulture) + "pt";
+                float points = new RSize (null, value).Points;
+                if (points <= 0f)
+                    return "";
+                return points.ToString ("0.###", CultureInfo.InvariantCulture) + "pt";
             } catch {
                 return "";
             }
@@ -573,6 +588,18 @@ namespace Majorsilence.Reporting.Rdl
             if (value.Length == 0)
                 value = StyleProperty (boxStyle, name);
             return value;
+        }
+
+        // A run style expression is ignored (and warned about) for these properties; inherit the
+        // paragraph's or box's literal value and otherwise fall back to the MS-RDL default.
+        private static string InheritableProperty (string name, XmlElement boxStyle, XmlElement paragraphStyle, XmlElement runStyle)
+        {
+            string value = StyleProperty (runStyle, name);
+            if (value.Length == 0 || Expression.IsExpression (value))
+                value = StyleProperty (paragraphStyle, name);
+            if (value.Length == 0 || Expression.IsExpression (value))
+                value = StyleProperty (boxStyle, name);
+            return Expression.IsExpression (value) ? "" : value;
         }
 
         private static string FontWeightCss (string value)
@@ -595,12 +622,17 @@ namespace Majorsilence.Reporting.Rdl
                 Separator ();
                 parts.Add (new HtmlPiece { Text = text });
             }
-            string family = EffectiveProperty ("FontFamily", boxStyle, paragraph.Style, run.Style);
-            if (family.Length > 0 && !family.StartsWith ("=", StringComparison.Ordinal))
+            string family = InheritableProperty ("FontFamily", boxStyle, paragraph.Style, run.Style);
+            if (family.Length > 0)
                 AddLiteral ("font-family:" + family);
-            string size = PointsString (EffectiveProperty ("FontSize", boxStyle, paragraph.Style, run.Style));
+            else
+                AddLiteral ("font-family:Arial");
+            string rawSize = InheritableProperty ("FontSize", boxStyle, paragraph.Style, run.Style);
+            string size = PointsString (rawSize);
             if (size.Length > 0)
                 AddLiteral ("font-size:" + size);
+            else
+                AddLiteral ("font-size:10pt");
             string weight = EffectiveProperty ("FontWeight", boxStyle, paragraph.Style, run.Style);
             if (weight.Length > 0 && Expression.IsExpression (weight)) {
                 Separator ();
@@ -615,16 +647,20 @@ namespace Majorsilence.Reporting.Rdl
                 fontStyle = "normal";
             if (fontStyle == "italic" || fontStyle == "normal")
                 AddLiteral ("font-style:" + fontStyle);
-            string decoration = EffectiveProperty ("TextDecoration", boxStyle, paragraph.Style, run.Style).ToLowerInvariant ();
+            string decoration = InheritableProperty ("TextDecoration", boxStyle, paragraph.Style, run.Style).ToLowerInvariant ();
+            if (decoration.Length == 0)
+                decoration = "none";
             switch (decoration) {
                 case "underline": AddLiteral ("text-decoration:underline"); break;
                 case "overline": AddLiteral ("text-decoration:overline"); break;
                 case "linethrough": AddLiteral ("text-decoration:line-through"); break;
                 case "none": AddLiteral ("text-decoration:none"); break;
             }
-            string color = EffectiveProperty ("Color", boxStyle, paragraph.Style, run.Style);
-            if (color.Length > 0 && !color.StartsWith ("=", StringComparison.Ordinal))
+            string color = InheritableProperty ("Color", boxStyle, paragraph.Style, run.Style);
+            if (color.Length > 0)
                 AddLiteral ("color:" + color);
+            else
+                AddLiteral ("color:black");
             return parts;
         }
 
@@ -634,15 +670,12 @@ namespace Majorsilence.Reporting.Rdl
             string align = StyleProperty (paragraph.Style, "TextAlign");
             if (align.Length == 0)
                 align = StyleProperty (boxStyle, "TextAlign");
-            if (align.Length == 0)
-                align = "Left";
             switch (align.ToLowerInvariant ()) {
                 case "left": parts.Add ("text-align:left"); break;
                 case "center": parts.Add ("text-align:center"); break;
                 case "right": parts.Add ("text-align:right"); break;
                 case "justified":
                 case "justify": parts.Add ("text-align:justify"); break;
-                case "general": parts.Add ("text-align:left"); break;
             }
             string lineHeight = StyleProperty (paragraph.Style, "LineHeight");
             if (lineHeight.Length == 0)
@@ -798,8 +831,8 @@ namespace Majorsilence.Reporting.Rdl
                 if (i > 0)
                     sb.Append (separator);
 
-                var value = runValues[i];
-                if (Expression.IsExpression (value))
+				var value = runValues[i];
+				if (Expression.IsExpression (value))
                     sb.Append ('(').Append (value.TrimStart ().Substring (1)).Append (')');
                 else
                     sb.Append ('"').Append (value.Replace ("\"", "\"\"")).Append ('"');

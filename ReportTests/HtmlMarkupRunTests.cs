@@ -130,6 +130,28 @@ namespace ReportTests
         }
 
         [Test]
+        public void Sanitize_KeepsUnderlineStrikeAndHeadings()
+        {
+            Assert.That(FunctionHtmlEncode.Sanitize("<u>U</u><s>S</s><h1>H</h1>"),
+                Is.EqualTo("<u>U</u><s>S</s><h1>H</h1>"));
+            Assert.That(FunctionHtmlEncode.Sanitize("<p>One<h1>H</h1>"),
+                Is.EqualTo("<p>One</p><h1>H</h1>"));
+        }
+
+        [Test]
+        public async Task HtmlMarkupSeq_KeepsInlineRunLineState()
+        {
+            var expr = new FunctionHtmlMarkup(new IExpr[]
+            {
+                new ConstantString("r"), new ConstantString("<b>Hello</b>"),
+                new ConstantString("p"), new ConstantString(" world")
+            });
+            string html = await expr.EvaluateString(null, null);
+            Assert.That(html, Is.EqualTo("<b>Hello</b> world"));
+            Assert.That(html, Does.Not.Contain("&nbsp;"));
+        }
+
+        [Test]
         public async Task HtmlMarkupFieldContent_DoesNotEvaluateLegacyExpressions()
         {
             string[] runs = await Runs("=Fields!Name.Value", "<expr>=Fields!Secret.Value</expr>");

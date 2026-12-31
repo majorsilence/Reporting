@@ -164,12 +164,13 @@ namespace Majorsilence.Reporting.Rdl
 
 		private static readonly HashSet<string> BlockTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 		{
-			"p", "div", "ul", "ol", "li", "hr"
+			"p", "div", "ul", "ol", "li", "hr", "h1", "h2", "h3", "h4", "h5", "h6"
 		};
 
 		private static readonly HashSet<string> SafeTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 		{
 			"b", "strong", "i", "cite", "var", "em", "code", "samp", "kbd", "big", "small",
+			"u", "s", "h1", "h2", "h3", "h4", "h5", "h6",
 			"br", "p", "div", "span", "font", "a", "ul", "ol", "li", "hr"
 		};
 
@@ -548,8 +549,11 @@ namespace Majorsilence.Reporting.Rdl
 						atLineStart = string.IsNullOrEmpty(value) || value.EndsWith("\n", StringComparison.Ordinal) || value.EndsWith("\r", StringComparison.Ordinal);
 						break;
 					case "r":
-						sb.Append(FunctionHtmlEncode.Sanitize(value));
-						atLineStart = true;
+						string sanitized = FunctionHtmlEncode.Sanitize(value);
+						sb.Append(sanitized);
+						if (!string.IsNullOrEmpty(sanitized))
+							atLineStart = sanitized.EndsWith("\n", StringComparison.Ordinal) || sanitized.EndsWith("\r", StringComparison.Ordinal)
+								|| sanitized.EndsWith("<br/>", StringComparison.OrdinalIgnoreCase) || sanitized.EndsWith("<br>", StringComparison.OrdinalIgnoreCase);
 						break;
 					case "b":
 						sb.Append(value);

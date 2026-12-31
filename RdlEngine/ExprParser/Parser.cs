@@ -934,11 +934,16 @@ namespace Majorsilence.Reporting.Rdl
 						throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfo(curToken));
 					result = new FunctionCssFontWeight(args[0]);
 					break;
-				case "htmlmarkupseq":
-					if (args.Length < 2 || args.Length % 2 != 0)
-						throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfo(curToken));
-					result = new FunctionHtmlMarkup(args);
-					break;
+					case "htmlmarkupseq":
+						if (args.Length < 2 || args.Length % 2 != 0)
+							throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfo(curToken));
+						result = new FunctionHtmlMarkup(args);
+						break;
+					case "runonce":
+						if (args.Length != 2)
+							throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfo(curToken));
+						result = new FunctionRunOnce(idLookup.Context as Textbox, args[0], args[1]);
+						break;
 				case "format":
 					if (args.Length > 2 || args.Length < 1)
 						throw new ParserException(Strings.Parser_ErrorP_FormatRequires2Arguments + GetLocationInfo(curToken));

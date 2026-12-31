@@ -1081,7 +1081,7 @@ namespace Majorsilence.Pdf
                 int drawEnd = end;
                 if (drawEnd > pos && text[drawEnd - 1] == '\n') drawEnd--;
                 string line = text.Substring(pos, drawEnd - pos).TrimEnd(' ');
-                lines.Add(new TextLine(line, pos, end - pos, MeasureTextWidth(line, style)));
+                lines.Add(new TextLine(line, pos, end - pos, MeasureTextWidth(line, style), style));
                 pos = end;
             }
             return lines;

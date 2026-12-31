@@ -314,7 +314,10 @@ namespace Majorsilence.Reporting.Rdl
                 // The textbox keeps the value it last worked out for a row, and the same box can
                 // print for the same row on two pages (a table's bottom rows): each is worked out
                 // again with its own page's number.
-                TextboxRuntime.GetTextboxRuntime(Report, tb).LastRow = null;
+				TextboxRuntime runtime = TextboxRuntime.GetTextboxRuntime(Report, tb);
+                runtime.LastRow = null;
+                runtime.RunRow = null;
+                runtime.RunValues.Clear();
                 if (pt is PageTextHtml pth)
                 {
                     pth.Text = await tb.RunHtmlTextAsync(Report, row).ConfigureAwait(false);

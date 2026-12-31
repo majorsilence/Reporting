@@ -59,6 +59,25 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task ListItemBottomMargin_WaitsForItsOwner()
+        {
+            using var report = await new RDLParser(Rdl("Left", NoPadding)
+                .Replace("&lt;b&gt;Bold&lt;/b&gt; plain&lt;br/&gt;Second",
+                    System.Security.SecurityElement.Escape("<ul><li style='margin-bottom:20pt'>Outer<ul><li>Inner</li></ul></li><li>Next</li></ul>")))
+                { SkipDatabaseSchemaValidation = true }.Parse();
+            await report.RunGetData(null);
+            var pages = await report.BuildPages();
+            var html = pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await html.Build(pages.G);
+            var runs = html.Cast<PageItem>().OfType<PageText>().Where(t => t.Text.Trim().Length > 0).ToArray();
+            var outer = runs.First(t => t.Text.Contains("Outer"));
+            var inner = runs.First(t => t.Text.Contains("Inner"));
+            var next = runs.First(t => t.Text.Contains("Next"));
+            Assert.That(inner.Y - outer.Y, Is.LessThan(15f), "outer margin is not applied before the inner item");
+            Assert.That(next.Y - inner.Y, Is.GreaterThan(18f), "outer margin is applied after the inner item closes");
+        }
+
+        [Test]
         public async Task RightAligned_EachLineEndsAtTheRight()
         {
             var runs = await Runs("Right");

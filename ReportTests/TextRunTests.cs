@@ -309,6 +309,58 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task RichNumericGeneralAlignment_StaysRightAligned()
+        {
+            string paragraphs = "<Paragraph><LeftIndent>10pt</LeftIndent><TextRuns>" +
+                Run("=Fields!Qty.Value", "<FontSize>10pt</FontSize>") +
+                "</TextRuns></Paragraph>";
+            string box = Textbox("A", paragraphs).Replace("<Style />", "<Style><TextAlign>General</TextAlign></Style>");
+            var page = (await Pdf(Report(box), "GeneralAlign", "R", 12)).Single();
+            Assert.That(page.Letters.First(l => l.Value == "1").StartBaseLine.X, Is.GreaterThan(300));
+        }
+
+        [Test]
+        public async Task RichRuns_EvaluateStatefulCodeOncePerRow()
+        {
+            const string code = "Function NextValue() As Integer\r\n    Return 1\r\nEnd Function";
+            int counter = 0;
+            RdlEngineConfig.RegisterPrecompiledCode(RdlCodeHash.Compute(code),
+                _ => new RdlCodeFunctions().Add("NextValue", args => ++counter));
+            string paragraphs = "<Paragraph><TextRuns>" +
+                Run("=Code.NextValue()", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight>") +
+                Run("=Code.NextValue()", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                "</TextRuns></Paragraph>";
+            string rdl = Report(Textbox("A", paragraphs)).Replace("<Language>en-US</Language>",
+                "<Code>" + System.Security.SecurityElement.Escape(code) + "</Code><Language>en-US</Language>");
+            var page = (await Pdf(rdl, "RunOnceShared")).Single();
+            Assert.That(string.Join("", page.GetWords().Select(w => w.Text)), Does.Contain("12"));
+            Assert.That(counter, Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task RunsWithoutStyle_UseDefaultsNotFirstRunStyle()
+        {
+            string paragraphs = "<Paragraph><TextRuns>" +
+                Run("First", "<FontFamily>Courier New</FontFamily><FontSize>20pt</FontSize><TextDecoration>Underline</TextDecoration><Color>Red</Color>") +
+                Run("Second", "<FontWeight>Bold</FontWeight>") +
+                "</TextRuns></Paragraph>";
+            var page = (await Pdf(Report(Textbox("A", paragraphs)), "MixedRunDefaults")).Single();
+            var second = page.Letters.First(l => l.Value == "S");
+            Assert.That(second.FontName, Does.Not.Contain("Courier"));
+            Assert.That(second.PointSize, Is.EqualTo(10).Within(0.1));
+        }
+
+        [Test]
+        public async Task RunFontSizeExpression_LeavesTextVisible()
+        {
+            string paragraphs = "<Paragraph><TextRuns>" +
+                Run("Visible", "<FontSize>=10+2</FontSize>") +
+                "</TextRuns></Paragraph>";
+            var page = (await Pdf(Report(Textbox("A", paragraphs)), "FontSizeExpression")).Single();
+            Assert.That(page.GetWords().Select(w => w.Text), Does.Contain("Visible"));
+        }
+
+        [Test]
         public async Task ListParagraphLayout_AppliesIndentAndSpaceBefore()
         {
             string paragraphs = "<Paragraph><TextRuns>" + Run("Item") + "</TextRuns><ListStyle>Numbered</ListStyle><ListLevel>1</ListLevel>" +

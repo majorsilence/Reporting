@@ -180,8 +180,7 @@ namespace Majorsilence.Reporting.Rdl
 			float blockLeft = 0, blockRight = 0;
 			float lineLeft = 0;
 			float blockAfter = 0;
-			float listBlockAfter = 0;
-			var listItemStyles = new Stack<(int depth, bool pushed, float prevLineLeft)>();
+			var listItemStyles = new Stack<(int depth, bool pushed, float prevLineLeft, float after)>();
 			int listDepth = 0;
 			_lineLeft = _blockLeft = _blockRight = 0;
 			foreach (string token in tokens)
@@ -487,11 +486,7 @@ namespace Majorsilence.Reporting.Rdl
 								PopStyle();
 							lineLeft = open.prevLineLeft;
 							_lineLeft = lineLeft;
-						}
-						if (listBlockAfter != 0f)
-						{
-							yPos += listBlockAfter;
-							listBlockAfter = 0f;
+							yPos += open.after;
 						}
 						bFirstInLine = true;
 						bWhiteSpace = false;
@@ -520,7 +515,6 @@ namespace Majorsilence.Reporting.Rdl
 							liIndent = StylePoints(liStyle, "text-indent");
 						}
 						yPos += liTop;
-						listBlockAfter = liAfter;
 
 						string marker = bIsOrderedList ? OlLiCount + ". " : "• ";
 						StyleInfo markerStyle = CurrentStyle(si).Clone() as StyleInfo;
@@ -529,7 +523,7 @@ namespace Majorsilence.Reporting.Rdl
 						// The marker hangs 12pt in; the item's text follows it with a gap, and
 						// wrapped lines sit under the text as a list has them.
 						float textInset = Math.Max(30f, 12f + markerWidth + 6f);
-						listItemStyles.Push((listDepth, pushed, lineLeft));
+						listItemStyles.Push((listDepth, pushed, lineLeft, liAfter));
 						lineLeft = itemLeft + textInset;
 						_lineLeft = lineLeft;
 						xPos = lineXPos = lineLeft + liIndent;
@@ -551,6 +545,15 @@ namespace Majorsilence.Reporting.Rdl
 					}
 					else if (ltoken == "</li>")
 					{
+						if (lineItems.Count > 0)
+						{
+							yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));
+							NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
+							maxLineHeight = maxDescent = 0;
+						}
+						xPos = lineXPos = 0;
+						bFirstInLine = true;
+						bWhiteSpace = false;
 						if (listItemStyles.Count > 0)
 						{
 							var open = listItemStyles.Pop();
@@ -558,15 +561,20 @@ namespace Majorsilence.Reporting.Rdl
 								PopStyle();
 							lineLeft = open.prevLineLeft;
 							_lineLeft = lineLeft;
-						}
-						if (listBlockAfter != 0f)
-						{
-							yPos += listBlockAfter;
-							listBlockAfter = 0f;
+							yPos += open.after;
 						}
 					}
 					else if (ltoken.StartsWith("</ol") || ltoken.StartsWith("</ul"))
 					{
+						if (lineItems.Count > 0)
+						{
+							yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));
+							NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
+							maxLineHeight = maxDescent = 0;
+						}
+						xPos = lineXPos = 0;
+						bFirstInLine = true;
+						bWhiteSpace = false;
 						while (listItemStyles.Count > 0 && listItemStyles.Peek().depth >= listDepth)
 						{
 							var open = listItemStyles.Pop();
@@ -574,11 +582,7 @@ namespace Majorsilence.Reporting.Rdl
 								PopStyle();
 							lineLeft = open.prevLineLeft;
 							_lineLeft = lineLeft;
-						}
-						if (listBlockAfter != 0f)
-						{
-							yPos += listBlockAfter;
-							listBlockAfter = 0f;
+							yPos += open.after;
 						}
 						listDepth = Math.Max(0, listDepth - 1);
 						bIsOrderedList = false;

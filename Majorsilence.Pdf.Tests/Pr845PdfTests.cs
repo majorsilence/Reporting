@@ -60,6 +60,22 @@ namespace Majorsilence.Pdf.Tests
         }
 
         [Test]
+        public void BreakLines_ReturnedLineCarriesResolvedStyle()
+        {
+            string font = Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory,
+                "..", "..", "..", "..", "ReportTests", "Fonts", "NotoSansDevanagari-Regular.ttf"));
+            Assume.That(File.Exists(font), Is.True, font + " is not present");
+            var registry = new FontRegistry().AddFamily("Symbol", regular: font);
+            var canvas = PdfDocument.Create().WithFontRegistry(registry).AddPage(PageSizes.A4);
+            var style = TextStyle.Default.WithStandardFont("Symbol").WithSize(10);
+            var lines = canvas.BreakLines("111 \u0915", 20f, style);
+            Assert.That(lines[0].Text, Is.EqualTo("111"));
+            Assert.That(lines[0].Style, Is.Not.Null);
+            Assert.That(lines[0].Style!.StandardOnly, Is.False);
+            Assert.That(lines[0].Width, Is.EqualTo(canvas.MeasureTextWidth("111", lines[0].Style)).Within(0.01f));
+        }
+
+        [Test]
         public void StandardSymbol_UnmappableCharacter_UsesRegisteredSymbolFont()
         {
             string font = Bundled("NotoSansSymbols-Regular.ttf");

@@ -387,6 +387,11 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			Report r = pgs.Report;
 			TextboxRuntime tbr = TextboxRuntime.GetTextboxRuntime(r, this);
+			if (row == null)
+			{
+				tbr.RunRow = null;
+				tbr.RunValues.Clear();
+			}
 
 			tbr.RunCount++;		// Increment the run count
 
@@ -438,6 +443,38 @@ namespace Majorsilence.Reporting.Rdl
 				pt.SI.PaddingTop += _LinesDrop;
 				pt.SI.PaddingBottom -= _LinesDrop;
 			}
+
+            // check TextAlign: if General then correct based on data type
+            if (pt.SI.TextAlign == TextAlignEnum.General)
+            {
+                // The declared/static field type (e.g. from a DataReader schema or <rd:TypeName>) isn't known
+                // for an in-memory DataTable pushed with no declared type, so prefer the actual runtime value's
+                // type.
+                TypeCode rtc = this.Value.GetTypeCode();
+                object alignVal = null;
+                if (!bHidden)
+                {
+                    if (!TryEvaluate(r, row, out alignVal))
+                        alignVal = await Evaluate(r, row).ConfigureAwait(false);
+                }
+                if (alignVal != null)
+                    rtc = Type.GetTypeCode(alignVal.GetType());
+
+                if (DataType.IsNumeric(rtc) || rtc == TypeCode.DateTime)
+                {
+                    if (ReferenceEquals(pt.SI, tbr.GeneralStyle))
+                        pt.SI = tbr.RightStyle;             // the shared constant style: its right aligned copy is shared too
+                    else
+                    {
+                        StyleInfo general = pt.SI;
+                        pt.SI = (StyleInfo) pt.SI.Clone();      // the style may be shared with other items
+                        pt.SI.TextAlign = TextAlignEnum.Right;
+                        tbr.GeneralStyle = general;
+                        tbr.RightStyle = pt.SI;
+                    }
+                }
+            }
+
 			if (this.CanGrow && tbr.RunHeight == 0)	// when textbox is in a DataRegion this will already be called
 			{
                 await RunTextCalcHeight(r, pgs.G, row, pt as PageTextHtml).ConfigureAwait(false);
@@ -457,31 +494,6 @@ namespace Majorsilence.Reporting.Rdl
 			if (pth != null)
 				PrepareHtml(pth);
 			pt.ClipSides = !this.CanGrow && (_NoWrap || !this.IsTableOrMatrixCell(r));
-
-            // check TextAlign: if General then correct based on data type
-            if (pt.SI.TextAlign == TextAlignEnum.General)
-            {
-                // The declared/static field type (e.g. from a DataReader schema or <rd:TypeName>) isn't known
-                // for an in-memory DataTable pushed with no declared type, so prefer the actual runtime value's
-                // type. TryEvaluate is already cached from the RunText above, so this costs nothing extra.
-                TypeCode rtc = this.Value.GetTypeCode();
-                if (!bHidden && TryEvaluate(r, row, out object alignVal) && alignVal != null)
-                    rtc = Type.GetTypeCode(alignVal.GetType());
-
-                if (DataType.IsNumeric(rtc) || rtc == TypeCode.DateTime)
-                {
-                    if (ReferenceEquals(pt.SI, tbr.GeneralStyle))
-                        pt.SI = tbr.RightStyle;             // the shared constant style: its right aligned copy is shared too
-                    else
-                    {
-                        StyleInfo general = pt.SI;
-                        pt.SI = (StyleInfo) pt.SI.Clone();      // the style may be shared with other items
-                        pt.SI.TextAlign = TextAlignEnum.Right;
-                        tbr.GeneralStyle = general;
-                        tbr.RightStyle = pt.SI;
-                    }
-                }
-            }
 
             if (_ToggleTargets != null && !bHidden)
                 await SetPageToggle(r, pt, row).ConfigureAwait(false);
@@ -984,7 +996,9 @@ namespace Majorsilence.Reporting.Rdl
 			if (!HiddenByPageLater && await IsHidden(rpt, row).ConfigureAwait(false))
 				return 0;
 
-			object o = TryEvaluate(rpt, row, out object value) ? value : await Evaluate(rpt, row).ConfigureAwait(false);
+			object o = _HtmlValue == null
+				? (TryEvaluate(rpt, row, out object value) ? value : await Evaluate(rpt, row).ConfigureAwait(false))
+				: null;
 
 			TypeCode tc = _Value.GetTypeCode();
 			float wrapPoints = this.WidthPoints(rpt) - WrapInsetPoints;	// the width between the paddings the text breaks in
@@ -1312,8 +1326,10 @@ namespace Majorsilence.Reporting.Rdl
 		internal string PreviousText=null;	// previous text displayed
 		internal Page PreviousPage=null;	//  page previous text was shown on
 		internal object LastObject=null;	// last object calculated
-		internal Row LastRow=null;			// the row LastValue is the textbox's value for
-		internal object LastValue=null;
+			internal Row LastRow=null;			// the row LastValue is the textbox's value for
+			internal object LastValue=null;
+			internal Row RunRow=null;			// the row RunValues belongs to
+			internal Dictionary<int, object> RunValues = new Dictionary<int, object>();
 		internal StyleInfo GeneralStyle=null;	// a numeric cell's style with TextAlign General ...
 		internal StyleInfo RightStyle=null;		//   and its right aligned copy, reused while the style is the same instance
 
