@@ -229,6 +229,7 @@ namespace Majorsilence.Reporting.Rdl
 		// What html text needs of its box to be laid out, wherever it is measured or drawn.
 		private void PrepareHtml(PageTextHtml pth)
 		{
+			pth.NoWrap = _NoWrap && !this.CanGrow;
 			pth.WrapInset = WrapInsetPoints;	// measured breaking where it is drawn breaking
 			pth.TabStopInterval = _TabStopPoints;
 			pth.LineBreaks = _HtmlLineBreaks;

@@ -27,6 +27,7 @@ namespace Majorsilence.Reporting.Rdl
 		float _textWidth;				// the width inside the padding, which each line is aligned in
 		float _blockLeft, _blockRight;	// the margins of the division being laid out, inside that width
 		float _textLeft;				// where that width starts
+		int _firstLineEnd;				// where the first line's items end in _items; 0 until it is laid out
 		public PageTextHtml(string t) : base(t)
 		{
 		}
@@ -112,7 +113,8 @@ namespace Majorsilence.Reporting.Rdl
 			// Now we create multiple items that represent what is in the box
 			PageTextHtmlLexer hl = new PageTextHtmlLexer(this.Text);
 			List<string> tokens = hl.Lex();
-			List<string> broken = this.LineBreaks?.Break(tokens, this.TabStopInterval);
+			List<string> broken = this.NoWrap ? null : this.LineBreaks?.Break(tokens, this.TabStopInterval);
+			_firstLineEnd = 0;
 
 			// The text sits inside the box's own padding, as plain text does. The first item's
 			// padding is zeroed above, so measuring against it put the text against the border.
@@ -129,6 +131,10 @@ namespace Majorsilence.Reporting.Rdl
 				tokens = broken;
 				textWidth = float.MaxValue;
 			}
+			// A box asked not to wrap ends its lines at the text's own line breaks alone, as it does
+			// with plain text, and is cut at its sides below.
+			else if (this.NoWrap)
+				textWidth = float.MaxValue;
 			// Now set the default style for the rest of the members
 			StyleInfo si = this.SI.Clone() as StyleInfo;
 			si.BStyleBottom = si.BStyleLeft = si.BStyleRight = si.BStyleTop = BorderStyleEnum.None;
@@ -545,7 +551,8 @@ namespace Majorsilence.Reporting.Rdl
 		
 			// A box that may not grow shows the lines that fit in it and no more, as plain text
 			// does (RenderPdf_Raw.MaxLines): its runs are drawn unclipped, so the lines past its
-			// bottom printed over whatever was below. The first line always shows. A line fits
+			// bottom printed over whatever was below. The first line always shows, with those of its
+			// runs that are smaller than the rest and so start lower. A line fits
 			// when its letters do, its ascent and descent: the space a line keeps below them
 			// belongs to the line after it. Asking a run's whole measured height dropped the last
 			// line of a box exactly four 13.5pt lines tall, which plain text prints.
@@ -553,12 +560,70 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				PageItem box = _items[0];
 				float firstLine = this.Y + padTop + 0.01f, bottom = this.Y + this.H - this.SI.PaddingBottom + 0.01f;
-				_items.RemoveAll(pi => pi != box && pi is PageText run && run.Y > firstLine && run.Y + LetterHeight(run) > bottom);
+				var first = new HashSet<PageItem>(_items.GetRange(0, _firstLineEnd));
+				_items.RemoveAll(pi => pi != box && pi is PageText run && !first.Contains(run)
+					&& run.Y > firstLine && run.Y + LetterHeight(run) > bottom);
 			}
+			if (this.NoWrap)
+				CutAtSides(g);
 
 			_TotalHeight = yPos;		// set the calculated height of the result
 			_StyleStack = null;
 			return;
+		}
+
+		// Cuts the lines of a box asked not to wrap at its sides, inside its padding, as those of
+		// plain text are (RenderPdf_Raw.AddText, bClipSides): a run past them is left out, and one
+		// that reaches past a side is given the part of the box it is in and cut there.
+		private void CutAtSides(Draw.Graphics g)
+		{
+			float left = _textLeft, right = _textLeft + _textWidth;
+			if (right <= left)
+				return;
+			const float hair = 0.01f;
+			for (int i = 1; i < _items.Count; i++)
+			{
+				if (_items[i] is not PageText run || string.IsNullOrEmpty(run.Text))
+					continue;
+				float end = run.X + run.W;
+				if (run.X >= right - hair || end <= left + hair)
+				{
+					_items.RemoveAt(i--);
+					continue;
+				}
+				bool pastLeft = run.X < left - hair, pastRight = end > right + hair;
+				if (pastLeft && pastRight && run.Text.Length > 1)
+				{
+					// Cut at one side only: the run is made two, at the first letter that ends in the box.
+					int at = 1;
+					float width;
+					while ((width = this.MeasureString(run.Text.Substring(0, at), run.SI, g, out _).Width) + run.X <= left + hair
+						&& at < run.Text.Length - 1)
+						at++;
+					var rest = (PageText) run.Clone();
+					rest.Text = run.Text.Substring(at);
+					rest.X = run.X + width;
+					rest.W = end - rest.X;
+					run.Text = run.Text.Substring(0, at);
+					run.W = width;
+					_items.Insert(i + 1, rest);
+					i--;		// each of the two is looked at again
+					continue;
+				}
+				if (!pastLeft && !pastRight)
+					continue;
+				if (pastLeft && run.Text.TrimEnd(' ') is { Length: > 0 } drawn && drawn.Length < run.Text.Length)
+				{	// it is drawn back from its end, where the space after it is not counted
+					end -= this.MeasureString(run.Text, run.SI, g, out _).Width - this.MeasureString(drawn, run.SI, g, out _).Width;
+					run.Text = drawn;
+				}
+				run.SI = (StyleInfo) run.SI.Clone();		// its other runs may share the style
+				run.SI.TextAlign = pastLeft ? TextAlignEnum.Right : TextAlignEnum.Left;
+				run.X = Math.Max(run.X, left);
+				run.W = Math.Min(end, right) - run.X;
+				run.NoClip = false;
+				run.NoWrap = run.ClipSides = true;
+			}
 		}
 
 		private void BuildAnchor(string token, StyleInfo oldsi, PageText model)
@@ -1023,6 +1088,8 @@ namespace Majorsilence.Reporting.Rdl
 						pt.Y -= (maxDescent - pt.Descent);
 				}
 			}
+			if (_firstLineEnd == 0 && lineItems.Count > 0)
+				_firstLineEnd = _items.Count;
 			lineItems.Clear();
 		}
 
