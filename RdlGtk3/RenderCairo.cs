@@ -28,6 +28,7 @@ using Pango;
 using System;
 using System.Collections;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Threading;
 using CairoHelper = Pango.CairoHelper;
 using Color = Cairo.Color;
@@ -328,17 +329,51 @@ namespace Majorsilence.Reporting.RdlGtk3
             }
         }
 
-        // Pango spaces lines by the font's own line gap; use the same ascent-and-descent
-        // pitch that Style.WrappedHeight measured the box with.
+        // Pango spaces lines by its font line height; use the ascent-and-descent pitch that
+        // Style.WrappedHeight measured the box with.
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int PangoFontMetricsGetHeight(IntPtr metrics);
+        private static PangoFontMetricsGetHeight _pangoFontMetricsGetHeight;
+        private static IntPtr _pangoLibrary;
+
+        private static int PangoFontLineHeight(FontMetrics metrics)
+        {
+            int height = metrics.Ascent + metrics.Descent;
+            if (_pangoFontMetricsGetHeight == null)
+            {
+                foreach (string candidate in new[] { "libpango-1.0.so.0", "libpango-1.0-0", "libpango-1.0.so" })
+                {
+                    if (!NativeLibrary.TryLoad(candidate, out IntPtr handle))
+                        continue;
+                    if (NativeLibrary.TryGetExport(handle, "pango_font_metrics_get_height", out IntPtr export))
+                    {
+                        _pangoFontMetricsGetHeight = Marshal.GetDelegateForFunctionPointer<PangoFontMetricsGetHeight>(export);
+                        _pangoLibrary = handle;
+                        break;
+                    }
+                    NativeLibrary.Free(handle);
+                }
+            }
+            if (_pangoFontMetricsGetHeight != null)
+            {
+                int lineHeight = _pangoFontMetricsGetHeight(metrics.Handle);
+                if (lineHeight > 0)
+                    height = lineHeight;
+            }
+            return height;
+        }
+
         private void ApplyLineSpacing(Layout layout, StyleInfo si)
         {
             if (layout.LineCount <= 1)
                 return;
-            layout.GetExtents(out _, out Rectangle extents);
-            double lineHeight = extents.Height / (double) layout.LineCount / Scale.PangoScale;
             double pitch = TextLineLayout.PitchPoints(si) * PixelsY(1);
-            if (lineHeight > 0 && pitch > 0)
-                layout.LineSpacing = (float) (pitch / lineHeight);
+            using (var metrics = layout.Context.GetMetrics(layout.FontDescription, layout.Context.Language))
+            {
+                double lineHeight = PangoFontLineHeight(metrics) / Scale.PangoScale;
+                if (lineHeight > 0 && pitch > 0)
+                    layout.LineSpacing = (float) (pitch / lineHeight);
+            }
         }
 
         private void DrawString(PageText pt, Cairo.Rectangle r)

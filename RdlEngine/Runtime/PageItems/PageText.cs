@@ -66,7 +66,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		// A box whose CanGrow was left out wraps and draws every line (as the Windows
 		// renderer does), without growing the row it sits in. Explicit CanGrow=false clips.
-		internal bool AllowOverflow { get; set; }
+		public bool AllowOverflow { get; set; }
 		#region ICloneable Members
 
 		new public object Clone()

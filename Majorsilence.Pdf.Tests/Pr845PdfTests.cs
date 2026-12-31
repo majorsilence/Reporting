@@ -31,7 +31,32 @@ namespace Majorsilence.Pdf.Tests
             var doc = PdfDocument.Create();
             var canvas = doc.AddPage(PageSizes.A4);
             float width = canvas.MeasureTextWidth("A", TextStyle.Default.WithStandardFont("Symbol").WithSize(10));
-            Assert.That(width, Is.GreaterThan(5.5f));
+            Assert.That(width, Is.EqualTo(7.22f).Within(0.01f));
+        }
+
+        [Test]
+        public void StandardSymbol_RegisteredFont_UsesComplexLayoutWhenMeasuring()
+        {
+            string font = Bundled("NotoSansSymbols-Regular.ttf");
+            var registry = new FontRegistry().AddFamily("Symbol", regular: font);
+            var canvas = PdfDocument.Create().WithFontRegistry(registry).AddPage(PageSizes.A4);
+            var style = TextStyle.Default.WithStandardFont("Symbol").WithSize(10);
+            float plain = canvas.MeasureTextWidth("\u2197 \u2197", style);
+            float spaced = canvas.MeasureTextWidth("\u2197 \u2197", style.WithWordSpacing(10));
+            Assert.That(spaced - plain, Is.EqualTo(10f).Within(0.01f));
+        }
+
+        [Test]
+        public void BreakLines_RegisteredSymbolFont_UsesCompleteRunFont()
+        {
+            string font = Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory,
+                "..", "..", "..", "..", "ReportTests", "Fonts", "NotoSansDevanagari-Regular.ttf"));
+            Assume.That(File.Exists(font), Is.True, font + " is not present");
+            var registry = new FontRegistry().AddFamily("Symbol", regular: font);
+            var canvas = PdfDocument.Create().WithFontRegistry(registry).AddPage(PageSizes.A4);
+            var style = TextStyle.Default.WithStandardFont("Symbol").WithSize(10);
+            var lines = canvas.BreakLines("\u0915 \u0915", 17.9f, style);
+            Assert.That(lines.Count, Is.EqualTo(1));
         }
 
         [Test]

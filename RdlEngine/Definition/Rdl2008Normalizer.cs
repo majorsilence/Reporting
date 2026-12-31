@@ -329,6 +329,7 @@ namespace Majorsilence.Reporting.Rdl
             public string StyleKey;
             public string ListStyle = "";
             public int ListLevel = 1;
+            public int OrderedNumber;
             public string LeftIndent = "";
             public string HangingIndent = "";
             public string SpaceBefore = "";
@@ -352,9 +353,7 @@ namespace Majorsilence.Reporting.Rdl
             var totalRuns = 0;
             var htmlRuns = 0;
             var anyListOrIndentOrSpace = false;
-            var orderedCount = 0;
-            var previousListStyle = "";
-            var previousListLevel = 1;
+            var orderedCounts = new int[32];
 
             foreach (var paragraph in ChildrenNamed (paragraphs, "Paragraph")) {
                 firstParagraphStyle ??= FindChild (paragraph, "Style");
@@ -410,14 +409,20 @@ namespace Majorsilence.Reporting.Rdl
                     continue;
 
                 string marker = "";
+                int listLevel = Math.Min (Math.Max (info.ListLevel, 1), orderedCounts.Length - 1);
                 if (info.ListStyle == "numbered") {
-                    orderedCount = previousListStyle == "numbered" && previousListLevel == info.ListLevel ? orderedCount + 1 : 1;
-                    marker = orderedCount + ". ";
+                    orderedCounts[listLevel]++;
+                    info.OrderedNumber = orderedCounts[listLevel];
+                    marker = info.OrderedNumber + ". ";
+                    for (int levelIndex = listLevel + 1; levelIndex < orderedCounts.Length; levelIndex++)
+                        orderedCounts[levelIndex] = 0;
                 } else if (info.ListStyle == "bulleted") {
                     marker = "• ";
+                    for (int levelIndex = listLevel; levelIndex < orderedCounts.Length; levelIndex++)
+                        orderedCounts[levelIndex] = 0;
+                } else {
+                    Array.Clear (orderedCounts, 0, orderedCounts.Length);
                 }
-                previousListStyle = info.ListStyle;
-                previousListLevel = info.ListLevel;
 
                 // A 2005 Textbox has one Value, so several runs have to become one string. Plain
                 // literals just concatenate; once any run is an expression the whole thing has to
@@ -746,7 +751,9 @@ namespace Majorsilence.Reporting.Rdl
                 }
                 if (openList != null) {
                     string listCss = ParagraphCss (paragraph, boxStyle);
-                    AppendPiece (pieces, false, listCss.Length > 0 ? "<li style=\"" + listCss + "\">" : "<li>", "b");
+                    string valueAttr = paragraph.ListStyle == "numbered" && paragraph.OrderedNumber > 0
+                        ? " value=\"" + paragraph.OrderedNumber + "\"" : "";
+                    AppendPiece (pieces, false, listCss.Length > 0 ? "<li" + valueAttr + " style=\"" + listCss + "\">" : "<li" + valueAttr + ">", "b");
                     if (ParagraphHasNoText (paragraph))
                         AppendPiece (pieces, false, "&nbsp;");
                     AppendRuns (pieces, paragraph, boxStyle);

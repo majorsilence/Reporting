@@ -21,6 +21,7 @@ namespace ReportTests
   <DataSources><DataSource Name=""DS1""><ConnectionProperties><DataProvider>SQLite</DataProvider><ConnectString>Data Source=none.db</ConnectString></ConnectionProperties></DataSource></DataSources>
   <DataSets><DataSet Name=""Data""><Query><DataSourceName>DS1</DataSourceName><CommandText>/* Local Query */</CommandText></Query><Fields>
     <Field Name=""Name""><DataField>Name</DataField></Field>
+    <Field Name=""Secret""><DataField>Secret</DataField></Field>
   </Fields></DataSet></DataSets>
   <ReportSections><ReportSection><Body><ReportItems>
     <Textbox Name=""A""><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>{value}</Value><MarkupType>HTML</MarkupType><Style /></TextRun></TextRuns></Paragraph></Paragraphs><Top>0cm</Top><Left>0cm</Left><Height>0.6cm</Height><Width>6cm</Width><Style /></Textbox>
@@ -29,7 +30,7 @@ namespace ReportTests
   <Language>en-US</Language>
 </Report>";
 
-        private static async Task<string[]> Runs(string value)
+        private static async Task<string[]> Runs(string value, string name = "a")
         {
             RdlEngineConfig.RdlEngineConfigInit();
             using var report = await new RDLParser(Rdl(value)) { SkipDatabaseSchemaValidation = true }.Parse();
@@ -37,7 +38,8 @@ namespace ReportTests
             report.ErrorReset();
             var data = new DataTable();
             data.Columns.Add("Name", typeof(string));
-            data.Rows.Add("a");
+            data.Columns.Add("Secret", typeof(string));
+            data.Rows.Add(name, "SECRET");
             await report.DataSets["Data"].SetData(data);
             await report.RunGetData(null);
             var pages = await report.BuildPages();
@@ -87,6 +89,52 @@ namespace ReportTests
         public async Task AStrayLessThanInHtmlText_StillPrints()
         {
             Assert.That(await Runs("5 &lt; 6"), Is.EqualTo(new[] { "5 < 6" }));
+        }
+
+        [Test]
+        public void Sanitize_DropsStrayClosingTags()
+        {
+            Assert.That(FunctionHtmlEncode.Sanitize("x</div>y"), Is.EqualTo("xy"));
+        }
+
+        [Test]
+        public void Sanitize_ClosesUnclosedInlineTags()
+        {
+            Assert.That(FunctionHtmlEncode.Sanitize("<b>text"), Is.EqualTo("<b>text</b>"));
+        }
+
+        [Test]
+        public void Sanitize_ClosesOptionalParagraphEnds()
+        {
+            Assert.That(FunctionHtmlEncode.Sanitize("<p>One<p>Two"), Is.EqualTo("<p>One</p><p>Two</p>"));
+        }
+
+        [Test]
+        public void Sanitize_DecodesAttributeEntitiesOnce()
+        {
+            string once = FunctionHtmlEncode.Sanitize("<a href=\"https://example.test/?a=1&amp;b=2\">x</a>");
+            Assert.That(once, Is.EqualTo("<a href=\"https://example.test/?a=1&amp;b=2\">x</a>"));
+            Assert.That(FunctionHtmlEncode.Sanitize(once), Is.EqualTo(once));
+        }
+
+        [Test]
+        public void Sanitize_KeepsParagraphAlignment()
+        {
+            Assert.That(FunctionHtmlEncode.Sanitize("<p align=\"right\">x</p>"), Is.EqualTo("<p align=\"right\">x</p>"));
+        }
+
+        [Test]
+        public void Sanitize_EscapesAnUnterminatedTagOnce()
+        {
+            Assert.That(FunctionHtmlEncode.Sanitize("<b<b"), Is.EqualTo("&lt;b&lt;b"));
+        }
+
+        [Test]
+        public async Task HtmlMarkupFieldContent_DoesNotEvaluateLegacyExpressions()
+        {
+            string[] runs = await Runs("=Fields!Name.Value", "<expr>=Fields!Secret.Value</expr>");
+            Assert.That(string.Join(" ", runs), Does.Not.Contain("SECRET"));
+            Assert.That(string.Join(" ", runs), Does.Contain("=Fields!Secret.Value"));
         }
     }
 }

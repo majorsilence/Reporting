@@ -314,6 +314,7 @@ namespace Majorsilence.Pdf
         {
             if (string.IsNullOrEmpty(text)) return 0;
             style ??= TextStyle.Default;
+            style = ResolveStandardFallbackStyle(text, style);
 
             float lineHeight = style.FontSize * lineSpacing;
             float curY       = y + style.FontSize; // first baseline = top + ascent
@@ -354,6 +355,7 @@ namespace Majorsilence.Pdf
         {
             if (string.IsNullOrEmpty(text)) return 0;
             style ??= TextStyle.Default;
+            style = ResolveStandardFallbackStyle(text, style);
             float lineHeight = style.FontSize * lineSpacing;
             int lines = 0;
             int pos   = 0;
@@ -369,6 +371,7 @@ namespace Majorsilence.Pdf
         // that fits within `maxWidth` points.  Hard '\n' characters always terminate a line.
         private int BreakTextLine(string text, int start, float maxWidth, TextStyle style)
         {
+            style = ResolveStandardFallbackStyle(text, style);
             int   pos       = start;
             int   lastBreak = -1; // position after last whitespace break
             float lineW     = 0f;
@@ -1070,6 +1073,7 @@ namespace Majorsilence.Pdf
             var lines = new List<TextLine>();
             if (string.IsNullOrEmpty(text)) return lines;
             style ??= TextStyle.Default;
+            style = ResolveStandardFallbackStyle(text, style);
             int pos = 0;
             while (pos < text.Length)
             {
@@ -1136,7 +1140,12 @@ namespace Majorsilence.Pdf
 			{
 				var registered = RegisteredFontForStandard(text, style);
 				if (registered != null)
-					return WidthOf(_fontCache.GetOrLoad(registered), text, style.FontSize, style.Kerning, style.UnkernedCharacters);
+				{
+					var registeredTtf = _fontCache.GetOrLoad(registered);
+					if (NeedsComplexLayout(text, style))
+						return ComplexWidth(LayoutComplex(text, registeredTtf, registered, style), style);
+					return WidthOf(registeredTtf, text, style.FontSize, style.Kerning, style.UnkernedCharacters);
+				}
 				return MeasureStandardFontWidth(EscapeWinAnsi(text), style);
 			}
 
@@ -1345,7 +1354,15 @@ namespace Majorsilence.Pdf
 		{
 			var w = new int[256];
 			for (int i = 0; i < 256; i++) w[i] = 600;
-			Array.Copy(HelveticaWidths, 0, w, 0, HelveticaWidths.Length);
+			int[] ascii = {
+				250, 333, 713, 500, 549, 833, 778, 439, 333, 333, 500, 549, 250, 549, 250, 278,
+				500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 278, 278, 549, 549, 549, 444,
+				549, 722, 667, 722, 612, 611, 763, 612, 611, 333, 631, 722, 722, 833, 750, 722,
+				800, 722, 750, 714, 631, 722, 722, 768, 722, 795, 612, 333, 863, 333, 658, 500,
+				500, 631, 549, 549, 494, 439, 521, 411, 549, 329, 603, 549, 549, 576, 521, 549,
+				549, 521, 549, 603, 439, 576, 603, 549, 493, 603, 494, 480, 200, 480, 631, 500
+			};
+			Array.Copy(ascii, 0, w, 32, ascii.Length);
 			w[0xA0] = 750; // Euro
 			return w;
 		}
@@ -1355,6 +1372,16 @@ namespace Majorsilence.Pdf
 			var w = new int[256];
 			for (int i = 0; i < 256; i++) w[i] = 700;
 			return w;
+		}
+
+		// Keep one font selection for measuring a wrapped run and for drawing its lines.
+		private TextStyle ResolveStandardFallbackStyle(string text, TextStyle style)
+		{
+			if (!style.StandardOnly || string.IsNullOrEmpty(text))
+				return style;
+			return RegisteredFontForStandard(text, style) != null
+				? style.WithFamily(style.FontFamily)
+				: style;
 		}
 
 		// A standard Symbol or ZapfDingbats face has no WinAnsi code point for its picture glyphs.

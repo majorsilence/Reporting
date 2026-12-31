@@ -119,6 +119,20 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task NestedList_KeepsOuterNumbersAcrossNumberedAndBulletedChildren()
+        {
+            string paragraphs =
+                "<Paragraph><TextRuns>" + Run("alpha") + "</TextRuns><ListStyle>Numbered</ListStyle><ListLevel>1</ListLevel><Style /></Paragraph>" +
+                "<Paragraph><TextRuns>" + Run("beta") + "</TextRuns><ListStyle>Numbered</ListStyle><ListLevel>2</ListLevel><Style /></Paragraph>" +
+                "<Paragraph><TextRuns>" + Run("gamma") + "</TextRuns><ListStyle>Numbered</ListStyle><ListLevel>1</ListLevel><Style /></Paragraph>" +
+                "<Paragraph><TextRuns>" + Run("delta") + "</TextRuns><ListStyle>Bulleted</ListStyle><ListLevel>2</ListLevel><Style /></Paragraph>" +
+                "<Paragraph><TextRuns>" + Run("epsilon") + "</TextRuns><ListStyle>Numbered</ListStyle><ListLevel>1</ListLevel><Style /></Paragraph>";
+            var page = (await Pdf(Report(Textbox("A", paragraphs)), "NestedLists")).Single();
+            var words = page.GetWords().Select(w => w.Text).ToArray();
+            Assert.That(words, Is.EqualTo(new[] { "1.", "alpha", "1.", "beta", "2.", "gamma", "\u2022", "delta", "3.", "epsilon" }));
+        }
+
+        [Test]
         public async Task HtmlOutput_KeepsRichMarkup()
         {
             string runs = Textbox("A", "<Paragraph><TextRuns>" +
@@ -333,6 +347,8 @@ namespace ReportTests
                 Run("=Fields!Name.Value", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>=\"SemiBold\"</FontWeight>") +
                 "</TextRuns></Paragraph>";
             var page = (await Pdf(Report(Textbox("A", paragraphs)), "SemiBold", "Semi", 1)).Single();
+            var words = page.GetWords().Select(w => w.Text).ToArray();
+            Assert.That(string.Join(" ", words), Does.Contain("Semi"));
             Assert.That(page.Letters.Where(l => l.Value == "S").All(l => l.FontName.Contains("Bold")), Is.True);
         }
 
@@ -348,6 +364,7 @@ namespace ReportTests
             {
                 CultureInfo.CurrentCulture = new CultureInfo("de-DE");
                 var page = (await Pdf(Report(Textbox("A", paragraphs)), "FractionalSize")).Single();
+                Assert.That(string.Join(" ", page.GetWords().Select(w => w.Text)), Does.Contain("Small"));
                 Assert.That(page.Letters.Where(l => l.Value == "S").Select(l => l.PointSize), Has.All.EqualTo(8.25).Within(0.1));
             }
             finally

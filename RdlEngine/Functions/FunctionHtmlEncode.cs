@@ -157,6 +157,16 @@ namespace Majorsilence.Reporting.Rdl
 			return sb.ToString();
 		}
 
+		private static readonly HashSet<string> VoidTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+		{
+			"br", "hr"
+		};
+
+		private static readonly HashSet<string> BlockTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+		{
+			"p", "div", "ul", "ol", "li", "hr"
+		};
+
 		private static readonly HashSet<string> SafeTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 		{
 			"b", "strong", "i", "cite", "var", "em", "code", "samp", "kbd", "big", "small",
@@ -181,6 +191,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (string.IsNullOrEmpty(value))
 				return string.Empty;
 			var sb = new StringBuilder(value.Length);
+			var openTags = new List<string>();
 			int i = 0;
 			while (i < value.Length)
 			{
@@ -227,9 +238,12 @@ namespace Majorsilence.Reporting.Rdl
 				}
 				if (j >= value.Length)
 				{
+					// There is no closing '>' anywhere after this '<', so no later tag can be
+					// valid either. Escape the whole suffix once instead of rescanning it.
 					sb.Append("&lt;");
-					i++;
-					continue;
+					for (int k = i + 1; k < value.Length; k++)
+						sb.Append(value[k] == '<' ? "&lt;" : value[k].ToString());
+					break;
 				}
 				string attributes = value.Substring(p, j - p).Trim();
 				bool selfClose = attributes.EndsWith("/", StringComparison.Ordinal);
@@ -255,15 +269,51 @@ namespace Majorsilence.Reporting.Rdl
 					continue;
 				if (closing)
 				{
-					sb.Append("</").Append(name).Append('>');
+					int match = openTags.LastIndexOf(name);
+					if (match < 0)
+						continue;
+					CloseFrom(sb, openTags, match);
 					continue;
 				}
+				if (BlockTags.Contains(name))
+				{
+					int pIndex = openTags.LastIndexOf("p");
+					if (pIndex >= 0)
+						CloseFrom(sb, openTags, pIndex);
+				}
+				if (name == "li")
+				{
+					int bound = Math.Max(openTags.LastIndexOf("ul"), openTags.LastIndexOf("ol"));
+					for (int k = openTags.Count - 1; k > bound; k--)
+					{
+						if (openTags[k] == "li")
+						{
+							CloseFrom(sb, openTags, k);
+							break;
+						}
+					}
+				}
 				sb.Append('<').Append(name).Append(SafeAttributes(name, attributes));
-				if (selfClose || name == "br" || name == "hr")
+				bool isVoid = VoidTags.Contains(name);
+				if (selfClose || isVoid)
+				{
 					sb.Append('/');
+					sb.Append('>');
+					continue;
+				}
 				sb.Append('>');
+				openTags.Add(name);
 			}
+			for (int k = openTags.Count - 1; k >= 0; k--)
+				sb.Append("</").Append(openTags[k]).Append('>');
 			return sb.ToString();
+		}
+
+		private static void CloseFrom(StringBuilder sb, List<string> openTags, int index)
+		{
+			for (int k = openTags.Count - 1; k >= index; k--)
+				sb.Append("</").Append(openTags[k]).Append('>');
+			openTags.RemoveRange(index, openTags.Count - index);
 		}
 
 		private static string SafeAttributes(string tag, string attributes)
@@ -308,23 +358,26 @@ namespace Majorsilence.Reporting.Rdl
 				}
 				if (name.Length == 0 || value == null || value.Length == 0)
 					continue;
+				string decoded = WebUtility.HtmlDecode(value);
 				if (name == "style")
 				{
-					string css = SafeStyle(value);
+					string css = SafeStyle(decoded);
 					if (css.Length > 0)
 						sb.Append(" style=\"").Append(WebUtility.HtmlEncode(css)).Append('"');
 				}
 				else if (tag == "a" && name == "href")
 				{
-					if (SafeUrl(value))
-						sb.Append(" href=\"").Append(WebUtility.HtmlEncode(value.Trim())).Append('"');
+					if (SafeUrl(decoded))
+						sb.Append(" href=\"").Append(WebUtility.HtmlEncode(decoded.Trim())).Append('"');
 				}
 				else if (tag == "font" && (name == "color" || name == "face" || name == "size"))
-					if (SafeValueChars(value))
-						sb.Append(' ').Append(name).Append("=\"").Append(WebUtility.HtmlEncode(value.Trim())).Append('"');
+				{
+					if (SafeValueChars(decoded))
+						sb.Append(' ').Append(name).Append("=\"").Append(WebUtility.HtmlEncode(decoded.Trim())).Append('"');
+				}
 				else if ((tag == "p" || tag == "div") && name == "align")
 				{
-					string a = value.Trim().ToLowerInvariant();
+					string a = decoded.Trim().ToLowerInvariant();
 					if (a == "left" || a == "center" || a == "right" || a == "justify")
 						sb.Append(" align=\"").Append(a).Append('"');
 				}

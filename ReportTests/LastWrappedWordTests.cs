@@ -77,6 +77,30 @@ namespace ReportTests
             return (letters, words);
         }
 
+        private static async Task<string> RenderSvg(string rdl)
+        {
+            var outputFolder = GeneralUtils.OutputTestsFolder();
+            Directory.CreateDirectory(outputFolder.LocalPath);
+            string output = Path.Combine(outputFolder.LocalPath, "LastWrappedWord_" + Guid.NewGuid().ToString("N") + ".svg");
+            using (var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true }.Parse())
+            {
+                report.Folder = outputFolder.LocalPath;
+                await report.RunGetData(null);
+                using var sg = new OneFileStreamGen(output, true);
+                await report.RunRender(sg, OutputPresentationType.SVG);
+            }
+            string svg = File.ReadAllText(output);
+            File.Delete(output);
+            return svg;
+        }
+
+        [Test]
+        public async Task OmittedCanGrow_SvgDrawsTheWrappedLastLine()
+        {
+            string svg = await RenderSvg(Rdl(Box("A", "0.25in", "", "Blue Midi Shirt")));
+            Assert.That(svg, Does.Contain("Shirt"));
+        }
+
         [Test]
         public async Task OmittedCanGrow_DrawsTheWrappedLastWord()
         {

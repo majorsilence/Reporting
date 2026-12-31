@@ -527,18 +527,21 @@ namespace Majorsilence.Reporting.Rdl
                         float pitch = TextLineLayout.PitchPoints(si) / pointsPerUnitY;
                         float total = lines.Count * pitch;
                         float top = r2.Top;
+                        bool overflow = pt.CanGrow || pt.AllowOverflow;
                         if (si.VerticalAlign == VerticalAlignEnum.Middle)
                             top += Math.Max(0f, (r2.Height - total) / 2f);
                         else if (si.VerticalAlign == VerticalAlignEnum.Bottom)
                             top += Math.Max(0f, r2.Height - total);
                         drawFormat.LineAlignment = Draw2.StringAlignment.Near;
+                        drawFormat.FormatFlags |= Draw2.StringFormatFlags.NoWrap;
                         for (int i = 0; i < lines.Count; i++)
                         {
                             float y = top + i * pitch;
-                            if (y >= r2.Bottom)
+                            if (!overflow && y >= r2.Bottom)
                                 break;
+                            float height = overflow ? Math.Max(pitch, r2.Bottom - y) : r2.Bottom - y;
                             g.DrawString(lines[i], drawFont, drawBrush,
-                                new System.Drawing.RectangleF(r2.Left, y, r2.Width, r2.Bottom - y), drawFormat);
+                                new System.Drawing.RectangleF(r2.Left, y, r2.Width, height), drawFormat);
                         }
                         drewLines = true;
                     }

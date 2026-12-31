@@ -93,6 +93,26 @@ namespace Majorsilence.Reporting.RdlViewer
             }
         }
 
+        private void DrawJustifiedLine(Graphics g, string line, Font font, Brush brush, RectangleF layout, bool stretch, StringFormat format)
+        {
+            if (string.IsNullOrEmpty(line)) return;
+            var words = line.Split(' ');
+            if (!stretch || words.Length <= 1)
+            {
+                g.DrawString(line, font, brush, layout, format);
+                return;
+            }
+            float wordsWidth = 0f;
+            foreach (var w in words) wordsWidth += g.MeasureString(w, font).Width;
+            float gapPerSpace = Math.Max(0f, layout.Width - wordsWidth) / (words.Length - 1);
+            float x = layout.Left;
+            foreach (var w in words)
+            {
+                g.DrawString(w, font, brush, new PointF(x, layout.Top), format);
+                x += g.MeasureString(w, font).Width + gapPerSpace;
+            }
+        }
+
         private Pages _pgs;					// the pages of the report to view
 
         // During drawing these are set
@@ -1615,19 +1635,26 @@ namespace Majorsilence.Reporting.RdlViewer
                     {
                         float pitch = TextLineLayout.PitchPoints(si) / pointsPerUnitY;
                         float total = lines.Count * pitch;
+                        bool overflow = pt.CanGrow || pt.AllowOverflow;
                         float top = r2.Top;
                         if (si.VerticalAlign == VerticalAlignEnum.Middle)
                             top += Math.Max(0f, (r2.Height - total) / 2f);
                         else if (si.VerticalAlign == VerticalAlignEnum.Bottom)
                             top += Math.Max(0f, r2.Height - total);
                         drawFormat.LineAlignment = StringAlignment.Near;
+                        drawFormat.FormatFlags |= StringFormatFlags.NoWrap;
                         for (int i = 0; i < lines.Count; i++)
                         {
                             float y = top + i * pitch;
-                            if (y >= r2.Bottom)
+                            if (!overflow && y >= r2.Bottom)
                                 break;
-                            g.DrawString(lines[i], drawFont, drawBrush,
-                                new RectangleF(r2.Left, y, r2.Width, r2.Bottom - y), drawFormat);
+                            float height = overflow ? Math.Max(pitch, r2.Bottom - y) : r2.Bottom - y;
+                            var lineRect = new RectangleF(r2.Left, y, r2.Width, height);
+                            if (si.TextAlign == TextAlignEnum.Justified)
+                                DrawJustifiedLine(g, lines[i], drawFont, drawBrush, lineRect, i < lines.Count - 1, drawFormat);
+                            else
+                                g.DrawString(lines[i], drawFont, drawBrush, lineRect, drawFormat);
+                            HighlightString(g, pt, lineRect, drawFont, drawFormat, lines[i]);
                         }
                         drewLines = true;
                     }
@@ -1670,7 +1697,7 @@ namespace Majorsilence.Reporting.RdlViewer
             }
         }
 
-        private void HighlightString(Graphics g, PageText dtext, RectangleF r, Font f, StringFormat sf)
+        private void HighlightString(Graphics g, PageText dtext, RectangleF r, Font f, StringFormat sf, string overrideText = null)
         {
             if (_HighlightText == null || _HighlightText.Length == 0)
                 return;         // nothing to highlight
@@ -1679,8 +1706,9 @@ namespace Majorsilence.Reporting.RdlViewer
             if (!(_HighlightAll || bhighlightItem))
                 return;         // not highlighting all and not on current highlight item
 
+            string source = overrideText ?? dtext.Text;
             string hlt = _HighlightCaseSensitive ? _HighlightText : _HighlightText.ToLower();
-            string text = _HighlightCaseSensitive ? dtext.Text : dtext.Text.ToLower();
+            string text = _HighlightCaseSensitive ? source : source.ToLower();
 
             if (text.IndexOf(hlt) < 0)
                 return;         // string not in text
@@ -1697,7 +1725,7 @@ namespace Majorsilence.Reporting.RdlViewer
             {
                 if (r.Width <= 0 || r.Height <= 0)
                 {
-                    SizeF ts = g.MeasureString(dtext.Text, f);
+                    SizeF ts = g.MeasureString(source, f);
                     r.Height = ts.Height;
                     r.Width = ts.Width;
                 }
@@ -1710,8 +1738,8 @@ namespace Majorsilence.Reporting.RdlViewer
 
                 while (loc >= 0)
                 {
-                    string before = dtext.Text.Substring(0, loc);
-                    string match = dtext.Text.Substring(loc, hlen);
+                    string before = source.Substring(0, loc);
+                    string match = source.Substring(loc, hlen);
                     float xOffset = g.MeasureString(before, f).Width;
                     float matchWidth = g.MeasureString(match, f).Width;
 

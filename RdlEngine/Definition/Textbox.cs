@@ -415,8 +415,6 @@ namespace Majorsilence.Reporting.Rdl
 			PageText pt;
 			PageTextHtml pth=null;
 			bool html = _HtmlValue != null || (TryIsHtml(out bool pageIsHtml) ? pageIsHtml : await IsHtml(r, row).ConfigureAwait(false));
-			if (html && _HtmlMarkupRun && t != null)
-				t = FunctionHtmlEncode.Sanitize(t);
 			if (!html && t != null)
 				t = LineBreaksAsLineFeeds(t);
 			string drawn = t;
@@ -925,9 +923,9 @@ namespace Majorsilence.Reporting.Rdl
 				return false;
 			if (!TryIsHtml(out bool isHtml))
 				return false;
-			if (isHtml && _HtmlMarkupRun && t != null)
+			if (_HtmlMarkupRun && t != null)
 				t = FunctionHtmlEncode.Sanitize(t);
-			return !(isHtml && t != null && t.Contains("<expr>"));   // dynamic expressions take the async path
+			return _HtmlMarkupRun || !(isHtml && t != null && t.Contains("<expr>"));   // dynamic expressions take the async path
 		}
 
 		internal async Task<string> RunTextAsync(Report rpt, Row row)
@@ -942,7 +940,7 @@ namespace Majorsilence.Reporting.Rdl
                 } 
             }   
 			string t = await Style.GetFormatedString(rpt, Style, row, o, _Value.GetTypeCode()).ConfigureAwait(false);
-            if (await IsHtml(rpt, row).ConfigureAwait(false) && t != null && t.Contains("<expr>"))
+            if (!_HtmlMarkupRun && await IsHtml(rpt, row).ConfigureAwait(false) && t != null && t.Contains("<expr>"))
             {
                 string[] parts = HTMLEXPR.Split(t);
                 StringBuilder sb = new StringBuilder(t.Length);

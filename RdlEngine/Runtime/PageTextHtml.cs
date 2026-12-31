@@ -183,8 +183,7 @@ namespace Majorsilence.Reporting.Rdl
 			float listBlockAfter = 0;
 			var listItemStyles = new Stack<(int depth, bool pushed, float prevLineLeft)>();
 			int listDepth = 0;
-			_lineLeft = _blockLeft;
-			_blockLeft = _blockRight = 0;
+			_lineLeft = _blockLeft = _blockRight = 0;
 			foreach (string token in tokens)
 			{
 				if (token[0] == PageTextHtmlLexer.HTMLCMD)		// indicates an HTML command
@@ -500,7 +499,13 @@ namespace Majorsilence.Reporting.Rdl
 						if (OlLiCount == null)
 							OlLiCount = 0;
 						if (bIsOrderedList)
-							OlLiCount++;
+						{
+							var valueMatch = System.Text.RegularExpressions.Regex.Match(token, @"\bvalue\s*=\s*[""']?(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+							if (valueMatch.Success && int.TryParse(valueMatch.Groups[1].Value, out int explicitValue))
+								OlLiCount = explicitValue;
+							else
+								OlLiCount++;
+						}
 
 						string liStyle = StyleOf(token.Substring(1));
 						float liLeft = 0f, liTop = 0f, liAfter = 0f, liIndent = 0f;
@@ -699,7 +704,11 @@ namespace Majorsilence.Reporting.Rdl
 				{
 					float shift = this.SI.VerticalAlign == VerticalAlignEnum.Middle ? spare / 2f : spare;
 					for (int i = 1; i < _items.Count; i++)
+					{
 						_items[i].Y += shift;
+						if (_items[i] is PageLine line)
+							line.Y2 += shift;
+					}
 				}
 			}
 			_TotalHeight = yPos;		// set the calculated height of the result
@@ -1404,33 +1413,48 @@ namespace Majorsilence.Reporting.Rdl
 		private static Hashtable ParseHtmlCmd(string token)
 		{
 			Hashtable ht = new Hashtable();
-			// find the start and the end of the command
-			int start = token.IndexOf(' ');	// look for first blank
-			if (start < 0)
-				return ht;
-			int end = token.LastIndexOf('>');
-			if (end < 0 || end <= start)
-				return ht;
-			string cmd = token.Substring(start, end - start);
-			string[] keys = cmd.Split(new char[] {'='});
-            if (keys == null || keys.Length < 2)
-                return ht;
-            try
-            {
-                for (int i = 0; i < keys.Length - 1; i += 2)
-                {
-                    // remove " from the value if any
-                    string v = keys[i + 1];
-                    if (v.Length > 0 && (v[0] == '"' || v[0] == '\''))
-                        v = v.Substring(1);
-                    if (v.Length > 0 && (v[v.Length - 1] == '"' || v[v.Length - 1] == '\''))
-                        v = v.Substring(0, v.Length - 1);
-                    // normalize key to lower case
-                    string key = keys[i].ToLower().Trim();
-                    ht.Add(key, v);
-                }
-            }
-            catch { }   // there are any number of ill formed strings that could cause problems; keep what we've found
+			int k = 0;
+			while (k < token.Length && !char.IsWhiteSpace(token[k]) && token[k] != '>')
+				k++;
+			while (k < token.Length)
+			{
+				while (k < token.Length && char.IsWhiteSpace(token[k]))
+					k++;
+				if (k >= token.Length || token[k] == '>' || token[k] == '/')
+					break;
+				int start = k;
+				while (k < token.Length && !char.IsWhiteSpace(token[k]) && token[k] != '=' && token[k] != '>' && token[k] != '/')
+					k++;
+				string name = token.Substring(start, k - start).ToLowerInvariant();
+				while (k < token.Length && char.IsWhiteSpace(token[k]))
+					k++;
+				string value = "";
+				if (k < token.Length && token[k] == '=')
+				{
+					k++;
+					while (k < token.Length && char.IsWhiteSpace(token[k]))
+						k++;
+					if (k < token.Length && (token[k] == '"' || token[k] == '\''))
+					{
+						char q = token[k++];
+						int vs = k;
+						while (k < token.Length && token[k] != q)
+							k++;
+						value = token.Substring(vs, k - vs);
+						if (k < token.Length)
+							k++;
+					}
+					else
+					{
+						int vs = k;
+						while (k < token.Length && !char.IsWhiteSpace(token[k]) && token[k] != '>')
+							k++;
+						value = token.Substring(vs, k - vs);
+					}
+				}
+				if (name.Length > 0 && !ht.ContainsKey(name))
+					ht.Add(name, value);
+			}
 			return ht;
 		}
 
