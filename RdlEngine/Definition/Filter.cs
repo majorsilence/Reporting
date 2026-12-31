@@ -347,6 +347,10 @@ namespace Majorsilence.Reporting.Rdl
 			if (right == null || (right is double && double.IsNaN((double)right)))
 				return 1;
 
+			// The cases below give the right value the type of the left one, which would round 10.6 to 11 for an integer.
+			if (left.GetType() != right.GetType() && IsNumber(left) && IsNumber(right))
+				return CompareNumbers(left, right);
+
 			try
 			{
 				switch (tc)
@@ -403,6 +407,54 @@ namespace Majorsilence.Reporting.Rdl
 			{	// do based on actual type of arguments
 				return ApplyCompare(left, right);
 			}
+		}
+
+		static private bool IsNumber(object value)
+		{
+			return value is int or double or decimal or long or float or short or byte or uint or ulong or ushort or sbyte;
+		}
+
+		// Compares two numbers of different types, with the same result from both sides. Integers and Decimals keep all
+		// their digits. A Double or Single holds most fractions only nearly, so the other number is rounded to its
+		// type: a Decimal 0.1 equals the Double 0.1 and the Single 0.1.
+		static private int CompareNumbers(object left, object right)
+		{
+			if (left is float leftSingle)
+				return CompareSingle(leftSingle, right);
+			if (right is float rightSingle)
+				return -CompareSingle(rightSingle, left);
+			if (left is double leftDouble)
+				return CompareDouble(leftDouble, right);
+			if (right is double rightDouble)
+				return -CompareDouble(rightDouble, left);
+			return Convert.ToDecimal(left).CompareTo(Convert.ToDecimal(right));
+		}
+
+		static private int CompareSingle(float number, object other)
+		{
+			// From 2^24 a Single is always whole, and rounding the other number to one could lose digits.
+			if (Math.Abs(number) < 16777216f)
+				return number.CompareTo(Convert.ToSingle(other));
+			return other is double otherDouble ? ((double) number).CompareTo(otherDouble) : CompareDouble(number, other);
+		}
+
+		// other is an integer or a Decimal
+		static private int CompareDouble(double number, object other)
+		{
+			const double wholeFrom = 9007199254740992d;				// 2^53: from here a Double is always whole
+			const double beyondDecimal = 79228162514264337593543950336d;	// 2^96
+			const double highPart = 4294967296d;					// 2^32
+
+			double size = Math.Abs(number);
+			if (size >= beyondDecimal)
+				return Math.Sign(number);
+			if (!(size >= wholeFrom))
+				return number.CompareTo(Convert.ToDouble(other));
+
+			// Converting a Double to a Decimal keeps 15 digits only, so it is done in two parts.
+			ulong high = (ulong) (size / highPart);
+			decimal whole = high * (decimal) highPart + (decimal) (size - high * highPart);
+			return (number < 0 ? -whole : whole).CompareTo(Convert.ToDecimal(other));
 		}
 
 		static internal int ApplyCompare(object left, object right) 
