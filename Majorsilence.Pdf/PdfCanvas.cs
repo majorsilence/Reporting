@@ -1144,7 +1144,7 @@ namespace Majorsilence.Pdf
 					var registeredTtf = _fontCache.GetOrLoad(registered);
 					if (NeedsComplexLayout(text, style))
 						return ComplexWidth(LayoutComplex(text, registeredTtf, registered, style), style);
-					return WidthOf(registeredTtf, text, style.FontSize, style.Kerning, style.UnkernedCharacters);
+					return WidthOf(registeredTtf, text, style, style.AdvanceUnitsPerInch);
 				}
 				return MeasureStandardFontWidth(EscapeWinAnsi(text), style);
 			}
