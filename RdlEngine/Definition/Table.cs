@@ -462,30 +462,42 @@ namespace Majorsilence.Reporting.Rdl
             // KeepTogether: the table's height is known only once it has run. Run it; if it ran
             // past the bottom of a page that holds something above it, take it off and run it
             // from the top of the next page. A table taller than a page stays where it was.
-            SetPagePositionBegin(pgs);
-            PageMark mark = MarkPage(pgs);
-            var first = await RunPageOnce(pgs, row).ConfigureAwait(false);
-            if (!first.Overflowed || first.StartedEmpty)
-                return;
+			SetPagePositionBegin(pgs);
+			PageMark mark = MarkPage(pgs);
+			bool lastPage = mark.Page == pgs.LastPage;
+			var first = await RunPageOnce(pgs, row).ConfigureAwait(false);
+			if (!first.Overflowed || first.StartedEmpty)
+				return;
 
-            TakeBackTo(pgs, mark);
-            StartNextPageAtTop(pgs);
-            PlacedAtPageTop = true;
-            bool overflowedAtTop;
-            try
-            {
-                overflowedAtTop = (await RunPageOnce(pgs, row).ConfigureAwait(false)).Overflowed;
-            }
-            finally
-            {
-                PlacedAtPageTop = false;
-            }
-            if (!overflowedAtTop)
-                return;
+			// Only pages this table started can be taken back.
+			if (pgs.LastPage != mark.Page && !(lastPage && OwnerReport.Body.Columns <= 1))
+				return;
 
-            TakeBackTo(pgs, mark);
-            await RunPageOnce(pgs, row).ConfigureAwait(false);
-        }
+			Pages.LayoutSnapshot firstLayout = pgs.SnapshotLayout();
+			var bottomRowsAfterFirst = new List<(TableWorkClass, Page, float)>();
+			foreach (var (wc, _, _) in mark.BottomRows)
+				bottomRowsAfterFirst.Add((wc, wc.BottomRowsPage, wc.BottomRowsXOffset));
+			TakeBackTo(pgs, mark);
+			StartNextPageAtTop(pgs);
+			SetPlacedAtPageTop(r, true);
+			bool overflowedAtTop;
+			try
+			{
+				overflowedAtTop = (await RunPageOnce(pgs, row).ConfigureAwait(false)).Overflowed;
+			}
+			finally
+			{
+				SetPlacedAtPageTop(r, false);
+			}
+			// Taller than a page: the first layout (in its old place) is put back rather
+			// than laying the table out a third time; the bottom rows printed since are
+			// part of that layout.
+			if (overflowedAtTop)
+			{
+				pgs.RestoreLayout(firstLayout);
+				RestoreBottomRows(bottomRowsAfterFirst);
+			}
+		}
 
 		private async Task<(bool Overflowed, bool StartedEmpty)> RunPageOnce(Pages pgs, Row row)
 		{
@@ -505,7 +517,7 @@ namespace Majorsilence.Reporting.Rdl
 				return;
 			}
 
-			if (!PlacedAtPageTop)
+			if (!IsPlacedAtPageTop(r))
 				SetPagePositionBegin(pgs);
 
 			(bool hasRows, bool printedNoRows) = await AnyRowsPageResult(pgs, wc.Data).ConfigureAwait(false);

@@ -323,31 +323,34 @@ namespace Majorsilence.Reporting.Rdl
             // KeepTogether: what the rectangle holds can grow, so its height is known only once
             // it has run. Run it; if it ran past the bottom of a page that holds something above
             // it, take it off and run it whole from the top of the next page.
-            PagePlace place = MarkPlace(pgs);
-            bool startedEmpty = place.Page.IsEmpty();
-            bool overflowed = await RunPageBody(pgs, row, bHidden).ConfigureAwait(false);
-            if (!overflowed || startedEmpty)
-                return;
+			PagePlace place = MarkPlace(pgs);
+			bool startedEmpty = place.Page.IsEmpty();
+			bool lastPage = place.Page == pgs.LastPage;
+			bool overflowed = await RunPageBody(pgs, row, bHidden).ConfigureAwait(false);
+			if (!overflowed || startedEmpty)
+				return;
+			// Only pages this rectangle started can be taken back.
+			if (pgs.LastPage != place.Page && !(lastPage && OwnerReport.Body.Columns <= 1))
+				return;
 
-            ReturnToPlace(pgs, place);
-            StartNextPageAtTop(pgs);
-            PlacedAtPageTop = true;
-            bool overflowedAtTop;
-            try
-            {
-                overflowedAtTop = await RunPageBody(pgs, row, bHidden).ConfigureAwait(false);
-            }
-            finally
-            {
-                PlacedAtPageTop = false;
-            }
-            if (!overflowedAtTop)
-                return;
-
-            // Taller than a page: put it back where it was and let it run across the break there.
-            ReturnToPlace(pgs, place);
-            await RunPageBody(pgs, row, bHidden).ConfigureAwait(false);
-        }
+			Pages.LayoutSnapshot firstLayout = pgs.SnapshotLayout();
+			ReturnToPlace(pgs, place);
+			StartNextPageAtTop(pgs);
+			SetPlacedAtPageTop(r, true);
+			bool overflowedAtTop;
+			try
+			{
+				overflowedAtTop = await RunPageBody(pgs, row, bHidden).ConfigureAwait(false);
+			}
+			finally
+			{
+				SetPlacedAtPageTop(r, false);
+			}
+			// Taller than a page: the first layout (in its old place) is put back rather
+			// than laying the rectangle out a third time.
+			if (overflowedAtTop)
+				pgs.RestoreLayout(firstLayout);
+		}
 
         // Lays the rectangle out where the page is positioned, and says whether it ran past the
         // bottom of the page it started on.

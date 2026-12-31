@@ -417,6 +417,79 @@ namespace Majorsilence.Reporting.Rdl
 				_PageExprReferences.Remove(name);
 		}
 
+		internal sealed class PageSnapshot
+		{
+			internal Page Page;
+			internal List<PageItem> Items;
+			internal float XOffset, YOffset;
+			internal int EmptyItems;
+			internal bool NeedSort;
+			internal HashSet<PageItem> Beneath;
+			internal Dictionary<string, Rows> ExprRefs;
+			internal Dictionary<Rows, List<Row>> ExprData;
+			internal List<int> NumberingEnds;
+			internal bool EnclosingBottomRowsRun;
+			internal float ColumnTop, EnclosingHeadersEnd, SubreportEnd;
+			internal bool ResetPageNumber;
+			internal string PageName;
+		}
+
+		internal PageSnapshot TakeSnapshot()
+		{
+			var s = new PageSnapshot
+			{
+				Page = this, Items = new List<PageItem>(_items), XOffset = _xOffset, YOffset = _yOffset,
+				EmptyItems = _emptyItems, NeedSort = _needSort,
+				Beneath = _beneath == null ? null : new HashSet<PageItem>(_beneath, ReferenceEqualityComparer.Instance),
+				NumberingEnds = _numberingEnds == null ? null : new List<int>(_numberingEnds),
+				EnclosingBottomRowsRun = EnclosingBottomRowsRun, ColumnTop = ColumnTop,
+				EnclosingHeadersEnd = EnclosingHeadersEnd, SubreportEnd = SubreportEnd,
+				ResetPageNumber = ResetPageNumber, PageName = PageName
+			};
+			if (_PageExprReferences != null)
+			{
+				s.ExprRefs = new Dictionary<string, Rows>(_PageExprReferences);
+				s.ExprData = new Dictionary<Rows, List<Row>>(ReferenceEqualityComparer.Instance);
+				foreach (Rows rows in _PageExprReferences.Values)
+					if (!s.ExprData.ContainsKey(rows) && rows.Data != null)
+						s.ExprData[rows] = new List<Row>(rows.Data);
+			}
+			return s;
+		}
+
+		internal void Restore(PageSnapshot s)
+		{
+			_items = new List<PageItem>(s.Items);
+			_xOffset = s.XOffset;
+			_yOffset = s.YOffset;
+			_emptyItems = s.EmptyItems;
+			_needSort = s.NeedSort;
+			_beneath = s.Beneath == null ? null : new HashSet<PageItem>(s.Beneath, ReferenceEqualityComparer.Instance);
+			_numberingEnds = s.NumberingEnds == null ? null : new List<int>(s.NumberingEnds);
+			EnclosingBottomRowsRun = s.EnclosingBottomRowsRun;
+			ColumnTop = s.ColumnTop;
+			EnclosingHeadersEnd = s.EnclosingHeadersEnd;
+			SubreportEnd = s.SubreportEnd;
+			ResetPageNumber = s.ResetPageNumber;
+			PageName = s.PageName;
+			if (s.ExprRefs == null)
+				_PageExprReferences = null;
+			else
+			{
+				_PageExprReferences = new Dictionary<string, Rows>(s.ExprRefs);
+				if (s.ExprData != null)
+				{
+					foreach (var kv in s.ExprData)
+					{
+						if (kv.Key.Data == null)
+							continue;
+						kv.Key.Data.Clear();
+						kv.Key.Data.AddRange(kv.Value);
+					}
+				}
+			}
+		}
+
 		#region IEnumerable Members
 
 		public IEnumerator GetEnumerator()      // just loop thru the pages

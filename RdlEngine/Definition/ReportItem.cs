@@ -765,7 +765,7 @@ namespace Majorsilence.Reporting.Rdl
 		/// <param name="pgs"></param>
 		internal void SetPagePositionBegin(Pages pgs)
 		{
-			if (PlacedAtPageTop)
+			if (IsPlacedAtPageTop(pgs.Report))
 				return;
 			// Update the current page
 			if (this._YParents != null)
@@ -856,7 +856,7 @@ namespace Majorsilence.Reporting.Rdl
 		/// </summary>
 		internal float Gap(Report rpt)
 		{
-			if (PlacedAtPageTop)
+			if (IsPlacedAtPageTop(rpt))
 				return 0;
 			float top = _Top == null? 0: _Top.Points;
 			ReportItem saveri=GetReportItemAbove(rpt);
@@ -882,7 +882,7 @@ namespace Majorsilence.Reporting.Rdl
 		/// </summary>
 		internal float RelativeY(Report rpt)
 		{
-			if (PlacedAtPageTop)
+			if (IsPlacedAtPageTop(rpt))
 				return 0;
 			float top = _Top == null? 0: _Top.Points;
 			ReportItem saveri=GetReportItemAbove(rpt);
@@ -1121,7 +1121,17 @@ namespace Majorsilence.Reporting.Rdl
 
         // A kept-together item that was taken back to its first page is run again at the top of
         // the next one: its own Top is ignored, it starts at the page's top (KeepTogether).
-        internal bool PlacedAtPageTop { get; set; }
+        // Held per report so concurrent renders of one parsed definition do not see each other.
+        internal bool IsPlacedAtPageTop(Report rpt)
+        {
+            return rpt != null && GetWC(rpt).PlacedAtPageTop;
+        }
+
+        internal void SetPlacedAtPageTop(Report rpt, bool value)
+        {
+            if (rpt != null)
+                GetWC(rpt).PlacedAtPageTop = value;
+        }
 
         // Whether an item in the body's flow that runs past the bottom of the page moves to the
         // next one. Not from an empty page, where it would print no higher. Nor, in a rectangle,
@@ -1163,6 +1173,7 @@ namespace Majorsilence.Reporting.Rdl
 			internal float BottomPosition;	// used when calculating position of objects below this one.
 											// this must be initialized by the inheriting class.
 			internal Page CurrentPage;		// the page this reportitem was last put on; 
+			internal bool PlacedAtPageTop;	 // this report's keep-together item placed at the page top
 			internal StyleInfo DefaultStyle;	// the style of every row when the item has no Style
 			internal WorkClass()
 			{

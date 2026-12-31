@@ -91,7 +91,19 @@ namespace ReportTests
   </ReportItems></Body>
 </Report>";
 
-        private async Task<List<(int Page, string Text, float X, float Y)>> Printed(string rdl)
+        // Tablix of 30 rows, 2 cm each, at the left of the body: it runs over pages 1-3. Beside
+        // it, with no YParent because both start at the top, a KeepTogether rectangle taller than
+        // the page used to take back the pages the table had started.
+        private static readonly string LongTableBesideKeptTogetherRectangle = Report(
+            $@"<Tablix Name=""T""><TablixBody><TablixColumns><TablixColumn><Width>6cm</Width></TablixColumn></TablixColumns>
+<TablixRows>{TablixRow("2cm")}</TablixRows></TablixBody>
+<TablixColumnHierarchy><TablixMembers><TablixMember/></TablixMembers></TablixColumnHierarchy>
+<TablixRowHierarchy><TablixMembers><TablixMember><Group Name=""D""/></TablixMember></TablixMembers></TablixRowHierarchy>
+<DataSetName>Data</DataSetName><Top>0cm</Top><Left>0cm</Left><Height>60cm</Height><Width>6.0cm</Width></Tablix>" +
+            @"<Rectangle Name=""R""><ReportItems>" + TextBox("K", "KEEP", "0cm") +
+            @"</ReportItems><KeepTogether>true</KeepTogether><Top>0cm</Top><Left>8cm</Left><Height>30cm</Height><Width>6cm</Width></Rectangle>");
+
+        private async Task<List<(int Page, string Text, float X, float Y)>> Printed(string rdl, string[] names = null)
         {
             var parser = new RDLParser(rdl) { SkipDatabaseSchemaValidation = true, NativeTablix = _native };
             var report = await parser.Parse();
@@ -99,10 +111,8 @@ namespace ReportTests
                 string.Join(" | ", report.ErrorItems?.Cast<object>() ?? Enumerable.Empty<object>()));
             var table = new DataTable();
             table.Columns.Add("Name", typeof(string));
-            table.Rows.Add("a");
-            table.Rows.Add("b");
-            table.Rows.Add("c");
-            table.Rows.Add("d");
+            foreach (string name in names ?? new[] { "a", "b", "c", "d" })
+                table.Rows.Add(name);
             await report.DataSets["Data"].SetData(table);
             await report.RunGetData(null);
             var pages = await report.BuildPages();
@@ -162,6 +172,16 @@ namespace ReportTests
             var items = await Printed(RectangleThatGrowsPastThePage);
             Assert.That(items.Where(i => i.Text != "ABOVE").Select(i => i.Page),
                 Is.All.EqualTo(2));
+        }
+
+        [Test]
+        public async Task AKeptTogetherRectangleBesideALongTable_LeavesTheTablesPages()
+        {
+            string[] names = Enumerable.Range(1, 30).Select(i => $"R{i:00}").ToArray();
+            var items = await Printed(LongTableBesideKeptTogetherRectangle, names);
+
+            Assert.That(items.Where(i => i.Text.StartsWith("R")).Select(i => i.Text),
+                Is.EqualTo(names));
         }
     }
 }

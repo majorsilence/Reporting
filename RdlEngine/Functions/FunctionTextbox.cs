@@ -49,14 +49,17 @@ namespace Majorsilence.Reporting.Rdl
 		// Evaluate the value for the expression
 		public async Task<object> Evaluate(Report rpt, Row row)
 		{
-			if (_expressionName != null && rpt != null)
+			if (_expressionName != null && rpt != null && rpt.CurrentPage != null)
 			{
 				// A page header/footer sees only the instance of the textbox on the page
-				// being drawn; it has no value there when the textbox was not on it.
+				// being drawn; it has no value there when the textbox was not on it. In a
+				// page-scope aggregate an incoming row is one of the page's rows and is used
+				// as it is; only a null row takes the page's first instance.
 				Rows rows = rpt.GetPageExpressionRows(_expressionName);
 				if (rows == null || rows.Data == null || rows.Data.Count == 0)
 					return null;
-				row = rows.Data[0];
+				if (row == null)
+					row = rows.Data[0];
 			}
 			return await t.Evaluate(rpt, row).ConfigureAwait(false);
 		}

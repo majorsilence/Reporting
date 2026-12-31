@@ -192,30 +192,35 @@ namespace Majorsilence.Reporting.Rdl
             // KeepTogether: the List's height is known only once it has run. Run it; if it ran
             // past the bottom of a page that holds something above it, take it off and run it
             // from the top of the next page. A List taller than a page stays where it was.
-            SetPagePositionBegin(pgs);
-            PagePlace place = MarkPlace(pgs);
-            var first = await RunPageOnce(pgs, row).ConfigureAwait(false);
-            if (!first.Overflowed || first.StartedEmpty)
-                return;
+			SetPagePositionBegin(pgs);
+			PagePlace place = MarkPlace(pgs);
+			bool lastPage = place.Page == pgs.LastPage;
+			var first = await RunPageOnce(pgs, row).ConfigureAwait(false);
+			if (!first.Overflowed || first.StartedEmpty)
+				return;
 
-            ReturnToPlace(pgs, place);
-            StartNextPageAtTop(pgs);
-            PlacedAtPageTop = true;
-            bool overflowedAtTop;
-            try
-            {
-                overflowedAtTop = (await RunPageOnce(pgs, row).ConfigureAwait(false)).Overflowed;
-            }
-            finally
-            {
-                PlacedAtPageTop = false;
-            }
-            if (!overflowedAtTop)
-                return;
+			// Only pages this list started can be taken back.
+			if (pgs.LastPage != place.Page && !(lastPage && OwnerReport.Body.Columns <= 1))
+				return;
 
-            ReturnToPlace(pgs, place);
-            await RunPageOnce(pgs, row).ConfigureAwait(false);
-        }
+			Pages.LayoutSnapshot firstLayout = pgs.SnapshotLayout();
+			ReturnToPlace(pgs, place);
+			StartNextPageAtTop(pgs);
+			SetPlacedAtPageTop(r, true);
+			bool overflowedAtTop;
+			try
+			{
+				overflowedAtTop = (await RunPageOnce(pgs, row).ConfigureAwait(false)).Overflowed;
+			}
+			finally
+			{
+				SetPlacedAtPageTop(r, false);
+			}
+			// Taller than a page: the first layout (in its old place) is put back rather
+			// than laying the list out a third time.
+			if (overflowedAtTop)
+				pgs.RestoreLayout(firstLayout);
+		}
 
 		private async Task<(bool Overflowed, bool StartedEmpty)> RunPageOnce(Pages pgs, Row row)
 		{
@@ -231,7 +236,7 @@ namespace Majorsilence.Reporting.Rdl
 				return;
 			}
 
-			if (!PlacedAtPageTop)
+			if (!IsPlacedAtPageTop(r))
 				SetPagePositionBegin(pgs);
 
 			(bool hasRows, bool printedNoRows) = await AnyRowsPageResult(pgs, wc.Data).ConfigureAwait(false);
