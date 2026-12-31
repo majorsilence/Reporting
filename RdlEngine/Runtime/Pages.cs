@@ -54,6 +54,7 @@ namespace Majorsilence.Reporting.Rdl
             internal ReportDefn Definition;     // the report or subreport the table is in
             internal Page StartPage;            // where the row started: the table's headers are on it
             internal DrawingContainer Container;    // what the table's rows are drawn in
+            internal LayoutBlock Block;         // the table's grid block, for its repeated headers
         }
 
         // What is being laid out goes in this container's place in the drawing order, or, when
@@ -74,22 +75,34 @@ namespace Majorsilence.Reporting.Rdl
             return around;
         }
 
-        // The container now printing (Rectangle, Table, ...), which the items added are marked with.
-        internal LayoutBlock CurrentBlock { get; set; }
+		// The container now printing (Rectangle, Table, ...), which the items added are marked with.
+		internal LayoutBlock CurrentBlock { get; set; }
 
-        internal LayoutBlock BeginBlock(LayoutBlock.BlockKind kind, bool keepTogether = false)
-        {
-            LayoutBlock around = CurrentBlock;
-            CurrentBlock = new LayoutBlock { Parent = around, Kind = kind, KeepTogether = keepTogether };
-            return around;
-        }
+		// Layout blocks are only needed when a report can overflow horizontally; reports that cannot
+		// (paging off, or fixed content that fits the page) pay nothing for them.
+		internal bool TrackBlocks { get; set; }
+
+		internal LayoutBlock BeginBlock(LayoutBlock.BlockKind kind, bool keepTogether = false)
+		{
+			LayoutBlock around = CurrentBlock;
+			if (!TrackBlocks)
+			{
+				CurrentBlock = null;
+				return null;
+			}
+			CurrentBlock = new LayoutBlock { Parent = around, Kind = kind, KeepTogether = keepTogether };
+			return around;
+		}
 
         internal LayoutBlock BeginCell(float left, float width, bool rowHeader = false)
         {
             LayoutBlock around = BeginBlock(LayoutBlock.BlockKind.Cell);
-            CurrentBlock.Left = left;
-            CurrentBlock.Width = width;
-            CurrentBlock.RowHeader = rowHeader;
+            if (CurrentBlock != null)
+            {
+                CurrentBlock.Left = left;
+                CurrentBlock.Width = width;
+                CurrentBlock.RowHeader = rowHeader;
+            }
             return around;
         }
 
@@ -105,18 +118,10 @@ namespace Majorsilence.Reporting.Rdl
             if (width <= 0 || rd.Body.Columns > 1 || rd.ClipToMargins || !rd.HorizontalPaging)
                 return;
 
-            // The body's own background and border (Body.RunPage) are as wide as the body, not content.
-            float right = 0;
-            foreach (Page p in _pages)
-                foreach (PageItem pi in p)
-                    if (!HorizontalPaging.IsBodyFrame(pi))
-                        right = Math.Max(right, (pi is PageLine pl ? Math.Max(pl.X, pl.X2) : pi.X + pi.W) - rd.LeftMargin.Points);
-
-            right += rd.Body.SpaceRightOfItems;
-            if (right <= width + HorizontalPaging.Tolerance)
-                return;
-
-            var paging = new HorizontalPaging(rd.LeftMargin.Points, width, right);
+            // Content may use the right margin as it did before; pages are only added once it
+            // reaches the edge of the paper.
+            float edge = rd.PageWidth.Points - rd.LeftMargin.Points;
+            var paging = new HorizontalPaging(rd.LeftMargin.Points, width, edge);
             var pages = new List<Page>(_pages.Count);
             bool split = false;
             foreach (Page p in _pages)

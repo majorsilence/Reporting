@@ -70,7 +70,7 @@ namespace Majorsilence.Reporting.RdlGtk3
             return y * dpiY / 96.0f;
         }
 
-        private void ProcessPage(IEnumerable p)
+        private void ProcessPage(IEnumerable p, bool insideClip = false)
         {
             try
             {
@@ -78,10 +78,26 @@ namespace Majorsilence.Reporting.RdlGtk3
                  {
                     try
                     {
+                     if (!insideClip && pi.Page != null && pi.Page.TryGetClipAcross(pi, out float clipX, out float clipWidth))
+                     {
+                         g.Save();
+                         g.Rectangle(PixelsX(clipX), 0, PixelsX(clipWidth), 1000000);
+                         g.Clip();
+                         try
+                         {
+                             ProcessPage(new[] { pi }, true);
+                         }
+                         finally
+                         {
+                             g.Restore();
+                         }
+                         continue;
+                     }
+
                      if (pi is PageTextHtml)
                      {
                          // PageTextHtml is actually a composite object (just like a page) 
-                         ProcessHtml(pi as PageTextHtml);
+                         ProcessHtml(pi as PageTextHtml, insideClip);
                          continue;
                      }
 
@@ -161,10 +177,10 @@ namespace Majorsilence.Reporting.RdlGtk3
             }
          }
 
-        private void ProcessHtml(PageTextHtml pth)
+        private void ProcessHtml(PageTextHtml pth, bool insideClip = false)
         {
             // pth.Build(g);            // Builds the subobjects that make up the html 
-            ProcessPage(pth);
+            ProcessPage(pth, insideClip);
         }
 
         private void DrawLine(Color c, BorderStyleEnum bs, float w, double x, double y, double x2, double y2)

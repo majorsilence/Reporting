@@ -63,7 +63,7 @@ namespace ReportTests
         [Test]
         public async Task AnItemThatCrossesTheEdge_MovesWhole_WithWhatIsRightOfItInItsRow()
         {
-            var pages = await Render(Rdl("700pt", Box("Stays", 0, 0, 100) + Box("Crosses", 350, 0, 100) + Box("Follows", 460, 0, 50) + Box("Below", 460, 50, 50)));
+            var pages = await Render(Rdl("700pt", Box("Stays", 0, 0, 100) + Box("Crosses", 351, 0, 100) + Box("Follows", 460, 0, 50) + Box("Below", 460, 50, 50)));
 
             Assert.That(pages.Select(p => string.Join(" ", p.Keys.OrderBy(k => k))), Is.EqualTo(new[] { "P1of2 Stays", "Below Crosses Follows P2of2" }));
             Assert.That(pages[1]["Crosses"], Is.EqualTo(50).Within(2));
@@ -98,7 +98,7 @@ namespace ReportTests
             Assert.That(pages[1]["H2"], Is.EqualTo(-50).Within(2));
         }
 
-        [TestCase("410pt", 2, TestName = "BlankSpaceRightOfTheItems_MakesAPage")]
+        [TestCase("410pt", 1, TestName = "BlankSpaceRightOfTheItems_DoesNotMakeAPage")]
         [TestCase("400pt", 1, TestName = "ABodyThatFits_IsOnePage")]
         public async Task SpaceCounts(string width, int expected) =>
             Assert.That(await Render(Rdl(width, Box("Stays", 0, 0, 100))), Has.Count.EqualTo(expected));
@@ -110,6 +110,53 @@ namespace ReportTests
         [Test]
         public async Task HiddenColumns_NarrowTheBody() =>
             Assert.That(await Render(Rdl("550pt", Table(new[] { 150, 150, 150, 100 }, title: false, hiddenFrom: 2))), Has.Count.EqualTo(1));
+
+        [Test]
+        public async Task OneWideItem_AddsPagesOnlyToThePageItIsOn()
+        {
+            string rdl = Rdl("400pt",
+                Box("First", 0, 0, 100) + Box("Wide", 0, 350, 460) +
+                @"<Textbox Name=""Break""><Left>0pt</Left><Top>20pt</Top><Width>100pt</Width><Height>15pt</Height><Value>Break</Value><PageBreak><BreakLocation>End</BreakLocation></PageBreak></Textbox>");
+            var pages = await Render(rdl);
+            Assert.That(pages, Has.Count.EqualTo(3));
+            Assert.That(pages[0].Keys, Does.Contain("First"));
+            Assert.That(pages[1].Keys, Does.Contain("Wide"));
+        }
+
+        [Test]
+        public async Task APageNumberInTheBody_FollowsTheItemToItsHorizontalPage()
+        {
+            string rdl = Rdl("500pt", @"<Textbox Name=""Body""><Left>400pt</Left><Top>0pt</Top><Width>100pt</Width><Height>15pt</Height><Value>=""Body"" &amp; Globals!PageNumber</Value></Textbox>");
+            var pages = await Render(rdl);
+            Assert.That(pages, Has.Count.EqualTo(2));
+            Assert.That(pages[1].Keys, Does.Contain("Body2"));
+        }
+
+        [Test]
+        public async Task ATableRunningIntoTheRightMargin_StaysOnOnePage() =>
+            Assert.That(await Render(Rdl("402pt", Table(new[] { 150, 150, 100, 2 }, title: false))), Has.Count.EqualTo(1));
+
+        [Test]
+        public async Task AStyledBodyWithNoWidth_DoesNotPageOnItsAssumedWidth() =>
+            Assert.That(await Render(Rdl("1pt", Box("Stays", 0, 0, 100))
+                .Replace("<Width>1pt</Width>", "")
+                .Replace("<Body>", "<Body><Style><Border><Style><Default>Solid</Default></Style></Border></Style>")), Has.Count.EqualTo(1));
+
+        [Test]
+        public async Task ASplitPage_IsClippedInPptx()
+        {
+            var report = await new RDLParser(Rdl("500pt", Box("Wide", 0, 0, 500))) { SkipDatabaseSchemaValidation = true }.Parse();
+            Assert.That(report.ErrorMaxSeverity, Is.LessThan(8));
+            await report.RunGetData(null);
+            var sg = new MemoryStreamGen(null, null, "pptx");
+            await report.RunRender(sg, OutputPresentationType.PPTX);
+            using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(((MemoryStream)sg.GetStream()).ToArray()));
+            Assert.That(zip.Entries.Count(e => e.FullName.StartsWith("ppt/slides/slide", System.StringComparison.Ordinal)), Is.EqualTo(2));
+            using var slide2 = new System.IO.StreamReader(zip.GetEntry("ppt/slides/slide2.xml").Open());
+            string xml = slide2.ReadToEnd();
+            Assert.That(xml, Does.Contain("<p:pic>"));
+            Assert.That(xml, Does.Not.Contain("x=\"-"), "no shape is drawn at a negative x on the continuation slide");
+        }
 
         [Test]
         public async Task AReportCutAtItsMargins_IsNotSplit() =>

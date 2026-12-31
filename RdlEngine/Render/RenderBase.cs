@@ -268,18 +268,16 @@ namespace Majorsilence.Reporting.Rdl
             return;
         }
         // render all the objects in a page in PDF
-        private async Task ProcessPage(Pages pgs, IEnumerable items)
+        private async Task ProcessPage(Pages pgs, IEnumerable items, bool insideClip = false)
         {
             foreach (PageItem pi in items)
             {
                 // An item on more than one page across is cut at the margins of each.
-                if (pi.ClipAcross is var (clipX, clipWidth))
+                if (!insideClip && pi.Page?.ClipAcrossOf(pi) is var clip && clip != null)
                 {
-                    pi.ClipAcross = null;
-                    BeginClipAcross(clipX, clipWidth);
-                    await ProcessPage(pgs, new[] { pi }).ConfigureAwait(false);
+                    BeginClipAcross(clip.Value.X, clip.Value.Width);
+                    await ProcessPage(pgs, new[] { pi }, true).ConfigureAwait(false);
                     EndClipAcross();
-                    pi.ClipAcross = (clipX, clipWidth);
                     continue;
                 }
 
@@ -287,7 +285,7 @@ namespace Majorsilence.Reporting.Rdl
                 {   // its first piece is the box itself, with its background and borders
                     PageTextHtml pth = pi as PageTextHtml;
                     await pth.Build(pgs.G).ConfigureAwait(false);
-                    await ProcessPage(pgs, pth).ConfigureAwait(false);
+                    await ProcessPage(pgs, pth, insideClip).ConfigureAwait(false);
                     continue;
                 }
 

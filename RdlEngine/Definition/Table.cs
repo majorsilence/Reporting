@@ -769,6 +769,7 @@ namespace Majorsilence.Reporting.Rdl
 			List<Pages.EnclosingRow> saved = rows.GetRange(0, rows.Count);
 			var definition = pgs.Report.SaveReportDefinition();
 			DrawingContainer container = pgs.Container;
+			LayoutBlock block = pgs.CurrentBlock;
 			float x = page.XOffset;
 			rows.Clear();			// the headers' own rows are not inside these
 			try
@@ -779,6 +780,7 @@ namespace Majorsilence.Reporting.Rdl
 						continue;
 					pgs.Report.SetReportDefinition(outer.Definition);
 					pgs.Container = outer.Container;
+					pgs.CurrentBlock = outer.Block;
 					page.XOffset = 0;
 					await outer.Table.RunPageHeader(pgs, outer.Row, false, outer.TableRow.FirstGroupNotAround()).ConfigureAwait(false);
 				}
@@ -789,6 +791,7 @@ namespace Majorsilence.Reporting.Rdl
 				rows.AddRange(saved);
 				pgs.Report.RestoreReportDefinition(definition);
 				pgs.Container = container;
+				pgs.CurrentBlock = block;
 				page.XOffset = x;
 			}
 			page.EnclosingHeadersEnd = page.YOffset;
@@ -832,6 +835,7 @@ namespace Majorsilence.Reporting.Rdl
 			List<Pages.EnclosingRow> saved = rows.GetRange(0, rows.Count);
 			var definition = pgs.Report.SaveReportDefinition();
 			DrawingContainer container = pgs.Container;
+			LayoutBlock block = pgs.CurrentBlock;
 			float x = page.XOffset, y = page.YOffset;
 			rows.Clear();
 			try
@@ -840,6 +844,7 @@ namespace Majorsilence.Reporting.Rdl
 				{
 					pgs.Report.SetReportDefinition(outer.Definition);
 					pgs.Container = outer.Container;
+					pgs.CurrentBlock = outer.Block;
 					page.XOffset = 0;
 					await outer.Table.RunPageBottomRows(pgs, outer.Row, false).ConfigureAwait(false);
 				}
@@ -850,6 +855,7 @@ namespace Majorsilence.Reporting.Rdl
 				rows.AddRange(saved);
 				pgs.Report.RestoreReportDefinition(definition);
 				pgs.Container = container;
+				pgs.CurrentBlock = block;
 				page.XOffset = x;
 				page.YOffset = y;
 			}

@@ -129,17 +129,17 @@ namespace Majorsilence.Reporting.Rdl
             return;
         }
 
-        private async Task ProcessPage(Draw2.Graphics g, IEnumerable p)
+        private async Task ProcessPage(Draw2.Graphics g, IEnumerable p, bool insideClip = false)
         {
             foreach (PageItem pi in p)
             {
-                if (pi.ClipAcross is var (clipX, clipWidth))
+                if (!insideClip && pi.Page?.ClipAcrossOf(pi) is var clip && clip != null)
                 {
                     var state = g.Save();
-                    g.IntersectClip(new System.Drawing.RectangleF(PixelsX(clipX), 0, PixelsX(clipWidth), PixelsY(r.PageHeightPoints)));
+                    g.IntersectClip(new System.Drawing.RectangleF(PixelsX(clip.Value.X), 0, PixelsX(clip.Value.Width), PixelsY(r.PageHeightPoints)));
                     try
                     {
-                        await ProcessItem(g, pi).ConfigureAwait(false);
+                        await ProcessItem(g, pi, true).ConfigureAwait(false);
                     }
                     finally
                     {
@@ -147,15 +147,15 @@ namespace Majorsilence.Reporting.Rdl
                     }
                     continue;
                 }
-                await ProcessItem(g, pi).ConfigureAwait(false);
+                await ProcessItem(g, pi, insideClip).ConfigureAwait(false);
             }
         }
 
-        private async Task ProcessItem(Draw2.Graphics g, PageItem pi)
+        private async Task ProcessItem(Draw2.Graphics g, PageItem pi, bool insideClip = false)
         {
             if (pi is PageTextHtml)
             {   // PageTextHtml is actually a composite object (just like a page)
-                await ProcessHtml(pi as PageTextHtml, g).ConfigureAwait(false);
+                await ProcessHtml(pi as PageTextHtml, g, insideClip).ConfigureAwait(false);
                 return;
             }
 
@@ -218,10 +218,10 @@ namespace Majorsilence.Reporting.Rdl
             DrawBorder(pi, g, rect);
         }
 
-        private async Task ProcessHtml(PageTextHtml pth, Draw2.Graphics g)
+        private async Task ProcessHtml(PageTextHtml pth, Draw2.Graphics g, bool insideClip)
         {
             await pth.Build(g).ConfigureAwait(false);            // Builds the subobjects that make up the html
-            await ProcessPage(g, pth).ConfigureAwait(false);
+            await ProcessPage(g, pth, insideClip).ConfigureAwait(false);
         }
 
         private void DrawLine(System.Drawing.Color c, BorderStyleEnum bs, float w, Draw2.Graphics g, float x, float y, float x2, float y2)

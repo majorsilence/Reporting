@@ -39,9 +39,15 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			if (index < _items.Count)
 				_items.RemoveRange(index, _items.Count - index);
+			if (_itemBlocks != null && index < _itemBlocks.Count)
+				_itemBlocks.RemoveRange(index, _itemBlocks.Count - index);
 			_emptyItems = Math.Min(_emptyItems, _items.Count);
 			_numberingEnds?.RemoveAll(at => at > index);
 		}
+
+		// Layout blocks of _items, aligned with it, for the reports that can page across; null
+		// otherwise.
+		List<LayoutBlock> _itemBlocks;
 
 		// The item counts at which something that ends the page numbering finished on this page;
 		// one taken off the page again, with the items it drew, ends nothing.
@@ -69,23 +75,31 @@ namespace Majorsilence.Reporting.Rdl
 			pi.Container = container;
 			pi.DrawingOrder = order;
 			_items.Insert(0, pi);
+			if (Owner?.TrackBlocks == true)
+				(_itemBlocks ??= new List<LayoutBlock>(_items.Count)).Insert(0, Owner.CurrentBlock);
 		}
 
 		public void AddObject(PageItem pi)
 		{
 			AddObjectInternal(pi);
 			_items.Add(pi);
+			if (Owner?.TrackBlocks == true)
+				(_itemBlocks ??= new List<LayoutBlock>(_items.Count)).Add(Owner.CurrentBlock);
 		}
 
 		internal void RemoveObject(PageItem pi)
 		{
-			_items.Remove(pi);
+			int index = _items.IndexOf(pi);
+			if (index < 0)
+				return;
+			_items.RemoveAt(index);
+			if (_itemBlocks != null && index < _itemBlocks.Count)
+				_itemBlocks.RemoveAt(index);
 		}
 
 		private void AddObjectInternal(PageItem pi)
 		{
 			pi.Page = this;
-			pi.Block = Owner?.CurrentBlock;
 			Owner?.Report.TakePendingDocumentMap(pi);
 			pi.ItemNumber = _items.Count;
 			pi.Container = Owner?.Container;
@@ -217,6 +231,33 @@ namespace Majorsilence.Reporting.Rdl
 				_numberingEnds = null;
 		}
 
+		Dictionary<PageItem, (float X, float Width)> _clipAcross;
+
+		internal (float X, float Width)? ClipAcrossOf(PageItem pi) =>
+			_clipAcross != null && _clipAcross.TryGetValue(pi, out var clip) ? clip : null;
+
+		/// <summary>
+		/// Whether the item is cut to a band down the page because it spans more than one page across:
+		/// returns its left edge and width, in points on the page.
+		/// </summary>
+		public bool TryGetClipAcross(PageItem pi, out float x, out float width)
+		{
+			if (_clipAcross != null && _clipAcross.TryGetValue(pi, out var clip))
+			{
+				x = clip.X;
+				width = clip.Width;
+				return true;
+			}
+			x = width = 0;
+			return false;
+		}
+
+		internal void SetClipAcross(PageItem pi, float x, float width)
+		{
+			_clipAcross ??= new Dictionary<PageItem, (float, float)>(ReferenceEqualityComparer.Instance);
+			_clipAcross[pi] = (x, width);
+		}
+
 		// Takes off what the page header or footer put past the right edge of the paper, as SSRS does.
 		internal void RemoveItemsPast(float right, int from)
 		{
@@ -225,7 +266,14 @@ namespace Majorsilence.Reporting.Rdl
 					_items.RemoveAt(i);
 		}
 
-		internal void TakeItems() => _items = new List<PageItem>(_items.Count);
+		internal void TakeItems()
+		{
+			_items.Clear();
+			_itemBlocks = null;
+		}
+
+		internal LayoutBlock BlockAt(int index) =>
+			_itemBlocks != null && index < _itemBlocks.Count ? _itemBlocks[index] : null;
 
 		// Adds an item that is already where it goes on the page.
 		internal void Place(PageItem pi)

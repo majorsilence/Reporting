@@ -20,6 +20,7 @@ namespace Majorsilence.Reporting.Rdl
 		}
 
 		internal LayoutBlock Parent;
+		internal object PagingNode;	// this block's node while one page is being split
 		internal BlockKind Kind;
 		internal bool KeepTogether;		// move it whole to the next page, where it fits on one
 		internal bool RowHeader;		// a Cell to repeat on each page the grid's columns go on to
@@ -36,8 +37,8 @@ namespace Majorsilence.Reporting.Rdl
 	/// and takes the items to the right of it along. One too wide for a page is drawn on every page it
 	/// reaches, cut at the margins. A table or matrix breaks between columns, at the last column edge
 	/// that no cell spans; where a cell spans them all (a title over the whole table), its columns are
-	/// cut at the page's edge instead. The page count follows the body's width as well as its items, so
-	/// a report designed too wide has the extra pages even with nothing on them.
+	/// cut at the page's edge instead. Each page is looked at on its own: a page whose items fit
+	/// between the margins is left as it is.
 	/// </remarks>
 	internal sealed class HorizontalPaging
 	{
@@ -64,14 +65,14 @@ namespace Majorsilence.Reporting.Rdl
 
 		readonly float _margin;
 		readonly float _width;		// between the margins
-		readonly float _bodyWidth;
+		readonly float _edge;		// where the paper ends, from the left margin
 		readonly List<(Node Header, float Shift)> _repeats = new List<(Node, float)>();
 
-		internal HorizontalPaging(float leftMargin, float pageWidth, float bodyWidth)
+		internal HorizontalPaging(float leftMargin, float pageWidth, float edge)
 		{
 			_margin = leftMargin;
 			_width = pageWidth;
-			_bodyWidth = bodyWidth;
+			_edge = edge;
 		}
 
 		/// <summary>
@@ -80,30 +81,33 @@ namespace Majorsilence.Reporting.Rdl
 		/// </summary>
 		internal List<Page> Split(Page page, Action<PageItem, PageItem> copied)
 		{
+			if (Fits(page))
+				return null;
+
 			Node root = new Node { Children = new List<Node>() };
 			var leaves = new List<Node>(page.Count);
-			var blocks = new Dictionary<LayoutBlock, Node>(ReferenceEqualityComparer.Instance);
-			foreach (PageItem pi in page)
+			var frames = new List<Node>();
+			for (int idx = 0; idx < page.Count; idx++)
 			{
+				PageItem pi = page[idx];
 				Node leaf = Leaf(pi);
-				leaves.Add(leaf);
 				if (IsBodyFrame(pi))
 				{
-					pi.W = Math.Min(pi.W, _bodyWidth);
-					leaf.Right = leaf.Left + pi.W;
+					frames.Add(leaf);
 					continue;
 				}
-				NodeOf(pi.Block, blocks, root).Children.Add(leaf);
+				leaves.Add(leaf);
+				AddChild(NodeOf(page.BlockAt(idx), root), leaf);
 			}
 			Measure(root);
 
-			int pages = Math.Max(1, (int)Math.Ceiling((_bodyWidth - Tolerance) / _width));
-			if (pages == 1 && root.Right <= _width + Tolerance)
+			if (root.Right <= _edge + Tolerance)
 				return null;
 
 			_repeats.Clear();
 			PlaceItems(root, 0);
 
+			int pages = 1;
 			foreach (Node n in leaves)
 				pages = Math.Max(pages, LastPage(n, n.Shift) + 1);
 
@@ -112,12 +116,54 @@ namespace Majorsilence.Reporting.Rdl
 				result.Add(page.NewPageAcross());
 
 			page.TakeItems();
-			foreach (Node n in leaves)
-				Put(n, n.Shift, result, false, copied);
+			// Repeated headers are copied before the originals are moved, so their copies start
+			// from the coordinates they were laid out at.
 			foreach (var (header, shift) in _repeats)
 				foreach (Node n in LeavesOf(header))
 					Put(n, shift + n.Shift - header.Shift, result, true, copied);
+			foreach (Node n in leaves)
+				Put(n, n.Shift, result, false, copied);
+			foreach (Node n in frames)
+				PutFrame(n, result, copied);
+			ClearBlocks(root);
 			return result;
+		}
+
+		static void ClearBlocks(Node n)
+		{
+			if (n.Block != null)
+				n.Block.PagingNode = null;
+			if (n.Children != null)
+				foreach (Node c in n.Children)
+					ClearBlocks(c);
+		}
+
+		// Whether every item on the page is inside the margins; most pages are, and are left alone
+		// without building anything.
+		bool Fits(Page page)
+		{
+			float right = float.MinValue;
+			for (int idx = 0; idx < page.Count; idx++)
+			{
+				PageItem pi = page[idx];
+				if (IsBodyFrame(pi))
+					continue;
+				float r;
+				if (pi is PageLine pl)
+					r = Math.Max(pl.X, pl.X2) - _margin;
+				else
+				{
+					r = pi.X + pi.W - _margin;
+					System.Drawing.PointF[] points = pi is PagePolygon pp ? pp.Points : pi is PageCurve pc ? pc.Points : null;
+					if (points != null)
+						foreach (var p in points)
+							r = Math.Max(r, p.X - _margin);
+				}
+				if (page.BlockAt(idx) is { Kind: LayoutBlock.BlockKind.Cell } cell)
+					r = Math.Max(r, cell.Left - _margin + cell.Width);
+				right = Math.Max(right, r);
+			}
+			return right <= _edge + Tolerance;
 		}
 
 		// Puts an item on every page it reaches once moved by shift: itself on the first, unless it
@@ -126,6 +172,15 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			int first = PageAt(n.Left + shift);
 			int last = LastPage(n, shift);
+			if (first == last)
+			{
+				PageItem only = repeat ? n.Item.CopyForPageAcross() : n.Item;
+				if (only != n.Item)
+					copied(n.Item, only);
+				only.MoveAcross(shift - first * _width);
+				pages[first].Place(only);
+				return;
+			}
 			var items = new PageItem[last - first + 1];
 			for (int i = 0; i < items.Length; i++)
 			{
@@ -137,8 +192,28 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				items[i].MoveAcross(shift - (first + i) * _width);
 				if (items.Length > 1)
-					items[i].ClipAcross = (_margin, _width);
+					pages[first + i].SetClipAcross(items[i], _margin, _width);
 				pages[first + i].Place(items[i]);
+			}
+		}
+
+		// A body's background and border never decides that a page overflows; when something else
+		// does, it goes on the pages the content reaches, cut at the margins like any other item.
+		void PutFrame(Node n, List<Page> result, Action<PageItem, PageItem> copied)
+		{
+			int last = Math.Min(LastPage(n, 0), result.Count - 1);
+			n.Item.MoveAcross(0);
+			result[0].Place(n.Item);
+			if (last == 0)
+				return;
+			result[0].SetClipAcross(n.Item, _margin, _width);
+			for (int i = 1; i <= last; i++)
+			{
+				PageItem copy = n.Item.CopyForPageAcross();
+				copied(n.Item, copy);
+				copy.MoveAcross(-i * _width);
+				result[i].SetClipAcross(copy, _margin, _width);
+				result[i].Place(copy);
 			}
 		}
 
@@ -146,10 +221,19 @@ namespace Majorsilence.Reporting.Rdl
 		// right edge moved, which what stands to the right of it moves by too.
 		float PlaceItems(Node block, float shift)
 		{
-			var placed = new List<(Node Node, float Moved)>(block.Children.Count);
-			var children = new List<Node>(block.Children);
-			children.Sort((a, b) => a.Left.CompareTo(b.Left));
+			List<Node> children = block.Children;
+			if (children == null || children.Count == 0)
+				return 0;
+			if (children.Count > 1)
+				children.Sort((a, b) => a.Left.CompareTo(b.Left));
 			float right = block.Right + shift;
+			if (children.Count == 1)
+			{
+				Node only = children[0];
+				float moved = Place(only, shift);
+				return Math.Max(right, only.Right + moved) - block.Right;
+			}
+			var placed = new List<(Node Node, float Moved)>(children.Count);
 			foreach (Node n in children)
 			{
 				float s = shift;
@@ -189,7 +273,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		float PlaceGrid(Node grid, float shift)
 		{
-			var cells = new List<Node>(grid.Children);
+			List<Node> cells = grid.Children;
 			cells.Sort((a, b) => a.Left.CompareTo(b.Left));
 			var headers = new List<Node>();
 			float headerWidth = 0;
@@ -231,6 +315,9 @@ namespace Majorsilence.Reporting.Rdl
 				}
 				else if (cut + lastShift <= start + Tolerance || !whole && cut + lastShift <= start + headerWidth + Tolerance)
 				{	// a column, or a cell spanning them, wider than the page: cut at the edge
+					if (!whole && headerWidth > 0 && headerWidth < _width)
+						foreach (Node h in headers)
+							_repeats.Add((h, (page + 1) * _width - grid.Left));
 					page++;
 					continue;
 				}
@@ -263,7 +350,7 @@ namespace Majorsilence.Reporting.Rdl
 		}
 
 		/// <summary>Whether the item is the report body's own background and border.</summary>
-		internal static bool IsBodyFrame(PageItem pi) => pi.Block == null && pi is PageRectangle;
+		internal static bool IsBodyFrame(PageItem pi) => pi is PageBodyFrame;
 
 		static bool KeepTogether(Node n) => n.Item switch
 		{
@@ -295,17 +382,22 @@ namespace Majorsilence.Reporting.Rdl
 		int LastPage(Node n, float shift) =>
 			Math.Max(PageAt(n.Left + shift), (int)Math.Ceiling((n.Right + shift - Tolerance) / _width) - 1);
 
-		static Node NodeOf(LayoutBlock block, Dictionary<LayoutBlock, Node> blocks, Node root)
+		static Node NodeOf(LayoutBlock block, Node root)
 		{
 			if (block == null)
 				return root;
-			if (!blocks.TryGetValue(block, out Node n))
-			{
-				n = new Node { Block = block, Children = new List<Node>() };
-				blocks.Add(block, n);
-				NodeOf(block.Parent, blocks, root).Children.Add(n);
-			}
+			if (block.PagingNode is Node existing)
+				return existing;
+			Node n = new Node { Block = block, Children = new List<Node>() };
+			block.PagingNode = n;
+			AddChild(NodeOf(block.Parent, root), n);
 			return n;
+		}
+
+		static void AddChild(Node parent, Node child)
+		{
+			parent.Children ??= new List<Node>();
+			parent.Children.Add(child);
 		}
 
 		void Measure(Node n)

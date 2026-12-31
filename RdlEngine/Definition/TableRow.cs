@@ -260,8 +260,9 @@ namespace Majorsilence.Reporting.Rdl
 			// page itself, would print it again without end.
 			bool encloses = before != null && !(this.Parent?.Parent is Header { RepeatOnNewPage: true }) && !IsBottomRow();
 			if (encloses)
-				pgs.EnclosingRows.Add(new Pages.EnclosingRow { Table = this.Table, TableRow = this, Row = row,
-					Definition = pgs.Report.ReportDefinition, StartPage = page, Container = pgs.Container });
+                pgs.EnclosingRows.Add(new Pages.EnclosingRow { Table = this.Table, TableRow = this, Row = row,
+                    Definition = pgs.Report.ReportDefinition, StartPage = page, Container = pgs.Container,
+                    Block = pgs.CurrentBlock });
             await _TableCells.RunPage(pgs, row).ConfigureAwait(false);
 			if (encloses)
 				pgs.EnclosingRows.RemoveAt(pgs.EnclosingRows.Count - 1);

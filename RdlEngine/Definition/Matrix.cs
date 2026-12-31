@@ -669,7 +669,16 @@ namespace Majorsilence.Reporting.Rdl
         private protected bool RepeatRowHeaders { get; set; } = true;
 
         /// <summary>The row-header columns, at the left of the grid.</summary>
-        private protected virtual int RowHeaderCount => _RowGroupings.Items.Count;
+        private protected virtual int RowHeaderCount
+        {
+            get
+            {
+                int count = _RowGroupings?.Items.Count ?? 0;
+                foreach (RowSet set in _ExtraRowSets)
+                    count = Math.Max(count, set.RowGroupings?.Items.Count ?? 0);
+                return count;
+            }
+        }
 
         /// <summary>The most column-header rows in any column set; repeated at the top of each page.</summary>
         private protected virtual int HeaderRowCount
