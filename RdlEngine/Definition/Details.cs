@@ -19,6 +19,7 @@ namespace Majorsilence.Reporting.Rdl
 		Sorting _Sorting;		// The expressions to sort the detail data by
 		Visibility _Visibility;	// Indicates if the details should be hidden	
 		Textbox _ToggleTextbox;	//  resolved TextBox for toggling visibility
+		Variables _Variables;	// RDL 2008+ variables of the details group
 	
 		/// <summary>For a Tablix, which sets TableRows and Sorting.</summary>
 		internal Details(ReportDefn r, ReportLink p) : base(r, p)
@@ -32,6 +33,7 @@ namespace Majorsilence.Reporting.Rdl
 			_Sorting=null;
 			_Visibility=null;
 			_ToggleTextbox = null;
+			_Variables = null;
 
 			// Loop thru all the child nodes
 			foreach(XmlNode xNodeLoop in xNode.ChildNodes)
@@ -52,6 +54,9 @@ namespace Majorsilence.Reporting.Rdl
 					case "Visibility":
 						_Visibility = new Visibility(r, this, xNodeLoop);
 						break;
+					case "Variables":
+						_Variables = new Variables(r, this, xNodeLoop);
+						break;
 					default:
 						// don't know this element - log it
 						OwnerReport.rl.LogError(4, "Unknown Details element " + xNodeLoop.Name + " ignored.");
@@ -69,6 +74,8 @@ namespace Majorsilence.Reporting.Rdl
                 await _Grouping.FinalPass().ConfigureAwait(false);
 			if (_Sorting != null)
                 await _Sorting.FinalPass().ConfigureAwait(false);
+			if (_Variables != null)
+                await _Variables.FinalPass().ConfigureAwait(false);
 			if (_Visibility != null)
 			{
                 await _Visibility.FinalPass().ConfigureAwait(false);
@@ -249,6 +256,12 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			get { return  _TableRows; }
 			set {  _TableRows = value; }
+		}
+
+		internal Variables Variables
+		{
+			get { return _Variables; }
+			set { _Variables = value; }
 		}
 
 		// Whether the records after r, up to end, are all hidden.

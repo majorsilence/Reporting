@@ -20,6 +20,7 @@ namespace Majorsilence.Reporting.Rdl
 								// Required if there are any DataRegions
 								// contained within this List
 		Sorting _Sorting;		// The expressions to sort the repeated list regions by
+		Variables _Variables;	// RDL 2008+ variables of the list's details group
 		ReportItems _ReportItems;	// The elements of the list layout
 		string _DataInstanceName;	// The name to use for the data element for the
 								// each instance of this list. Ignored if there is a
@@ -36,6 +37,7 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			_Grouping=null;
 			_Sorting=null;
+			_Variables=null;
 			_ReportItems=null;
 			_DataInstanceName="Item";
 			_DataInstanceElementOutput=DataInstanceElementOutputEnum.Output;
@@ -52,6 +54,9 @@ namespace Majorsilence.Reporting.Rdl
 						break;
 					case "sorting":
 						_Sorting = new Sorting(r, this, xNodeLoop);
+						break;
+					case "variables":
+						_Variables = new Variables(r, this, xNodeLoop);
 						break;
 					case "reportitems":
 						_ReportItems = new ReportItems(r, this, xNodeLoop);
@@ -81,6 +86,8 @@ namespace Majorsilence.Reporting.Rdl
                 await _Grouping.FinalPass().ConfigureAwait(false);
 			if (_Sorting != null)
                 await _Sorting.FinalPass().ConfigureAwait(false);
+			if (_Variables != null)
+                await _Variables.FinalPass().ConfigureAwait(false);
 			if (_ReportItems != null)
                 await _ReportItems.FinalPass().ConfigureAwait(false);
 
@@ -112,8 +119,13 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			Report r = ip.Report();
 			WorkClass wc = GetValue(r);
-
 			wc.Data = await GetFilteredData(r, row).ConfigureAwait(false);
+
+			if (await IsHiddenForRun(r, row).ConfigureAwait(false))
+			{
+				RemoveValue(r);
+				return;
+			}
 
 			if (!await AnyRows(ip, wc.Data).ConfigureAwait(false))		// if no rows return
 				return;                 //   nothing left to do
@@ -146,14 +158,30 @@ namespace Majorsilence.Reporting.Rdl
 			}
 		}
 
+		internal override Row FirstRowForHidden(Report rpt, Row row)
+		{
+			WorkClass wc = GetValue(rpt);
+			return wc.Data?.Data != null && wc.Data.Data.Count > 0 ? wc.Data.Data[0] : null;
+		}
+
+		internal override async Task PrepareForHidden(Report rpt, Row row)
+		{
+			WorkClass wc = GetValue(rpt);
+			if (wc.Data == null)
+				wc.Data = await GetFilteredData(rpt, row).ConfigureAwait(false);
+		}
+
 		private async Task RunPageContents(Pages pgs, Row row)
 		{
 			Report r = pgs.Report;
-			if (await IsHidden(r, row).ConfigureAwait(false))
-				return;
-
 			WorkClass wc = GetValue(r);
 			wc.Data = await GetFilteredData(r, row).ConfigureAwait(false);
+
+			if (await IsHidden(r, row).ConfigureAwait(false))
+			{
+				RemoveValue(r);
+				return;
+			}
 
 			SetPagePositionBegin(pgs);
 
@@ -183,6 +211,13 @@ namespace Majorsilence.Reporting.Rdl
 				sort != null)		// fix up the data
 			{
 				Rows saveData = wc.Data;
+				if (sort != null && _Grouping != null)
+				{
+					// Number the rows in the detail sort order before the group expressions see them.
+					var pre = new Rows(rpt, null, null, sort);
+					pre.Data = saveData.Data;
+					await pre.SortAsync().ConfigureAwait(false);
+				}
 				wc.Data = new Rows(rpt, null, _Grouping, sort);
 				wc.Data.Data = saveData.Data;
 				await wc.Data.SortAsync().ConfigureAwait(false);
@@ -499,8 +534,34 @@ namespace Majorsilence.Reporting.Rdl
 
 		internal Grouping Grouping
 		{
-			get { return  _Grouping; }
-			set {  _Grouping = value; }
+			get { return _Grouping; }
+			set { _Grouping = value; }
+		}
+
+		internal List<GroupEntry> GroupEntriesOf(Grouping group, Report rpt)
+		{
+			var found = new List<GroupEntry>();
+			WorkClass wc = GetValue(rpt);
+			CollectGroupEntries(wc.Groups, group, found);
+			return found;
+		}
+
+		private static void CollectGroupEntries(List<GroupEntry> entries, Grouping group, List<GroupEntry> found)
+		{
+			if (entries == null)
+				return;
+			foreach (GroupEntry ge in entries)
+			{
+				if (ge.Group == group)
+					found.Add(ge);
+				CollectGroupEntries(ge.NestedGroup, group, found);
+			}
+		}
+
+		internal Variables Variables
+		{
+			get { return _Variables; }
+			set { _Variables = value; }
 		}
 
 		// Bottom of everything on a page. A row that was carried onto a new page (such as a textbox

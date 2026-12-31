@@ -119,7 +119,8 @@ namespace Majorsilence.Reporting.Rdl
 			// RDL 2008 and later replaced Table/Matrix/List with Tablix and gave Textbox a
 			// rich-text model; the definition classes below only know the 2005 shape. Rewrite the
 			// document first so they -- and every renderer behind them -- stay unchanged.
-			if (Rdl2008Normalizer.NeedsNormalizing(_RdlDocument))
+			bool rdl2008 = Rdl2008Normalizer.NeedsNormalizing(_RdlDocument);
+			if (rdl2008)
 			{
 				Rdl2008Normalizer.Normalize(_RdlDocument, rl, nativeTablix: NativeTablix);
 				xNode = _RdlDocument.LastChild;
@@ -127,6 +128,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			ReportDefn rd = new ReportDefn(xNode, rl, this._Folder, this._DataSourceReferencePassword, oc, OnSubReportGetContent, OverwriteConnectionString, OverwriteInSubreport, SkipDatabaseSchemaValidation);
 			rd.NativeTablix = NativeTablix;
+			rd.Rdl2008OrLater = rdl2008;
 			await rd.InitializeAsync().ConfigureAwait(false);
 			_Report = new Report(rd);
 			

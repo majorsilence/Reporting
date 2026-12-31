@@ -66,13 +66,26 @@ namespace Majorsilence.Reporting.Rdl
 			return Task.FromResult(DateTime.MinValue);
 		}
 
-		public override async Task<bool> EvaluateBoolean(Report rpt, Row row)
+		public override Task<bool> EvaluateBoolean(Report rpt, Row row)
 		{
-			object o = await base.Evaluate(rpt, row).ConfigureAwait(false);
-			if(o is double)
-				return double.IsNaN((double)o) ? true : false;
-			else
-				return o == null? true: false;
+			// IsMissing says whether the field's column was supplied with the data, not whether
+			// this row's value is null: a null (or numeric NaN) is a value, not a missing column.
+			if (f == null)
+				return Task.FromResult(true);
+			if (f.Value != null)
+				return Task.FromResult(false);	// a calculated field always exists
+
+			Row source = row;
+			if (source == null && f.Parent is Fields fields && fields.Parent is DataSetDefn ds)
+			{
+				Rows rows = ds.Query?.GetMyData(rpt);
+				if (rows?.Data != null && rows.Data.Count > 0)
+					source = rows.Data[0];
+			}
+			if (source == null)
+				return Task.FromResult(true);
+
+			return Task.FromResult(!source.IsColumnPresent(f.ColumnNumber));
 		}
 	}
 }

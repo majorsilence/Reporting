@@ -14,6 +14,14 @@ using System.Threading.Tasks;
 
 namespace Majorsilence.Reporting.Rdl
 {
+	/// <summary>A scope naming one detail row, for an aggregate in a detail row with no scope.</summary>
+	[Serializable]
+	internal sealed class DetailRowScope
+	{
+		internal static readonly DetailRowScope Instance = new DetailRowScope();
+		private DetailRowScope() { }
+	}
+
 	/// <summary>
 	/// <p>Language parser.   Recursive descent parser.  Precedence of operators
 	/// is handled by starting with lowest precedence and calling down recursively
@@ -599,6 +607,22 @@ namespace Majorsilence.Reporting.Rdl
                     
                     result = r;
                     return (true, result);
+				case "me":
+					if (curToken.Type == TokenTypes.LPAREN || !string.Equals(method, "Value", StringComparison.OrdinalIgnoreCase) || thirdPart != null)
+						throw new ParserException("Me supports only the Value property.");
+					Textbox me = null;
+					for (ReportLink rl = idLookup.Context; rl != null; rl = rl.Parent)
+					{
+						if (rl is Textbox tb)
+						{
+							me = tb;
+							break;
+						}
+					}
+					if (me == null)
+						throw new ParserException("Me.Value is only available inside a report item.");
+					result = new FunctionTextbox(me, idLookup.ExpressionName);
+					return (true, result);
 				case "reportitems":
 					Textbox t = idLookup.LookupReportItem(method);
 					if (t == null)
@@ -682,12 +706,13 @@ namespace Majorsilence.Reporting.Rdl
 			
 			bool isAggregate = IsAggregate(method, bOnePart);
 			bool isLookupFunction = bOnePart && IsLookupFunction(method);
-			if (_NoAggregate && isAggregate)
+			if (_NoAggregate && isAggregate && method.ToLowerInvariant() != "rownumber")
 				throw new ParserException(string.Format(Strings.Parser_ErrorP_AggregateCannotUsedWithinGrouping, method));
-			if (_InAggregate && isAggregate)
-				throw new ParserException(string.Format(Strings.Parser_ErrorP_AggregateCannotNestedInAnotherAggregate, method));
-			_InAggregate = isAggregate;
-			if (_InAggregate)
+			bool aggregateBefore = _InAggregate;
+			DataSetDefn aggregateDataSetBefore = inAggregateDataSet;
+			if (isAggregate)
+				_InAggregate = true;
+			if (isAggregate)
 			{
 				int level = 0;
 				bool nextScope = false;
@@ -750,8 +775,10 @@ namespace Majorsilence.Reporting.Rdl
 						// city's footer is the country's total -- and then the fields resolve as they
 						// would with no scope; ResolveAggrScope finds the grouping. Only a name that
 						// is none of these is an error.
-						inAggregateDataSet = this.idLookup.ScopeDataSet(scopeToken.Value);
-						if (inAggregateDataSet == null && !isRunningValue && this.idLookup.LookupScope(scopeToken.Value) == null)
+						DataSetDefn scopedDataSet = this.idLookup.ScopeDataSet(scopeToken.Value);
+						if (scopedDataSet != null)
+							inAggregateDataSet = scopedDataSet;
+						else if (!isRunningValue && this.idLookup.LookupScope(scopeToken.Value) == null)
 							throw new ParserException(string.Format(Strings.Parser_ErrorP_ScopeNotKnownDataSet, scopeToken.Value));
 					}
 					else if (!isRunningValue)
@@ -805,11 +832,8 @@ namespace Majorsilence.Reporting.Rdl
 				largs.Add(e);
 				argCount++;
 			}
-			if (_InAggregate)
-			{
-				inAggregateDataSet = null;
-				_InAggregate = false;
-			}
+			inAggregateDataSet = aggregateDataSetBefore;
+			_InAggregate = aggregateBefore;
 
             IExpr[] args = largs.ToArray();
 
@@ -950,35 +974,35 @@ namespace Majorsilence.Reporting.Rdl
 					result = new FunctionUserCollection(idLookup.User, args[0]);
 					break;
 				case "sum":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrSum aggrFS = new FunctionAggrSum(_DataCache, args[0], scope);
 					aggrFS.LevelCheck = bSimple;
 					result = aggrFS;
 					break;
 				case "avg":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrAvg aggrFA = new FunctionAggrAvg(_DataCache, args[0], scope);
 					aggrFA.LevelCheck = bSimple;
 					result = aggrFA;
 					break;
 				case "min":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrMin aggrFMin = new FunctionAggrMin(_DataCache, args[0], scope);
 					aggrFMin.LevelCheck = bSimple;
 					result = aggrFMin;
 					break;
 				case "max":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrMax aggrFMax = new FunctionAggrMax(_DataCache, args[0], scope);
 					aggrFMax.LevelCheck = bSimple;
 					result = aggrFMax;
 					break;
 				case "first":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					result = new FunctionAggrFirst(_DataCache, args[0], scope);
 					break;
 				case "last":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					result = new FunctionAggrLast(_DataCache, args[0], scope);
 					break;
 				case "next":
@@ -998,31 +1022,40 @@ namespace Majorsilence.Reporting.Rdl
 					result = new FunctionInScope(scope, idLookup);
 					break;
                 case "aggregate":
-                    (scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+                    (scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
                     FunctionAggrArray aggr = new FunctionAggrArray(_DataCache, args[0], scope);
                     aggr.LevelCheck = bSimple;
                     result = aggr;
                     break;
                 case "count":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrCount aggrFC = new FunctionAggrCount(_DataCache, args[0], scope);
 					aggrFC.LevelCheck = bSimple;
 					result = aggrFC;
 					break;
 				case "countrows":
-					(scope, bSimple) = await ResolveAggrScope(args, 1).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 1, detailRow: true).ConfigureAwait(false);
 					FunctionAggrCountRows aggrFCR = new FunctionAggrCountRows(scope);
 					aggrFCR.LevelCheck = bSimple;
 					result = aggrFCR;
 					break;
                 case "countdistinct":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrCountDistinct aggrFCD = new FunctionAggrCountDistinct(_DataCache, args[0], scope);
 					aggrFCD.LevelCheck = bSimple;
 					result = aggrFCD;
 					break;
 				case "rownumber":
 					(scope, bSimple) = await ResolveAggrScope(args, 1).ConfigureAwait(false);
+					if (_NoAggregate)
+					{
+						bool scopeAllowed = scope == null
+							|| scope is DataSetDefn
+							|| scope is DataRegion
+							|| (scope is Grouping scopedGroup && !ReferenceEquals(scopedGroup, idLookup.LookupGrouping()));
+						if (!scopeAllowed)
+							throw new ParserException(string.Format(Strings.Parser_ErrorP_AggregateCannotUsedWithinGrouping, method));
+					}
 					result = new FunctionAggrRowNumber(_DataCache, RunningScope(scope));
 					break;
 				case "runningvalue":
@@ -1074,25 +1107,25 @@ namespace Majorsilence.Reporting.Rdl
 					}
 					break;
 				case "stdev":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrStdev aggrSDev = new FunctionAggrStdev(_DataCache, args[0], scope);
 					aggrSDev.LevelCheck = bSimple;
 					result = aggrSDev;
 					break;
 				case "stdevp":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrStdevp aggrSDevP = new FunctionAggrStdevp(_DataCache, args[0], scope);
 					aggrSDevP.LevelCheck = bSimple;
 					result = aggrSDevP;
 					break;
 				case "var":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrVar aggrVar = new FunctionAggrVar(_DataCache, args[0], scope);
 					aggrVar.LevelCheck = bSimple;
 					result = aggrVar;
 					break;
 				case "varp":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrVarp aggrVarP = new FunctionAggrVarp(_DataCache, args[0], scope);
 					aggrVarP.LevelCheck = bSimple;
 					result = aggrVarP;
@@ -1236,7 +1269,7 @@ namespace Majorsilence.Reporting.Rdl
 			return scope is DataSetDefn ds && ReferenceEquals(ds, idLookup.ContextDataSet) ? null : scope;
 		}
 
-		private async Task<(object scope, bool bSimple)> ResolveAggrScope(IExpr[] args, int indexOfScope)
+		private async Task<(object scope, bool bSimple)> ResolveAggrScope(IExpr[] args, int indexOfScope, bool detailRow = false)
 		{
 			object scope;
 			
@@ -1288,13 +1321,33 @@ namespace Majorsilence.Reporting.Rdl
 					// own rows: after its filters, and in a list or a table group just the rows of the
 					// current instance (#601). The dataset would be all of its rows.
 					if (scope == null)
-						scope = idLookup.ContextTable;
+						scope = idLookup.ContextRegion;
 					if (scope == null)
 						scope = idLookup.ScopeDataSet(null);
 				}
 			}
 
+			if (detailRow && args.Length < indexOfScope && !idLookup.IsPageScope && idLookup.Rdl2008OrLater && InDetailRow())
+				scope = DetailRowScope.Instance;
+
 			return (scope, bSimple);
+		}
+
+		// Whether the expression sits in a detail row: the details of a table, or an entry of a
+		// List that has no Grouping (which runs one entry per data row). An aggregate there with
+		// no scope is over the row alone; the table's groups and its headers/footers keep
+		// aggregating over their scope.
+		private bool InDetailRow()
+		{
+			if (idLookup.InTableDetails && idLookup.LookupGrouping() == null)
+				return true;
+			ReportLink below = null;
+			for (ReportLink rl = idLookup.Context; rl != null; below = rl, rl = rl.Parent)
+			{
+				if (rl is DataRegion)
+					return rl is List list && list.Grouping == null && !(below is Visibility);
+			}
+			return false;
 		}
 
         private IExpr ResolveParametersMethod(string pname, string vf, IExpr[] args)

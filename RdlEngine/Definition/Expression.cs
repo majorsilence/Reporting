@@ -109,7 +109,8 @@ namespace Majorsilence.Reporting.Rdl
 				}
 				else if (dr is List)
 				{
-					grp = ((List) dr).Grouping;
+					if (!(below is Visibility))
+						grp = ((List) dr).Grouping;
 					break;
 				}
 				else if (dr is PageHeader || dr is PageFooter)
@@ -163,8 +164,10 @@ namespace Majorsilence.Reporting.Rdl
 			lu.Context = Parent;
 			lu.ImplicitDataSet = implicitDataSet;
 			lu.ContextTable = dr as Table;
-			lu.ContextDataSet = dr is Table || dr is List ? ((DataRegion) dr).DataSetDefn : null;
+			lu.ContextRegion = dr as DataRegion;
+			lu.ContextDataSet = dr is Table || dr is List || dr is Matrix ? ((DataRegion) dr).DataSetDefn : null;
 			lu.InTableDetails = inDetails;
+			lu.Rdl2008OrLater = OwnerReport.Rdl2008OrLater;
 
 			if (phpf != null)
 			{
