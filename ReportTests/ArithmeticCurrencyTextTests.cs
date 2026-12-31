@@ -164,6 +164,47 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task FieldText_IsParsedAsInvariantBeforeTheHostCulture()
+        {
+            var data = new DataTable();
+            data.Columns.Add("Money", typeof(string));
+            data.Rows.Add("1234.56");
+
+            var saved = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+                string[] texts = await Texts(Report(@"=Fields!Money.Value * 2"), data);
+                Assert.That(texts[0], Is.EqualTo((2469.12).ToString(new CultureInfo("de-DE"))));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = saved;
+            }
+        }
+
+        [Test]
+        public async Task FieldText_FallsBackToTheReportCultureWhenInvariantCannotReadIt()
+        {
+            var data = new DataTable();
+            data.Columns.Add("Money", typeof(string));
+            data.Rows.Add("1.234,56");
+
+            string rdl = Report(@"=Fields!Money.Value * 1")
+                .Replace("</Report>", "<Language>de-DE</Language></Report>");
+            var saved = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+                Assert.That(await Texts(rdl, data), Is.EqualTo(new[] { (1234.56).ToString(new CultureInfo("de-DE")) }));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = saved;
+            }
+        }
+
+        [Test]
         public async Task ArithmeticOnNumericText_UsesTheReportCulture()
         {
             var data = new DataTable();

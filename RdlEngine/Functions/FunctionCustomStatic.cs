@@ -87,14 +87,46 @@ namespace Majorsilence.Reporting.Rdl
 
 			// Get ready to call the function
 			MethodInfo mInfo = ResolveMethod(argTypes, out Type? theClassType);
+			object[] invokeArgs = argResults;
+            if (mInfo == null)
+            {
+                mInfo = ResolveCompatibleMethod(argResults, out theClassType);
+                if (mInfo != null)
+                    invokeArgs = XmlUtil.ConvertArguments(argResults, mInfo.GetParameters());
+            }
             if (mInfo == null)
             {
                 throw new Exception(string.Format(Strings.FunctionCustomStatic_Error_MethodNotFoundInClass, _Func, _Cls));
             }
 
-            Object returnVal = mInfo.Invoke(theClassType, argResults);
+            Object returnVal = mInfo.Invoke(theClassType, invokeArgs);
 
 			return returnVal;
+		}
+
+		[UnconditionalSuppressMessage("Trimming", "IL2072",
+			Justification = "Registered types are annotated for reflection; CodeModules types are guarded by RuntimeFeature.IsDynamicCodeSupported.")]
+		MethodInfo? ResolveCompatibleMethod(object[] argResults, out Type? theClassType)
+		{
+			if (_Cm == null)
+			{
+				Type? registered = RdlEngineConfig.GetRegisteredType(_Cls);
+				theClassType = registered;
+				return registered == null ? null : XmlUtil.GetCompatibleMethod(registered, _Func, argResults);
+			}
+
+			if (!RuntimeFeature.IsDynamicCodeSupported)
+				throw new PlatformNotSupportedException(
+					"Classes loaded from <CodeModules> are not supported under Native AOT. Register the class with RdlEngineConfig.RegisterType instead.");
+			return ResolveFromCodeModulesCompatible(argResults, out theClassType);
+		}
+
+		[RequiresDynamicCode("Classes in loaded CodeModules are resolved at runtime; not AOT-compatible")]
+		[RequiresUnreferencedCode("Type members may be removed by the trimmer")]
+		MethodInfo? ResolveFromCodeModulesCompatible(object[] argResults, out Type? theClassType)
+		{
+			theClassType = _Cm![_Cls];
+			return XmlUtil.GetCompatibleMethod(theClassType, _Func, argResults);
 		}
 
 		// A class registered with RdlEngineConfig.RegisterType carries the trimmer annotation, so it

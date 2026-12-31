@@ -537,6 +537,15 @@ namespace Majorsilence.Reporting.Rdl
             SetMyUserData(rpt, rows);
         }
 
+        private void FallBackToPosition(Report rpt, IDataReader dr, Field fld, int[] ordinals)
+        {
+            // Earlier releases copied the reader's columns by position, so a host reader whose
+            // column names differ from DataField still supplied the right values. Keep that.
+            if (fld.ColumnNumber < dr.FieldCount)
+                ordinals[fld.ColumnNumber] = fld.ColumnNumber;
+            rpt.rl.LogError(4, "DataField '" + fld.DataField + "' not returned by query of DataSet '" + DataSetName + "'.");
+        }
+
         internal async Task SetData(Report rpt, IDataReader dr, Fields flds, Filters f)
         {
             if (dr == null)         // Does user want to remove user data?
@@ -564,8 +573,8 @@ namespace Majorsilence.Reporting.Rdl
                     if (fld.Value != null || fld.DataField == null || fld.ColumnNumber < 0 || fld.ColumnNumber >= ordinals.Length)
                         continue;
                     try { ordinals[fld.ColumnNumber] = dr.GetOrdinal(fld.DataField); }
-                    catch (IndexOutOfRangeException) { }
-                    catch (ArgumentException) { }
+                    catch (IndexOutOfRangeException) { FallBackToPosition(rpt, dr, fld, ordinals); }
+                    catch (ArgumentException) { FallBackToPosition(rpt, dr, fld, ordinals); }
                 }
             }
             while (asyncReader != null ? await asyncReader.ReadAsync().ConfigureAwait(false) : dr.Read())

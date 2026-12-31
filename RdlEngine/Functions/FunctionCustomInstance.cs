@@ -93,15 +93,41 @@ namespace Majorsilence.Reporting.Rdl
 			// Get ready to call the function
 			object inst = _Rc.Instance(rpt);
 			MethodInfo mInfo = ResolveMethod(inst, argTypes);
+			object[] invokeArgs = argResults;
+            if (mInfo == null)
+            {
+                mInfo = ResolveCompatibleMethod(inst, argResults);
+                if (mInfo != null)
+                    invokeArgs = XmlUtil.ConvertArguments(argResults, mInfo.GetParameters());
+            }
             if (mInfo == null)
             {
                 throw new Exception(string.Format(Strings.FunctionCustomInstance_Error_MethodNotFoundInClass, _Func, _Cls));
             }
 
-            object returnVal = mInfo.Invoke(inst, argResults);
+            object returnVal = mInfo.Invoke(inst, invokeArgs);
 
 			return returnVal;
 		}
+
+		[UnconditionalSuppressMessage("Trimming", "IL2072",
+			Justification = "Registered types are annotated for reflection; other instance types are guarded by RuntimeFeature.IsDynamicCodeSupported.")]
+		MethodInfo? ResolveCompatibleMethod(object inst, object[] argResults)
+		{
+			Type? registered = _Rc.ClassName == null ? null : RdlEngineConfig.GetRegisteredType(_Rc.ClassName);
+			if (registered != null)
+				return XmlUtil.GetCompatibleMethod(registered, _Func, argResults);
+
+			if (!RuntimeFeature.IsDynamicCodeSupported)
+				throw new PlatformNotSupportedException(
+					"Instance class '" + _Rc.ClassName + "' is not registered. Under Native AOT call RdlEngineConfig.RegisterType for it as well as RegisterInstanceFactory.");
+			return ResolveFromInstanceTypeCompatible(inst, argResults);
+		}
+
+		[RequiresDynamicCode("Reflects over an unregistered instance type; not AOT-compatible")]
+		[RequiresUnreferencedCode("Type members may be removed by the trimmer")]
+		MethodInfo? ResolveFromInstanceTypeCompatible(object inst, object[] argResults)
+			=> XmlUtil.GetCompatibleMethod(inst.GetType(), _Func, argResults);
 
 		// A class registered with RdlEngineConfig.RegisterType carries the trimmer annotation, so it
 		// is reflected over without warnings. Any other instance type has to be inspected through

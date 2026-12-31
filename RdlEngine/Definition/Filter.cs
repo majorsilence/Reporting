@@ -507,6 +507,9 @@ namespace Majorsilence.Reporting.Rdl
 				double number;
 				if (double.TryParse(s, NumberStyles.Any, NumberFormatInfo.InvariantInfo, out number))
 					return number != 0;
+				if (bool.TryParse(s, out bool parsed))
+					return parsed;
+				return false;
 			}
 			return Convert.ToBoolean(value);
 		}

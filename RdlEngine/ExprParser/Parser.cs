@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Collections;
@@ -1975,8 +1975,10 @@ namespace Majorsilence.Reporting.Rdl
 				cType = idLookup.CodeClassType;					// get the code class type
 				if (cType != null)
 				{
+D
 					if (XmlUtil.GetCodeMethod(cType, method, argTypes) == null)
 						cType = null;		// try for the method in the instance
+					}
 					else 
 						bCodeFunction = true;
 				}
@@ -2071,6 +2073,16 @@ namespace Majorsilence.Reporting.Rdl
                         && candidate.GetParameters().Length == argTypes.Length)
                         return new FunctionSystem(syscls, method, args, TypeCode.Object);
                 }
+            }
+            if (mInfo == null && cType != null && syscls == null
+                && Array.IndexOf(argTypes, typeof(object)) >= 0
+                && XmlUtil.HasCompatibleMethod(cType, method, argTypes.Length))
+            {
+                // The report's own instance or static class method with a runtime-typed argument:
+                // resolve the overload from the value's type when it evaluates.
+                if (rc == null)
+                    return new FunctionCustomStatic(idLookup.CMS, cls, method, args, TypeCode.Object);
+                return new FunctionCustomInstance(rc, method, args, TypeCode.Object);
             }
             if (mInfo == null)
             {

@@ -99,14 +99,75 @@ namespace Majorsilence.Reporting.Rdl
 
         internal static double ParseDouble(string value, CultureInfo culture)
         {
+            if (TryParseInvariant(value, out double invariant))
+                return invariant;
             culture = culture ?? CultureInfo.CurrentCulture;
             return double.Parse(RemoveFormatting(value, culture.NumberFormat), NumberStyles.Any, culture);
         }
 
         internal static decimal ParseDecimal(string value, CultureInfo culture)
         {
+            if (TryParseInvariant(value, out decimal invariant))
+                return invariant;
             culture = culture ?? CultureInfo.CurrentCulture;
             return decimal.Parse(RemoveFormatting(value, culture.NumberFormat), NumberStyles.Any, culture);
+        }
+
+        // Text that reads as an invariant number is taken that way, as earlier releases did, so
+        // machine-formatted data is not altered by the host or report culture. Culture-aware
+        // parsing is the fallback for text the invariant culture cannot read.
+        private static bool TryParseInvariant(string value, out double result)
+        {
+            result = 0;
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+            string text = value.Trim();
+            if (!InvariantGroupingIsValid(text))
+                return false;
+            return double.TryParse(text, NumberStyles.Any, NumberFormatInfo.InvariantInfo, out result);
+        }
+
+        private static bool TryParseInvariant(string value, out decimal result)
+        {
+            result = 0;
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+            string text = value.Trim();
+            if (!InvariantGroupingIsValid(text))
+                return false;
+            return decimal.TryParse(text, NumberStyles.Any, NumberFormatInfo.InvariantInfo, out result);
+        }
+
+        // A comma can only be an invariant group separator when the integer part is groups of
+        // three digits after a leading group of one to three. Without that check "1,50" would
+        // parse as 150 under the invariant culture instead of falling back to fr-FR and 1.5.
+        private static bool InvariantGroupingIsValid(string text)
+        {
+            int comma = text.IndexOf(',');
+            if (comma < 0)
+                return true;
+            int stop = text.IndexOfAny(new[] { '.', 'e', 'E' });
+            if (stop >= 0 && comma > stop)
+                return false;
+            string head = stop >= 0 ? text.Substring(0, stop) : text;
+            int start = 0;
+            while (start < head.Length && !char.IsAsciiDigit(head[start]))
+                start++;
+            if (start == head.Length)
+                return false;
+            string[] groups = head.Substring(start).Split(',');
+            if (groups.Length < 2)
+                return false;
+            for (int i = 0; i < groups.Length; i++)
+            {
+                string group = groups[i];
+                if (group.Length == 0 || (i == 0 && group.Length > 3) || (i > 0 && group.Length != 3))
+                    return false;
+                foreach (char c in group)
+                    if (!char.IsAsciiDigit(c))
+                        return false;
+            }
+            return true;
         }
 
         internal static int ParseInt32(string value, CultureInfo culture)
