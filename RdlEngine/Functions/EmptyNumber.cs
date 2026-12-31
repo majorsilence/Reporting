@@ -18,7 +18,7 @@ namespace Majorsilence.Reporting.Rdl
 		/// <summary>The text of a value.</summary>
 		internal static string Text(object o)
 		{
-			return Is(o) ? "" : Convert.ToString(o);
+			return Is(o) || ReferenceEquals(o, Expression.NestedErrorValue) ? "" : Convert.ToString(o);
 		}
 
 		/// <summary>The text of an expression's value.</summary>

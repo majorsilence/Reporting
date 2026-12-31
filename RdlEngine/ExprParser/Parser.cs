@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Collections;
@@ -145,10 +145,6 @@ namespace Majorsilence.Reporting.Rdl
 				curToken = tokens.Extract();
 				IExpr rhs;
 				rhs = await MatchExprNot().ConfigureAwait(false);
-				bool bBool = (rhs.GetTypeCode() == TypeCode.Boolean &&
-					lhs.GetTypeCode() == TypeCode.Boolean);
-				if (!bBool)
-					throw new ParserException(Strings.Parser_ErrorP_AND_OR_RequiresBoolean + GetLocationInfo(curToken));
 
 				switch(t)
 				{
@@ -176,8 +172,6 @@ namespace Majorsilence.Reporting.Rdl
 			IExpr result = await MatchExprRelop().ConfigureAwait(false);
 			if (t == TokenTypes.NOT)
 			{
-				if (result.GetTypeCode() != TypeCode.Boolean)
-					throw new ParserException(Strings.Parser_ErrorP_NOTRequiresBoolean + GetLocationInfo(curToken));
 				result = new FunctionNot(result);
 			}
 			return result;
@@ -193,12 +187,14 @@ namespace Majorsilence.Reporting.Rdl
 			result = lhs;			// in case we get no matches
 			while (true)
 			{
+				bool isOperator = false;
 				t = curToken.Type;
 				// VB "Is" comparison ("X Is Nothing"): the lexer sees a plain identifier, so
-				// promote it to an equality test here.
+				// recognise it here and keep its strict nothing semantics.
 				if (t == TokenTypes.IDENTIFIER
 					&& string.Equals(curToken.Value, "Is", StringComparison.OrdinalIgnoreCase))
 				{
+					isOperator = true;
 					t = TokenTypes.EQUAL;
 				}
 				else if (t != TokenTypes.EQUAL &&
@@ -218,7 +214,7 @@ namespace Majorsilence.Reporting.Rdl
 				switch(t)
 				{
 					case TokenTypes.EQUAL:
-						result = new FunctionRelopEQ(lhs, rhs);
+						result = isOperator ? new FunctionRelopIs(lhs, rhs) : new FunctionRelopEQ(lhs, rhs);
 						break;
 					case TokenTypes.NOTEQUAL:
 						result = new FunctionRelopNE(lhs, rhs);
@@ -263,7 +259,9 @@ namespace Majorsilence.Reporting.Rdl
 					lt == TypeCode.Decimal);
                 bool bInt32 = (rt == TypeCode.Int32 &&
                     lt == TypeCode.Int32);
-				bool bString = (rt == TypeCode.String ||
+				bool bObject = (rt == TypeCode.Object ||
+					lt == TypeCode.Object);
+				bool bString = !bObject && (rt == TypeCode.String ||
 					lt == TypeCode.String);
 
 				switch(t)
@@ -274,6 +272,8 @@ namespace Majorsilence.Reporting.Rdl
 					case TokenTypes.PLUS:
                         if (bDecimal)
                             result = new FunctionPlusDecimal(lhs, rhs);
+                        else if (bObject)
+                            result = new FunctionPlusDynamic(lhs, rhs);
                         else if (bString)
                             result = new FunctionPlusString(lhs, rhs);
                         else if (bInt32)
@@ -550,14 +550,27 @@ namespace Majorsilence.Reporting.Rdl
 					{
 						f = inAggregateDataSet.Fields == null ? null : inAggregateDataSet.Fields[method];
 						if (f == null)
-							throw new ParserException(string.Format(Strings.Parser_ErrorP_FieldNotInDataSet, method, inAggregateDataSet.Name.Nm));
+						{
+							ReportDefn owner = idLookup.Context?.OwnerReport ?? inAggregateDataSet.OwnerReport;
+							owner?.rl?.LogError(4, MissingFieldMessage(idLookup, method));
+							f = inAggregateDataSet.Fields != null
+								? inAggregateDataSet.Fields.AddMissingField(method)
+								: new Field(owner, idLookup.Context, method);
+						}
 					}
 					else
 					{
 						f = idLookup.LookupField(method);
 						if (f == null)
 						{
-							throw new ParserException(string.Format(Strings.Parser_ErrorP_FieldNotFound, method));
+							if (!idLookup.InDataRegion && idLookup.ImplicitDataSet == null)
+								throw new ParserException(string.Format(Strings.Parser_ErrorP_FieldNotFound, method));
+							ReportDefn owner = idLookup.Context?.OwnerReport;
+							owner?.rl?.LogError(4, MissingFieldMessage(idLookup, method));
+							Fields fields = idLookup.ContextDataSet?.Fields ?? idLookup.ImplicitDataSet?.Fields;
+							f = fields != null
+								? fields.AddMissingField(method)
+								: new Field(owner, idLookup.Context, method);
 						}
 					}
 
@@ -875,6 +888,7 @@ namespace Majorsilence.Reporting.Rdl
                         case TypeCode.UInt16:
                         case TypeCode.UInt32:
                         case TypeCode.UInt64:
+                        case TypeCode.Object:
 							break;
 						default:
 							throw new ParserException(Strings.Parser_ErrorP_ChooseFirstArgumentMustNumeric + GetLocationInfo(curToken));
@@ -1266,7 +1280,7 @@ namespace Majorsilence.Reporting.Rdl
 		// own (#768). No scope is the current row's own rows.
 		private object RunningScope(object scope)
 		{
-			return scope is DataSetDefn ds && ReferenceEquals(ds, idLookup.ContextDataSet) ? null : scope;
+			return scope is DataSetDefn ds && ReferenceEquals(ds, idLookup.ContextDataSet) && !idLookup.ContextIsChart ? null : scope;
 		}
 
 		private async Task<(object scope, bool bSimple)> ResolveAggrScope(IExpr[] args, int indexOfScope, bool detailRow = false)
@@ -1912,6 +1926,8 @@ namespace Majorsilence.Reporting.Rdl
 		// annotated any further.
 		[UnconditionalSuppressMessage("Trimming", "IL2072",
 			Justification = "See comment above: unannotated types only come from runtime-loaded assemblies.")]
+		[UnconditionalSuppressMessage("Trimming", "IL2075",
+			Justification = "Only the built-in system types in ResolveMethodCall's switch reach this lookup.")]
 		private IExpr ResolveMethodCall(string fullname, IExpr[] args)
 		{
 			string cls, method;
@@ -2043,6 +2059,29 @@ namespace Majorsilence.Reporting.Rdl
 					mInfo = fallback;
 				}
 			}
+            if (mInfo == null && cType != null && syscls != null
+                && Array.IndexOf(argTypes, typeof(object)) >= 0)
+            {
+                // A runtime-typed argument (for example IIf of two numeric types) has no
+                // parse-time overload. Let FunctionSystem resolve the overload from the
+                // value's type when it evaluates.
+                foreach (MethodInfo candidate in cType.GetMethods(BindingFlags.IgnoreCase | BindingFlags.Public | BindingFlags.Static))
+                {
+                    if (string.Equals(candidate.Name, method, StringComparison.OrdinalIgnoreCase)
+                        && candidate.GetParameters().Length == argTypes.Length)
+                        return new FunctionSystem(syscls, method, args, TypeCode.Object);
+                }
+            }
+            if (mInfo == null && cType != null && syscls == null
+                && Array.IndexOf(argTypes, typeof(object)) >= 0
+                && XmlUtil.HasCompatibleMethod(cType, method, argTypes.Length))
+            {
+                // The report's own instance or static class method with a runtime-typed argument:
+                // resolve the overload from the value's type when it evaluates.
+                if (rc == null)
+                    return new FunctionCustomStatic(idLookup.CMS, cls, method, args, TypeCode.Object);
+                return new FunctionCustomInstance(rc, method, args, TypeCode.Object);
+            }
             if (mInfo == null)
             {
                 string err;
@@ -2077,6 +2116,19 @@ namespace Majorsilence.Reporting.Rdl
 				result = new FunctionCustomInstance(rc, method, args, tc);
 
 			return result;
+		}
+
+		// A missing field renders as Nothing, but the design-time expression checker still needs
+		// the report item's name so it can tell this warning belongs to the probe expression.
+		private static string MissingFieldMessage(NameLookup lu, string field)
+		{
+			ReportLink rl = lu?.Context;
+			while (rl != null && !(rl is ReportItem))
+				rl = rl.Parent;
+			string prefix = "Expression";
+			if (rl is ReportItem ri && ri.Name != null && !string.IsNullOrEmpty(ri.Name.Nm))
+				prefix = ri.Name.Nm + " expression";
+			return prefix + ": Field '" + field + "' is not in the dataset; it is treated as Nothing.";
 		}
 	}
 

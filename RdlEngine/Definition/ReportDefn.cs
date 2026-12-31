@@ -269,6 +269,9 @@ namespace Majorsilence.Reporting.Rdl
 						_ColumnsAcrossThenDown = string.Equals(CustomValue(_Customer, "ColumnDirection"), "AcrossThenDown", StringComparison.OrdinalIgnoreCase);
 						_ColumnsStartLevel = string.Equals(CustomValue(_Customer, "ColumnsStartLevel"), "true", StringComparison.OrdinalIgnoreCase);
 						_ClipToMargins = string.Equals(CustomValue(_Customer, "ClipToMargins"), "true", StringComparison.OrdinalIgnoreCase);
+						string expressionErrorText = CustomValue(_Customer, "ExpressionErrorText");
+						if (expressionErrorText != null)
+							_ExpressionErrorText = !string.Equals(expressionErrorText, "false", StringComparison.OrdinalIgnoreCase);
 						_DashPattern = DashPatternOf("DashPattern");
 						_HairlineDashPattern = DashPatternOf("HairlineDashPattern");
 						break;
@@ -651,6 +654,15 @@ namespace Majorsilence.Reporting.Rdl
 		/// prints a rule or a fill wider than the page. Off by default: it prints to the edge of the paper.
 		/// </summary>
 		internal bool ClipToMargins => _ClipToMargins;
+
+		bool _ExpressionErrorText = true;
+
+		/// <summary>
+		/// Whether a textbox whose Value expression fails prints <c>#Error</c> (the default, as Reporting
+		/// Services does) or the engine's former blank. <c>&lt;Custom&gt;&lt;ExpressionErrorText&gt;false
+		/// &lt;/ExpressionErrorText&gt;&lt;/Custom&gt;</c> restores the blank.
+		/// </summary>
+		internal bool ExpressionErrorText => _ExpressionErrorText;
 
 		(float Dash, float Gap)? _DashPattern;
 		(float Dash, float Gap)? _HairlineDashPattern;

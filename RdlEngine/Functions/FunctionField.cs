@@ -70,6 +70,8 @@ namespace Majorsilence.Reporting.Rdl
 			object o;
 			if (f.Value != null)
 				o = await f.Value.Evaluate(rpt, row).ConfigureAwait(false);
+			else if (f.ColumnNumber < 0 || f.ColumnNumber >= row.Data.Length)
+				o = null;
 			else
 				o = row.Data[f.ColumnNumber];
 
@@ -93,7 +95,8 @@ namespace Majorsilence.Reporting.Rdl
 				return false;
 			}
 
-			value = Normalize(row.Data[f.ColumnNumber]);
+			value = (f.ColumnNumber < 0 || f.ColumnNumber >= row.Data.Length)
+				? null : Normalize(row.Data[f.ColumnNumber]);
 			return true;
 		}
 
@@ -135,7 +138,13 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			if (row == null)
 				return Double.NaN;
-			return Convert.ToDouble(await Evaluate(rpt, row).ConfigureAwait(false), NumberFormatInfo.InvariantInfo);
+			var value = await Evaluate(rpt, row).ConfigureAwait(false);
+			if (value is string text)
+			{
+				var culture = await NumericText.GetCulture(rpt, row).ConfigureAwait(false);
+				return NumericText.ParseDouble(text, culture);
+			}
+			return Convert.ToDouble(value, NumberFormatInfo.InvariantInfo);
 		}
 		
 		public virtual async Task<decimal> EvaluateDecimal(Report rpt, Row row)
@@ -145,6 +154,11 @@ namespace Majorsilence.Reporting.Rdl
 			var value = await Evaluate(rpt, row).ConfigureAwait(false);
 			if (value is double && double.IsNaN((double)value))
 				return decimal.MinValue;
+			if (value is string text)
+			{
+				var culture = await NumericText.GetCulture(rpt, row).ConfigureAwait(false);
+				return NumericText.ParseDecimal(text, culture);
+			}
 			return Convert.ToDecimal(value, NumberFormatInfo.InvariantInfo);
 		}
 
@@ -152,14 +166,20 @@ namespace Majorsilence.Reporting.Rdl
         {
             if (row == null)
                 return int.MinValue;
-            return Convert.ToInt32(await Evaluate(rpt, row).ConfigureAwait(false), NumberFormatInfo.InvariantInfo);
+            var value = await Evaluate(rpt, row).ConfigureAwait(false);
+            if (value is string text)
+            {
+                var culture = await NumericText.GetCulture(rpt, row).ConfigureAwait(false);
+                return NumericText.ParseInt32(text, culture);
+            }
+            return Convert.ToInt32(value, NumberFormatInfo.InvariantInfo);
         }
 
 		public virtual async Task<string> EvaluateString(Report rpt, Row row)
 		{
 			if (row == null)
 				return null;
-			return Convert.ToString(await Evaluate(rpt, row).ConfigureAwait(false));
+			return await ValueText.ToString(await Evaluate(rpt, row).ConfigureAwait(false), rpt, row).ConfigureAwait(false);
 		}
 
 		public virtual async Task<DateTime> EvaluateDateTime(Report rpt, Row row)

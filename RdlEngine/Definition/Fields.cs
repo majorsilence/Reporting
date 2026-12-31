@@ -110,9 +110,17 @@ namespace Majorsilence.Reporting.Rdl
 			return;
 		}
 
-		internal IDictionary Items
+        internal IDictionary Items
 		{
 			get { return  _Items; }
+		}
+
+		internal Field AddMissingField(string name)
+		{
+			Field f = new Field(OwnerReport, this, name);
+			f.ColumnNumber = _Items.Count;
+			_Items.Add(f.Name.Nm, f);
+			return f;
 		}
 		#region ICollection Members
 

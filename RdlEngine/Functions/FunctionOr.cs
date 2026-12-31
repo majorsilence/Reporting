@@ -44,9 +44,7 @@ namespace Majorsilence.Reporting.Rdl
 			else if (bRightConst)
 			{
 				bool b = await _rhs.EvaluateBoolean(null, null).ConfigureAwait(false);
-				if (b)
-					return new ConstantBoolean(true);
-				else 
+				if (!b && _lhs.GetTypeCode() == TypeCode.Boolean)
 					return _lhs;
 			}
 			else if (bLeftConst)
@@ -54,7 +52,7 @@ namespace Majorsilence.Reporting.Rdl
 				bool b = await _lhs.EvaluateBoolean(null, null).ConfigureAwait(false);
 				if (b)
 					return new ConstantBoolean(true);
-				else
+				else if (_rhs.GetTypeCode() == TypeCode.Boolean)
 					return _rhs;
 			}
 

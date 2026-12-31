@@ -61,19 +61,22 @@ namespace Majorsilence.Reporting.Rdl
 			return _stringTask;
 		}
 		
-		public Task<double> EvaluateDouble(Report rpt, Row row)
+		public async Task<double> EvaluateDouble(Report rpt, Row row)
 		{
-			return Task.FromResult(Convert.ToDouble(_Value));
+			var culture = await NumericText.GetCulture(rpt, row).ConfigureAwait(false);
+			return NumericText.ParseDouble(_Value, culture);
 		}
 		
-		public Task<decimal> EvaluateDecimal(Report rpt, Row row)
+		public async Task<decimal> EvaluateDecimal(Report rpt, Row row)
 		{
-			return Task.FromResult(Convert.ToDecimal(_Value));
+			var culture = await NumericText.GetCulture(rpt, row).ConfigureAwait(false);
+			return NumericText.ParseDecimal(_Value, culture);
 		}
 
-        public Task<int> EvaluateInt32(Report rpt, Row row)
+        public async Task<int> EvaluateInt32(Report rpt, Row row)
         {
-            return Task.FromResult(Convert.ToInt32(_Value));
+            var culture = await NumericText.GetCulture(rpt, row).ConfigureAwait(false);
+            return NumericText.ParseInt32(_Value, culture);
         }
 
 		public Task<DateTime> EvaluateDateTime(Report rpt, Row row)

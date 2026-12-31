@@ -993,6 +993,13 @@ namespace Majorsilence.Reporting.Rdl
 
 		// The value of the textbox for a row. The last row's value is kept (in the report's run state, not in this
 		// definition: a definition may be shared by reports running at the same time) because one row asks several times.
+		private object ErrorText(object value)
+		{
+			if (!ReferenceEquals(value, Expression.ErrorValue))
+				return value;
+			return OwnerReport.ExpressionErrorText ? "#Error" : null;
+		}
+
 		internal bool TryEvaluate(Report rpt, Row r, out object value)
 		{
 			if (rpt == null)
@@ -1008,8 +1015,9 @@ namespace Majorsilence.Reporting.Rdl
 				return true;
 			}
 
-			if (_Value.TryEvaluate(rpt, r, out value))
+			if (_Value.TryEvaluateForTextbox(rpt, r, out value))
 			{
+				value = ErrorText(value);
 				tbr.LastRow = r;
 				tbr.LastValue = value;
 				return true;
@@ -1020,13 +1028,13 @@ namespace Majorsilence.Reporting.Rdl
 		private async Task<object> EvaluateAsync(Report rpt, Row r)
 		{
 			if (rpt == null)
-				return await _Value.Evaluate(rpt, r).ConfigureAwait(false);
+				return ErrorText(await _Value.EvaluateForTextbox(rpt, r).ConfigureAwait(false));
 
 			TextboxRuntime tbr = TextboxRuntime.GetTextboxRuntime(rpt, this);
 			if (r != null && tbr.LastRow == r)
 				return tbr.LastValue;
 
-			object value = await _Value.Evaluate(rpt, r).ConfigureAwait(false);
+			object value = ErrorText(await _Value.EvaluateForTextbox(rpt, r).ConfigureAwait(false));
 			tbr.LastRow = r;
 			tbr.LastValue = value;
 			return value;
