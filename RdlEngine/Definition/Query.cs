@@ -13,6 +13,8 @@ using System.Reflection;
 using Majorsilence.Reporting.RdlEngine.Resources;
 using System.Threading.Tasks;
 using System.Data.Common;
+using System.Data.Odbc;
+using System.Text.RegularExpressions;
 
 namespace Majorsilence.Reporting.Rdl
 {
@@ -802,6 +804,16 @@ namespace Majorsilence.Reporting.Rdl
             }
         }
 
+        /// <summary>Replaces the parameters in a query all at once: what is put in for one is not searched for the others.</summary>
+        internal static string ReplaceMarks(string sql, IEnumerable<string> marks, Func<string, string> replacement)
+        {
+            var longestFirst = new List<string>();
+            foreach (string mark in marks)
+                longestFirst.Add(Regex.Escape(mark));
+            longestFirst.Sort((a, b) => b.Length - a.Length);
+            return Regex.Replace(sql, "(?:" + string.Join("|", longestFirst) + @")(?![\w@$#])", m => replacement(m.Value), RegexOptions.CultureInvariant);
+        }
+
         private async Task<string> AddParametersAsLiterals(Report rpt, IDbConnection cn, string sql, bool bValue)
         {
             // No parameters means nothing to do
@@ -817,32 +829,15 @@ namespace Majorsilence.Reporting.Rdl
                     return sql;
             }
 
-            StringBuilder sb = new StringBuilder(sql);
-            List<QueryParameter> qlist;
-            if (_QueryParameters.Items.Count <= 1)
-                qlist = _QueryParameters.Items;
-            else
-            {   // need to sort the list so that longer items are first in the list
-                // otherwise substitution could be done incorrectly
-                qlist = new List<QueryParameter>(_QueryParameters.Items);
-                qlist.Sort();
-            }
-
-            foreach (QueryParameter qp in qlist)
+            bool backslashEscapes = bValue && BackslashEscapes(Provider, cn);
+            var literals = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (QueryParameter qp in _QueryParameters.Items)
             {
-                string paramName;
-
-                // force the name to start with @
-                if (qp.Name.Nm[0] == '@')
-                    paramName = qp.Name.Nm;
-                else
-                    paramName = "@" + qp.Name.Nm;
-
                 // build the replacement value
                 string svalue;
                 if (bValue)
                 {	// use the value provided
-                    svalue = await this.ParameterValue(rpt, qp);
+                    svalue = await this.ParameterValue(rpt, qp, backslashEscapes);
                 }
                 else
                 {   // just need a place holder value that will pass parsing
@@ -869,12 +864,27 @@ namespace Majorsilence.Reporting.Rdl
                             break;
                     }
                 }
-                sb.Replace(paramName, svalue);
+                literals[qp.Name.Nm[0] == '@' ? qp.Name.Nm : "@" + qp.Name.Nm] = svalue ?? "";
             }
-            return sb.ToString();
+            return ReplaceMarks(sql, literals.Keys, name => literals[name]);
         }
 
-        private async Task<string> ParameterValue(Report rpt, QueryParameter qp)
+        // MySQL and MariaDB read \' in a string as a quote, so with only its quotes doubled a value could end the string.
+        private static bool BackslashEscapes(string provider, IDbConnection cn) =>
+            IsMySql(provider) || IsMySql(cn is OdbcConnection odbc ? odbc.Driver : cn?.GetType().FullName);
+
+        /// <summary>Whether a provider, connection class or ODBC driver file ("myodbc9w.dll", "libmaodbc.so") is one for MySQL or MariaDB.</summary>
+        internal static bool IsMySql(string name) =>
+            name != null && Regex.IsMatch(name, "mysql|mariadb|myodbc|maodbc", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static string Quote(string value, bool backslashEscapes)
+        {
+            if (backslashEscapes)
+                value = value.Replace("\\", "\\\\");
+            return "'" + value.Replace("'", "''") + "'";
+        }
+
+        private async Task<string> ParameterValue(Report rpt, QueryParameter qp, bool backslashEscapes)
         {
             if (!qp.IsArray)
             {
@@ -887,9 +897,7 @@ namespace Majorsilence.Reporting.Rdl
                         case TypeCode.Char:
                         case TypeCode.DateTime:
                         case TypeCode.String:
-                            // need to double up on "'" and then surround by '
-                            svalue = svalue.Replace("'", "''");
-                            svalue = "'" + svalue + "'";
+                            svalue = Quote(svalue, backslashEscapes);
                             break;
                     }
                 return svalue;
@@ -914,13 +922,7 @@ namespace Majorsilence.Reporting.Rdl
                 {
                     string sv = v.ToString();
                     if (v is string || v is char || v is DateTime)
-                    {
-                        // need to double up on "'" and then surround by '
-                        sv = sv.Replace("'", "''");
-                        sb.Append("'");
-                        sb.Append(sv);
-                        sb.Append("'");
-                    }
+                        sb.Append(Quote(sv, backslashEscapes));
                     else
                         sb.Append(sv);
                 }
