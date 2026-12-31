@@ -434,9 +434,8 @@ namespace Majorsilence.Reporting.Rdl
 			else
 				result = await MatchBaseType().ConfigureAwait(false);
 
-			// A ".ToString" suffix can follow any complete expression, not only the member
-			// references NormalizeMemberRef already handles.
-			return await MatchPostfixToString(result).ConfigureAwait(false);
+			// Member calls, properties and indexes can follow any complete expression.
+			return await MatchPostfixCalls(result).ConfigureAwait(false);
 		}
 
 		// BaseType: FuncIdent | NUMBER | QUOTE   - note certain types are restricted in expressions
@@ -527,10 +526,12 @@ namespace Majorsilence.Reporting.Rdl
                 thirdPart = method.Substring(posBreak + 1);	// rest of expression
                 method = method.Substring(0, posBreak);
             }
-            else
-            {
-                thirdPart = null;
-            }
+	            else
+	            {
+	                thirdPart = null;
+	            }
+
+	            SplitMemberChain(nameToken, firstPart, ref thirdPart);
 
 			if (curToken.Type != TokenTypes.LPAREN) switch (firstPart.ToLowerInvariant())
 			{
@@ -653,13 +654,11 @@ namespace Majorsilence.Reporting.Rdl
 						if (result != null)
 							return (true, result);
 					}
+					IExpr wellKnown = ResolveWellKnownConstant(fullname);
+					if (wellKnown != null)
+						return (true, wellKnown);
 					if (!bOnePart)
-					{
-						IExpr wellKnown = ResolveWellKnownConstant(fullname);
-						if (wellKnown != null)
-							return (true, wellKnown);
 						throw new ParserException(string.Format(Strings.Parser_ErrorP_UnknownIdentifer, fullname));
-					}
 
 					switch (method.ToLower())		// lexer should probably mark these
 					{
@@ -1496,6 +1495,23 @@ namespace Majorsilence.Reporting.Rdl
 			if (key.StartsWith("microsoft.visualbasic.constants.") || key.StartsWith("constants."))
 				return VbTextConstant(key.Substring(key.LastIndexOf('.') + 1));
 
+			if (key == "vbcrlf" || key == "vbnewline" || key == "vbcr" || key == "vblf" || key == "vbtab"
+				|| key == "vbpropercase" || key == "vbuppercase" || key == "vblowercase")
+			{
+				switch (key)
+				{
+					case "vbcrlf":
+					case "vbnewline": return new ConstantString("\r\n");
+					case "vbcr": return new ConstantString("\r");
+					case "vblf": return new ConstantString("\n");
+					case "vbtab": return new ConstantString("\t");
+					case "vbpropercase": return new ConstantInteger(3);
+					case "vbuppercase": return new ConstantInteger(1);
+					case "vblowercase": return new ConstantInteger(2);
+				}
+				return null;
+			}
+
 			if (key.StartsWith("dateformat."))
 			{
 				switch (key.Substring("dateformat.".Length))
@@ -1645,62 +1661,195 @@ namespace Majorsilence.Reporting.Rdl
 		/// DateTime.Subtract, ToString takes a format: TimeSpan.FromSeconds(x).ToString("hh\:mm\:ss").
 		/// </para>
 		/// </summary>
-		private async Task<IExpr> MatchPostfixToString(IExpr expr)
+		private async Task<IExpr> MatchPostfixCalls(IExpr expr)
 		{
 			bool takesFormat = IsTimeSpan(expr) || expr is FunctionSystem { Func: "DateSubtract" };
-			while (expr != null && curToken.Type == TokenTypes.DOT && tokens.Count > 0)
+			while (expr != null)
 			{
-				IExpr property = MatchTimeSpanProperty(expr);
-				if (property != null)
+				if (curToken.Type == TokenTypes.DOT)
 				{
-					expr = property;
-					continue;
-				}
-
-				Token name = tokens.Peek();
-				if (name.Type != TokenTypes.IDENTIFIER
-					|| !string.Equals(name.Value, "ToString", StringComparison.OrdinalIgnoreCase))
-					break;
-
-				name = tokens.Extract();			// "ToString"
-				if (tokens.Count == 0)
-				{	// nothing follows the suffix; put it back and let the caller report it
-					tokens.Push(name);
-					break;
-				}
-
-				Token after = tokens.Extract();		// what follows the suffix
-				if (after.Type == TokenTypes.LPAREN)
-				{
-					if (takesFormat && tokens.Count > 0 && tokens.Peek().Type != TokenTypes.RPAREN)
+					if (tokens.Count == 0)
+						break;
+					IExpr property = MatchTimeSpanProperty(expr);
+					if (property != null)
 					{
-						curToken = tokens.Extract();
-						IExpr format = await MatchExprAndOr().ConfigureAwait(false);
-						if (curToken.Type != TokenTypes.RPAREN)
-							throw new ParserException(Strings.Parser_ErrorP_BracketExpected + GetLocationInfoWithValue(curToken));
-						curToken = tokens.Extract();
-						expr = new FunctionFormat(expr, format);
-						takesFormat = false;
+						expr = property;
 						continue;
 					}
-					if (tokens.Count == 0 || tokens.Peek().Type != TokenTypes.RPAREN)
-					{	// ToString(format) is Format(), not a bare conversion: restore the
-						// stream untouched so the caller reports it as it always has
-						tokens.Push(after);
+					Token name = tokens.Peek();
+					if (name.Type != TokenTypes.IDENTIFIER)
+						break;
+					name = tokens.Extract();
+					if (tokens.Count == 0)
+					{	// nothing follows the suffix; put it back and let the caller report it
 						tokens.Push(name);
 						break;
 					}
-					tokens.Extract();				// the matching ")"
-					curToken = tokens.Count > 0 ? tokens.Extract() : after;
+					curToken = tokens.Extract();
+					IExpr[] args = null;
+					if (curToken.Type == TokenTypes.LPAREN)
+					{
+						if (takesFormat && tokens.Count > 0 && tokens.Peek().Type != TokenTypes.RPAREN)
+						{
+							curToken = tokens.Extract();
+							IExpr format = await MatchExprAndOr().ConfigureAwait(false);
+							if (curToken.Type != TokenTypes.RPAREN)
+								throw new ParserException(Strings.Parser_ErrorP_BracketExpected + GetLocationInfoWithValue(curToken));
+							curToken = tokens.Extract();
+							expr = new FunctionFormat(expr, format);
+							takesFormat = false;
+							continue;
+						}
+						args = await ParsePostfixArgs().ConfigureAwait(false);
+					}
+					if (string.Equals(name.Value, "ToString", StringComparison.OrdinalIgnoreCase))
+					{
+						if (args != null && args.Length > 0)
+							throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfoWithValue(curToken));
+						expr = ResolveMethodCall("CStr", new IExpr[] { expr });
+						takesFormat = false;
+					}
+					else
+					{
+						ValidateMember(expr.GetTypeCode(), name.Value, args != null);
+						expr = new FunctionMemberCall(expr, name.Value, args);
+					}
+					continue;
 				}
-				else
-					curToken = after;
-
-				expr = ResolveMethodCall("CStr", new IExpr[] { expr });
-				takesFormat = false;
+				if (curToken.Type == TokenTypes.LPAREN)
+				{
+					IExpr[] args = await ParsePostfixArgs().ConfigureAwait(false);
+					expr = new FunctionMemberCall(expr, null, args);
+					takesFormat = false;
+					continue;
+				}
+				break;
 			}
-
 			return expr;
+		}
+
+		private static void ValidateMember(TypeCode baseType, string member, bool hasCall)
+		{
+			string m = member.ToLowerInvariant();
+			if (m == "tostring" || m == "equals" || m == "compareto")
+				return;
+			if (m == "length" || m == "count" || m == "year" || m == "month" || m == "day" || m == "hour"
+				|| m == "minute" || m == "second" || m == "millisecond" || m == "dayofyear" || m == "dayofweek"
+				|| m == "date" || m == "timeofday" || m == "ticks" || m == "kind")
+			{
+				if (hasCall)
+					throw new ParserException("Member '" + member + "' is a property, not a call.");
+				if (m == "length" || m == "count")
+				{
+					if (baseType != TypeCode.String && baseType != TypeCode.Object)
+						throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
+				}
+				else if (baseType != TypeCode.DateTime && baseType != TypeCode.Object)
+					throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
+				return;
+			}
+			bool textMember = m == "contains" || m == "startswith" || m == "endswith" || m == "tolower"
+				|| m == "tolowerinvariant" || m == "toupper" || m == "toupperinvariant" || m == "trim"
+				|| m == "trimstart" || m == "trimend" || m == "substring" || m == "replace" || m == "remove"
+				|| m == "insert" || m == "padleft" || m == "padright" || m == "split" || m == "tochararray"
+				|| m == "indexof" || m == "lastindexof";
+			bool dateMember = m == "adddays" || m == "addhours" || m == "addminutes" || m == "addseconds"
+				|| m == "addmilliseconds" || m == "addmonths" || m == "addyears" || m == "toshortdatestring"
+				|| m == "tolongdatestring" || m == "toshorttimestring" || m == "tolongtimestring";
+			bool arrayMember = m == "getupperbound" || m == "getlowerbound" || m == "binarysearch";
+			if (!textMember && !dateMember && !arrayMember)
+				throw new ParserException("Member '" + member + "' is not supported.");
+			if (!hasCall)
+				throw new ParserException("Member '" + member + "' requires a call.");
+			if (textMember && baseType != TypeCode.String && baseType != TypeCode.Object)
+				throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
+			if (dateMember && baseType != TypeCode.DateTime && baseType != TypeCode.Object)
+				throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
+			if (arrayMember && baseType != TypeCode.Object)
+				throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
+		}
+
+		private async Task<IExpr[]> ParsePostfixArgs()
+		{
+			curToken = tokens.Extract();
+			var args = new List<IExpr>();
+			if (curToken.Type == TokenTypes.RPAREN)
+			{
+				curToken = tokens.Count > 0 ? tokens.Extract() : curToken;
+				return args.ToArray();
+			}
+			while (true)
+			{
+				args.Add(await MatchExprAndOr().ConfigureAwait(false));
+				if (curToken.Type == TokenTypes.COMMA)
+				{
+					curToken = tokens.Extract();
+					continue;
+				}
+				if (curToken.Type == TokenTypes.RPAREN)
+				{
+					curToken = tokens.Count > 0 ? tokens.Extract() : curToken;
+					break;
+				}
+				throw new ParserException(Strings.Parser_ErrorP_BracketExpected + GetLocationInfoWithValue(curToken));
+			}
+			return args.ToArray();
+		}
+
+		// The lexer reads Fields!X.Value.ToLower() as the one name "Fields!X.Value.ToLower"
+		// followed by "(". Split a member chain off a collection reference and put it back in
+		// the stream for MatchPostfixCalls; leave anything else as it was.
+		private void SplitMemberChain(Token source, string firstPart, ref string thirdPart)
+		{
+			if (thirdPart == null)
+				return;
+			int dot = thirdPart.IndexOf('.');
+			if (dot <= 0 || dot == thirdPart.Length - 1)
+				return;
+			string baseProp = thirdPart.Substring(0, dot);
+			string chain = thirdPart.Substring(dot + 1);
+			bool known;
+			switch (firstPart.ToLowerInvariant())
+			{
+				case "fields":
+					known = string.Equals(baseProp, "Value", StringComparison.OrdinalIgnoreCase)
+						|| string.Equals(baseProp, "IsMissing", StringComparison.OrdinalIgnoreCase);
+					break;
+				case "parameters":
+					if (string.Equals(baseProp, "Value", StringComparison.OrdinalIgnoreCase)
+						&& chain.StartsWith("Count", StringComparison.OrdinalIgnoreCase))
+						return;
+					known = string.Equals(baseProp, "Value", StringComparison.OrdinalIgnoreCase)
+						|| string.Equals(baseProp, "Label", StringComparison.OrdinalIgnoreCase)
+						|| string.Equals(baseProp, "Count", StringComparison.OrdinalIgnoreCase);
+					break;
+				case "reportitems":
+					known = string.Equals(baseProp, "Value", StringComparison.OrdinalIgnoreCase);
+					break;
+				default:
+					return;
+			}
+			if (!known)
+				return;
+			// .DateTime after the value is a no-op accessor, as NormalizeMemberRef treats it.
+			if (string.Equals(chain, "DateTime", StringComparison.OrdinalIgnoreCase))
+			{
+				thirdPart = baseProp;
+				return;
+			}
+			var inserted = new List<Token>();
+			foreach (string segment in chain.Split('.'))
+			{
+				if (segment.Length == 0)
+					return;
+				inserted.Add(new Token(".", source.StartLine, source.StartCol, source.EndLine, source.EndCol, TokenTypes.DOT));
+				inserted.Add(new Token(segment, source.StartLine, source.StartCol, source.EndLine, source.EndCol, TokenTypes.IDENTIFIER));
+			}
+			tokens.Push(curToken);
+			for (int i = inserted.Count - 1; i >= 0; i--)
+				tokens.Push(inserted[i]);
+			curToken = tokens.Extract();
+			thirdPart = baseProp;
 		}
 
 		// cType is one of: a built-in class (typeof), a type registered with RegisterType (annotated
@@ -1757,7 +1906,7 @@ namespace Majorsilence.Reporting.Rdl
 				cType = idLookup.CodeClassType;					// get the code class type
 				if (cType != null)
 				{
-					if (XmlUtil.GetMethod(cType, method, argTypes) == null)
+					if (XmlUtil.GetCodeMethod(cType, method, argTypes) == null)
 						cType = null;		// try for the method in the instance
 					else 
 						bCodeFunction = true;
@@ -1814,7 +1963,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			IExpr result=null;
 
-			MethodInfo mInfo = XmlUtil.GetMethod(cType, method, argTypes);
+			MethodInfo mInfo = bCodeFunction ? XmlUtil.GetCodeMethod(cType, method, argTypes) : XmlUtil.GetMethod(cType, method, argTypes);
 			if (mInfo == null)
 			{
 				// A system class's overloads resolve by exact parse-time argument type, so an
