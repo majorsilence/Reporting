@@ -1073,6 +1073,11 @@ namespace Majorsilence.Reporting.Rdl
 		/// <summary>The report was parsed with RDLParser.NativeTablix; its subreports are too.</summary>
 		internal bool NativeTablix { get; set; }
 
+		/// <summary>The report or subreport was written to RDL 2008 or later and rewritten by
+		/// Rdl2008Normalizer (or run natively). SSRS 2008+ semantics apply where they differ from
+		/// this engine's 2005 shape, such as an unscoped aggregate in a detail row.</summary>
+		internal bool Rdl2008OrLater { get; set; }
+
 		internal bool SkipDatabaseSchemaValidation
 		{
 			get {return _SkipDatabaseSchemaValidation;}

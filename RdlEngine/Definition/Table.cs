@@ -355,7 +355,7 @@ namespace Majorsilence.Reporting.Rdl
             else
 			    wc.Data = await GetFilteredData(r, row).ConfigureAwait(false);
 
-			if (await IsHidden(r, row).ConfigureAwait(false))
+			if (await IsHiddenForRun(r, row).ConfigureAwait(false))
 			{
 				RemoveValue(r);
 				return;
@@ -424,6 +424,8 @@ namespace Majorsilence.Reporting.Rdl
 
 		internal override Row FirstRowForHidden(Report rpt, Row row)
 		{
+			if (_IsGrid)
+				return row;     // a grid's dummy row carries none of the enclosing fields
 			TableWorkClass wc = GetValue(rpt);
 			return wc.Data?.Data != null && wc.Data.Data.Count > 0 ? wc.Data.Data[0] : null;
 		}

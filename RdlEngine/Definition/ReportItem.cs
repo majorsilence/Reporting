@@ -495,6 +495,16 @@ namespace Majorsilence.Reporting.Rdl
 			return await _Visibility.IsHidden(rpt, r).ConfigureAwait(false);
 		}
 
+		// True when a Run()-based render (HTML, XML, CSV) should leave the item out. Its own
+		// Hidden says so, except when it names a ToggleItem: those renders cannot open a toggle,
+		// so the item stays and is written out as it stands.
+		internal async Task<bool> IsHiddenForRun(Report rpt, Row r)
+		{
+			if (!await IsHidden(rpt, r).ConfigureAwait(false))
+				return false;
+			return Visibility?.ToggleItem == null;
+		}
+
 		// The row a data region's own Visibility is evaluated with: the first of the rows it
 		// shows, so CountRows() and RowNumber() in Hidden see the region's filtered rows.
 		internal virtual Row FirstRowForHidden(Report rpt, Row row)

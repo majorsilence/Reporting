@@ -1328,7 +1328,7 @@ namespace Majorsilence.Reporting.Rdl
 				}
 			}
 
-			if (detailRow && args.Length < indexOfScope && !idLookup.IsPageScope && InDetailRow())
+			if (detailRow && args.Length < indexOfScope && !idLookup.IsPageScope && idLookup.Rdl2008OrLater && InDetailRow())
 				scope = DetailRowScope.Instance;
 
 			return (scope, bSimple);

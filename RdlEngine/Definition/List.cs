@@ -121,7 +121,7 @@ namespace Majorsilence.Reporting.Rdl
 			WorkClass wc = GetValue(r);
 			wc.Data = await GetFilteredData(r, row).ConfigureAwait(false);
 
-			if (await IsHidden(r, row).ConfigureAwait(false))
+			if (await IsHiddenForRun(r, row).ConfigureAwait(false))
 			{
 				RemoveValue(r);
 				return;

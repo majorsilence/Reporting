@@ -132,19 +132,49 @@ namespace ReportTests
             Assert.That(await Texts(rdl), Is.Empty);
         }
 
+        private async Task<string[]> HtmlWords(string rdl)
+        {
+            using var report = await Load(rdl);
+            using var memory = new MemoryStreamGen();
+            await report.RunRender(memory, OutputPresentationType.HTML);
+            string text = Regex.Replace(memory.GetText(), "<style.*?</style>|<script.*?</script>|<[^>]+>", "", RegexOptions.Singleline);
+            return Regex.Split(text, @"\s+").Where(w => w.Length > 0).ToArray();
+        }
+
         [Test]
         public async Task ARegionHiddenByItsOwnRows_PrintsItsRowsInHtml()
         {
             string rdl = Report(
                 Tablix("T", "A", "=Fields!Name.Value", CountRowsHidden) +
                 Tablix("U", "B", "=\"u\" &amp; Fields!Name.Value", RowNumberHidden, top: "6cm"));
-            using var report = await Load(rdl);
-            using var memory = new MemoryStreamGen();
-            await report.RunRender(memory, OutputPresentationType.HTML);
-            string text = Regex.Replace(memory.GetText(), "<style.*?</style>|<script.*?</script>|<[^>]+>", "", RegexOptions.Singleline);
-            var words = Regex.Split(text, @"\s+").Where(w => w.Length > 0).ToArray();
+            var words = await HtmlWords(rdl);
 
             Assert.That(words, Is.EquivalentTo(new[] { "a", "b", "c", "d", "ua", "ub", "uc", "ud" }));
+        }
+
+        // HTML cannot open a toggle, so a hidden region that names a ToggleItem is still written
+        // out: omitting it would lose the region and leave nothing that could reveal it.
+        [Test]
+        public async Task AHiddenRegionWithAToggleItem_IsStillWrittenInHtml()
+        {
+            string hidden = "<Visibility><Hidden>true</Hidden><ToggleItem>Tog</ToggleItem></Visibility>";
+            string toggle = @"<Textbox Name=""Tog""><Top>0cm</Top><Left>0cm</Left><Width>2cm</Width><Height>0.6cm</Height>
+              <Paragraphs><Paragraph><TextRuns><TextRun><Value>Tog</Value></TextRun></TextRuns></Paragraph></Paragraphs><Style /></Textbox>";
+            string rdl = Report(
+                toggle +
+                Tablix("T", "A", "=Fields!Name.Value", hidden, top: "2cm"));
+            var words = await HtmlWords(rdl);
+
+            Assert.That(words, Is.EquivalentTo(new[] { "Tog", "a", "b", "c", "d" }));
+        }
+
+        [Test]
+        public async Task AHiddenRegionWithoutAToggleItem_IsLeftOutOfHtml()
+        {
+            string hidden = "<Visibility><Hidden>true</Hidden></Visibility>";
+            string rdl = Report(Tablix("T", "A", "=Fields!Name.Value", hidden));
+
+            Assert.That(await HtmlWords(rdl), Is.Empty);
         }
     }
 }

@@ -56,6 +56,10 @@ namespace Majorsilence.Reporting.Rdl
 			get {return _PageFooterHeader != null;}
 		}
 
+		/// <summary>The report is RDL 2008 or later (one Rdl2008Normalizer rewrote), whose Tablix
+		/// semantics differ from this engine's 2005 detail-row aggregates.</summary>
+		internal bool Rdl2008OrLater { get; set; }
+
 		internal string ExpressionName
 		{
 			get {return _ExprName;}

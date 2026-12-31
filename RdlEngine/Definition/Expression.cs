@@ -167,6 +167,7 @@ namespace Majorsilence.Reporting.Rdl
 			lu.ContextRegion = dr as DataRegion;
 			lu.ContextDataSet = dr is Table || dr is List || dr is Matrix ? ((DataRegion) dr).DataSetDefn : null;
 			lu.InTableDetails = inDetails;
+			lu.Rdl2008OrLater = OwnerReport.Rdl2008OrLater;
 
 			if (phpf != null)
 			{

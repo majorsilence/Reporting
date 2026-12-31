@@ -82,6 +82,25 @@ namespace ReportTests
 </Report>";
         }
 
+        private static string Table2005Report(params string[] expressions)
+        {
+            string columns = string.Concat(Enumerable.Repeat("<TableColumn><Width>60pt</Width></TableColumn>", expressions.Length));
+            string cells = string.Concat(expressions.Select((e, i) =>
+                $"<TableCell><ReportItems>{Textbox("T" + i, e)}</ReportItems></TableCell>"));
+            return $@"<?xml version=""1.0"" encoding=""utf-8""?>
+<Report xmlns=""{Ns2005}"">
+  <Width>{60 * expressions.Length}pt</Width><PageHeight>600pt</PageHeight><PageWidth>800pt</PageWidth>
+  <TopMargin>0pt</TopMargin><BottomMargin>0pt</BottomMargin><LeftMargin>0pt</LeftMargin><RightMargin>0pt</RightMargin>
+  {DataSets}
+  <Body><Height>500pt</Height><ReportItems>
+    <Table Name=""T""><DataSetName>Data</DataSetName><Top>0pt</Top><Left>0pt</Left>
+      <TableColumns>{columns}</TableColumns>
+      <Details><TableRows><TableRow><Height>18pt</Height><TableCells>{cells}</TableCells></TableRow></TableRows></Details>
+    </Table>
+  </ReportItems></Body>
+</Report>";
+        }
+
         private async Task<string[]> Texts(string rdl, DataTable data)
         {
             var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true, NativeTablix = _native }.Parse();
@@ -156,12 +175,30 @@ namespace ReportTests
             Assert.That(texts, Is.EqualTo(new[] { "1", "10.5", "2", "21", "3", "31.5", "4", "42" }));
         }
 
+        // The detail-row scope is SSRS 2008+ Tablix semantics, so a report written to this
+        // engine's 2005 schema keeps the whole dataset as the scope of an unscoped aggregate.
         [Test]
-        public async Task AnAggregateInAnUngroupedListEntry_IsOfThatRow()
+        public async Task AnAggregateInA2005ListEntry_IsOverTheWholeDataset()
         {
             string[] texts = await Texts(ListReport("=Max(Fields!Qty.Value)", "=Sum(Fields!Amount.Value)"), Data());
 
-            Assert.That(texts, Is.EqualTo(new[] { "1", "10.5", "2", "21", "3", "31.5", "4", "42" }));
+            Assert.That(texts, Is.EqualTo(new[] { "4", "105.0", "4", "105.0", "4", "105.0", "4", "105.0" }));
+        }
+
+        [Test]
+        public async Task AnAggregateInA2005TableDetailRow_IsOverTheWholeTable()
+        {
+            string[] texts = await Texts(Table2005Report("=Fields!Amount.Value / Sum(Fields!Amount.Value)"), Data());
+
+            Assert.That(texts, Is.EqualTo(new[] { "0.1", "0.2", "0.3", "0.4" }));
+        }
+
+        [Test]
+        public async Task AnAggregateInA2008TableDetailRow_IsOverThatRow()
+        {
+            string[] texts = await Texts(TablixReport("=Fields!Amount.Value / Sum(Fields!Amount.Value)"), Data());
+
+            Assert.That(texts, Is.EqualTo(new[] { "1", "1", "1", "1" }));
         }
 
         [Test]
@@ -173,11 +210,23 @@ namespace ReportTests
         }
 
         [Test]
-        public async Task EveryAggregateInAnUngroupedListEntry_IsOfThatRow()
+        public async Task EveryAggregateInA2005ListEntry_IsOverTheWholeDataset()
         {
             string[] texts = await Texts(ListReport(AllAggregates), Data());
 
-            Assert.That(texts, Is.EqualTo(ExpectedAllAggregates()));
+            var rows = new List<string>();
+            for (int q = 1; q <= 4; q++)
+            {
+                rows.AddRange(new[]
+                {
+                    "10", "2.5", "1", "4", "4", "4", "4", "1", "4",
+                    "False", "False",
+                    q.ToString(),
+                    (q * (q + 1) / 2).ToString(),
+                    q == 1 ? "-" : (q - 1).ToString(),
+                });
+            }
+            Assert.That(texts, Is.EqualTo(rows.ToArray()));
         }
     }
 }
