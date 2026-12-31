@@ -128,7 +128,8 @@ namespace Majorsilence.Reporting.Rdl
 			return ;
 		}
  
-		internal async Task RunPage(Pages pgs, Row row)
+		// place: run after a page break before the row, and before the row itself; see TableRows.RunPageRow.
+		internal async Task RunPage(Pages pgs, Row row, Func<Task> place = null)
 		{
 			if (this.Visibility != null && await Visibility.IsHidden(pgs.Report, row).ConfigureAwait(false))
 				return;
@@ -145,6 +146,8 @@ namespace Majorsilence.Reporting.Rdl
 
 			if (band != null && band.PageBreakAtStart && !pgs.CurrentPage.IsEmpty())
 				await RunPageNew(pgs, row).ConfigureAwait(false);
+			if (place != null)
+				await place().ConfigureAwait(false);
 
 			if (!repeated && KeepTogether() && !pgs.CurrentPage.IsEmpty())
 				await RunPageKeptTogether(pgs, row).ConfigureAwait(false);
@@ -356,10 +359,10 @@ namespace Majorsilence.Reporting.Rdl
 			return false;
 		}
 
-		/// <summary>Whether the row prints at the foot of the page (Rectangle.AtBottomOfPageOf).</summary>
-		internal bool AtBottomOfPage
+		/// <summary>Whether the row prints at the foot of the page, and with what (Rectangle.AtBottomOfPageOf).</summary>
+		internal FootOfPage AtBottomOfPage
 		{
-			get { Rectangle band = BandRectangle(); return band != null && band.AtBottomOfPage; }
+			get { return BandRectangle()?.AtBottomOfPage ?? FootOfPage.No; }
 		}
 
 		private bool KeepTogether()
