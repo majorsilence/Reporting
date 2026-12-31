@@ -1370,9 +1370,9 @@ namespace Majorsilence.Reporting.Rdl
             return FormatVbNumber(value, format, culture);
         }
 
-        /// <summary>VB FormatNumber.</summary>
-        static public string FormatNumber(object value) => FormatNumber(value, -1, -2, -2, -2);
-        static public string FormatNumber(object value, object digits) => FormatNumber(value, digits, -2, -2, -2);
+		/// <summary>VB FormatNumber.</summary>
+		static public string FormatNumber(object value) => FormatNumber(value, -1, System.Globalization.CultureInfo.CurrentCulture);
+		static public string FormatNumber(object value, object digits) => FormatNumber(value, digits, System.Globalization.CultureInfo.CurrentCulture);
         static public string FormatNumber(object value, object digits, object leadingDigits) => FormatNumber(value, digits, leadingDigits, -2, -2);
         static public string FormatNumber(object value, object digits, object leadingDigits, object useParens) => FormatNumber(value, digits, leadingDigits, useParens, -2);
         static public string FormatNumber(object value, object digits, object leadingDigits, object useParens, object groupDigits)
@@ -1380,9 +1380,9 @@ namespace Majorsilence.Reporting.Rdl
             return FormatNumberCore(value, digits, leadingDigits, useParens, groupDigits, percent: false);
         }
 
-        /// <summary>VB FormatPercent.</summary>
-        static public string FormatPercent(object value) => FormatPercent(value, -1, -2, -2, -2);
-        static public string FormatPercent(object value, object digits) => FormatPercent(value, digits, -2, -2, -2);
+		/// <summary>VB FormatPercent.</summary>
+		static public string FormatPercent(object value) => FormatPercent(value, -1, System.Globalization.CultureInfo.CurrentCulture);
+		static public string FormatPercent(object value, object digits) => FormatPercent(value, digits, System.Globalization.CultureInfo.CurrentCulture);
         static public string FormatPercent(object value, object digits, object leadingDigits) => FormatPercent(value, digits, leadingDigits, -2, -2);
         static public string FormatPercent(object value, object digits, object leadingDigits, object useParens) => FormatPercent(value, digits, leadingDigits, useParens, -2);
         static public string FormatPercent(object value, object digits, object leadingDigits, object useParens, object groupDigits)
