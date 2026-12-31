@@ -117,6 +117,7 @@ Another .NET program, or the same report on a server, runs such a report after r
 - **Connect to a database itself:** your server has to run the queries, as above. Shared data sources are not available.
 - **Run a report's `<Code>`** in a preview, unless it was compiled beforehand, or load its `<CodeModules>` assemblies. **Check
   Syntax** is hidden.
+- **Show Chinese, Japanese, Korean, Thai or Hindi text, or emoji:** it has no font for them and shows empty boxes.
 - **Sign PDFs, or encrypt them** with a certificate, or open encrypted reports.
 - **Save SVG with several pages, or HTML with pictures:** these are more than one file.
 - **Run from another site** than the page it is in.

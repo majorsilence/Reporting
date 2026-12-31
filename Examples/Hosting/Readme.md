@@ -37,6 +37,9 @@ In the browser, saving goes through the browser's file window or a download, pri
 print window, and a report's links open in a new tab (`http`, `https` and `mailto` only). SVG with several pages and HTML
 with pictures take more than one file and cannot be saved there. Encrypted reports cannot be opened: the browser has no AES.
 
+In an app of your own, register the barcodes and gauges your reports use, as `Shared/CustomReportItems.cs` does: publishing
+leaves out what is only found by name.
+
 To put the viewer in a web page you do not need to build it: the package
 [`Majorsilence.Reporting.BrowserViewer`](../../Majorsilence.Reporting.BrowserViewer/README.md) has the published app.
 `wwwroot/report-viewer.js` defines its element, `<majorsilence-report-viewer>`.
