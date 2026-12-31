@@ -69,7 +69,7 @@ namespace Majorsilence.Pdf
 
             // Explicit file path always wins.
 			FontSource? primarySource = style.StandardOnly
-				? null
+				? RegisteredFontForStandard(text, style)
 				: style.FontFilePath != null
 					? FontSource.FromPath(style.FontFilePath)
 					: _registry?.Resolve(style.FontFamily, style.IsBold, style.IsItalic);
@@ -1132,8 +1132,13 @@ namespace Majorsilence.Pdf
             if (string.IsNullOrEmpty(text)) return 0;
             style ??= TextStyle.Default;
 
-            if (style.StandardOnly)
-                return MeasureStandardFontWidth(EscapeWinAnsi(text), style);
+			if (style.StandardOnly)
+			{
+				var registered = RegisteredFontForStandard(text, style);
+				if (registered != null)
+					return WidthOf(_fontCache.GetOrLoad(registered), text, style.FontSize, style.Kerning, style.UnkernedCharacters);
+				return MeasureStandardFontWidth(EscapeWinAnsi(text), style);
+			}
 
             // Explicit TTF file
             if (style.FontFilePath != null)
@@ -1168,10 +1173,15 @@ namespace Majorsilence.Pdf
             return MeasureStandardFontWidth(EscapeWinAnsi(text), style);
         }
 
-        // Width of already-WinAnsi-escaped text using AFM tables.
-        private float MeasureStandardFontWidth(string escapedText, TextStyle style)
-        {
-            var widths = GetStandardFontWidths(style.FontFamily, style.IsBold, style.IsItalic);
+		// Width of already-WinAnsi-escaped text using AFM tables.
+		private float MeasureStandardFontWidth(string escapedText, TextStyle style)
+		{
+			string resolved = ResolveStandardName(style.FontFamily, style.IsBold, style.IsItalic);
+			string baseFamily = resolved.StartsWith("Helvetica", StringComparison.Ordinal) ? "Helvetica"
+				: resolved.StartsWith("Times", StringComparison.Ordinal) ? "Times-Roman"
+				: resolved.StartsWith("Courier", StringComparison.Ordinal) ? "Courier"
+				: resolved;
+			var widths = GetStandardFontWidths(baseFamily, style.IsBold, style.IsItalic);
             if (widths != null)
             {
                 float total = 0f;
@@ -1187,26 +1197,32 @@ namespace Majorsilence.Pdf
 
         // Returns per-character advance widths in 1/1000 em units for the named standard PDF font,
         // or null if the font name is not recognised.
-        private static int[]? GetStandardFontWidths(string family, bool bold, bool italic)
-        {
-            // Helvetica / Helvetica-Bold / Helvetica-Oblique / Helvetica-BoldOblique
-            if (family == "Helvetica" || family == "helvetica")
-                return bold ? HelveticaBoldWidths : HelveticaWidths;
+		private static int[]? GetStandardFontWidths(string family, bool bold, bool italic)
+		{
+			// Helvetica / Helvetica-Bold / Helvetica-Oblique / Helvetica-BoldOblique
+			if (family == "Helvetica" || family == "helvetica")
+				return bold ? HelveticaBoldWidths : HelveticaWidths;
 
-            // Times
-            if (family == "Times-Roman" || family == "Times")
-                return (bold && italic) ? TimesBoldItalicWidths
-                     : bold ? TimesBoldWidths
-                     : italic ? TimesItalicWidths
-                                        : TimesRomanWidths;
+			// Times
+			if (family == "Times-Roman" || family == "Times")
+				return (bold && italic) ? TimesBoldItalicWidths
+				     : bold ? TimesBoldWidths
+				     : italic ? TimesItalicWidths
+				                        : TimesRomanWidths;
 
-            // Courier is monospaced — every glyph is 600
-            if (family == "Courier" || family == "Courier-Bold"
-                || family == "Courier-Oblique" || family == "Courier-BoldOblique")
-                return CourierWidths;
+			// Courier is monospaced — every glyph is 600
+			if (family == "Courier" || family == "Courier-Bold"
+				|| family == "Courier-Oblique" || family == "Courier-BoldOblique")
+				return CourierWidths;
 
-            return null;
-        }
+			if (family == "Symbol")
+				return SymbolWidths;
+
+			if (family == "ZapfDingbats")
+				return ZapfDingbatsWidths;
+
+			return null;
+		}
 
         // AFM widths for WinAnsi positions 0-255 (missing/undefined positions use 278).
         // Source: Adobe Core 14 Fonts AFM files.
@@ -1320,8 +1336,57 @@ namespace Majorsilence.Pdf
             return w;
         }
 
-        private static readonly int[] CourierWidths = BuildCourierWidths();
-        private static int[] BuildCourierWidths()
+		private static readonly int[] CourierWidths = BuildCourierWidths();
+		private static readonly int[] SymbolWidths = BuildSymbolWidths();
+		private static readonly int[] ZapfDingbatsWidths = BuildZapfDingbatsWidths();
+
+		// Adobe Symbol AFM advances for the ASCII slots the encoding uses; other slots 600.
+		private static int[] BuildSymbolWidths()
+		{
+			var w = new int[256];
+			for (int i = 0; i < 256; i++) w[i] = 600;
+			Array.Copy(HelveticaWidths, 0, w, 0, HelveticaWidths.Length);
+			w[0xA0] = 750; // Euro
+			return w;
+		}
+
+		private static int[] BuildZapfDingbatsWidths()
+		{
+			var w = new int[256];
+			for (int i = 0; i < 256; i++) w[i] = 700;
+			return w;
+		}
+
+		// A standard Symbol or ZapfDingbats face has no WinAnsi code point for its picture glyphs.
+		// Where a host font registered under the same family name covers the text, keep that font
+		// for the run rather than throwing on the unmappable character.
+		private FontSource? RegisteredFontForStandard(string text, TextStyle style)
+		{
+			if (_registry == null)
+				return null;
+			var src = _registry.Resolve(style.FontFamily, style.IsBold, style.IsItalic);
+			if (src == null)
+				return null;
+			bool unmappable = false;
+			foreach (char c in text)
+				if (c > 0xFF && !Win1252Extras.ContainsKey(c))
+				{
+					unmappable = true;
+					break;
+				}
+			if (!unmappable)
+				return null;
+			try
+			{
+				return CoversText(_fontCache.GetOrLoad(src), text) ? src : null;
+			}
+			catch
+			{
+				return null;
+			}
+		}
+
+		private static int[] BuildCourierWidths()
         {
             var w = new int[256];
             for (int i = 0; i < 256; i++) w[i] = 600; // monospaced

@@ -514,11 +514,40 @@ namespace Majorsilence.Reporting.Rdl
                     g.TranslateTransform(-cx, -cy);
                 }
                 drawBrush = new Draw2.SolidBrush(si.Color);
-                if (pt.NoClip)   // request not to clip text
+                bool drewLines = false;
+                if (si.WritingMode == WritingModeEnum.lr_tb && !pt.NoClip)
+                {
+                    float pointsPerUnitX = 72f / DpiX;
+                    float pointsPerUnitY = 72f / DpiY;
+                    float wrapPoints = pt.NoWrap ? 0f : (r2.Width * pointsPerUnitX) - pt.WrapInset;
+                    var lines = TextLineLayout.Lines(pt.Text, wrapPoints, si, g, drawFont, pt.NoWrap,
+                        this.r?.ReportDefinition?.Kerning ?? false, this.r?.ReportDefinition?.UnkernedCharacters, pointsPerUnitX);
+                    if (lines.Count > 1)
+                    {
+                        float pitch = TextLineLayout.PitchPoints(si) / pointsPerUnitY;
+                        float total = lines.Count * pitch;
+                        float top = r2.Top;
+                        if (si.VerticalAlign == VerticalAlignEnum.Middle)
+                            top += Math.Max(0f, (r2.Height - total) / 2f);
+                        else if (si.VerticalAlign == VerticalAlignEnum.Bottom)
+                            top += Math.Max(0f, r2.Height - total);
+                        drawFormat.LineAlignment = Draw2.StringAlignment.Near;
+                        for (int i = 0; i < lines.Count; i++)
+                        {
+                            float y = top + i * pitch;
+                            if (y >= r2.Bottom)
+                                break;
+                            g.DrawString(lines[i], drawFont, drawBrush,
+                                new System.Drawing.RectangleF(r2.Left, y, r2.Width, r2.Bottom - y), drawFormat);
+                        }
+                        drewLines = true;
+                    }
+                }
+                if (!drewLines && pt.NoClip)   // request not to clip text
                 {
                     g.DrawString(pt.Text, drawFont, drawBrush, new System.Drawing.PointF(r.Left, r.Top), drawFormat);
                 }
-                else
+                else if (!drewLines)
                 {
                     g.DrawString(pt.Text, drawFont, drawBrush, r2, drawFormat);
                 }

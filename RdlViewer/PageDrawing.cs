@@ -1603,7 +1603,36 @@ namespace Majorsilence.Reporting.RdlViewer
                     g.TranslateTransform(-cx, -cy);
                 }
                 drawBrush = new SolidBrush(ToSysColor(si.Color));
-                if (si.TextAlign == TextAlignEnum.Justified)
+                bool drewLines = false;
+                if (si.WritingMode == WritingModeEnum.lr_tb && !pt.NoClip)
+                {
+                    float pointsPerUnitX = g.PageUnit == GraphicsUnit.Pixel ? 72f / g.DpiX : 1f;
+                    float pointsPerUnitY = g.PageUnit == GraphicsUnit.Pixel ? 72f / g.DpiY : 1f;
+                    float wrapPoints = pt.NoWrap ? 0f : (r2.Width * pointsPerUnitX) - pt.WrapInset;
+                    var lines = TextLineLayout.Lines(pt.Text, wrapPoints, si, g, drawFont, pt.NoWrap,
+                        false, (string) null, pointsPerUnitX);
+                    if (lines.Count > 1)
+                    {
+                        float pitch = TextLineLayout.PitchPoints(si) / pointsPerUnitY;
+                        float total = lines.Count * pitch;
+                        float top = r2.Top;
+                        if (si.VerticalAlign == VerticalAlignEnum.Middle)
+                            top += Math.Max(0f, (r2.Height - total) / 2f);
+                        else if (si.VerticalAlign == VerticalAlignEnum.Bottom)
+                            top += Math.Max(0f, r2.Height - total);
+                        drawFormat.LineAlignment = StringAlignment.Near;
+                        for (int i = 0; i < lines.Count; i++)
+                        {
+                            float y = top + i * pitch;
+                            if (y >= r2.Bottom)
+                                break;
+                            g.DrawString(lines[i], drawFont, drawBrush,
+                                new RectangleF(r2.Left, y, r2.Width, r2.Bottom - y), drawFormat);
+                        }
+                        drewLines = true;
+                    }
+                }
+                if (!drewLines && si.TextAlign == TextAlignEnum.Justified)
                 {
                     // RdlEngine's own GraphicsExtended.DrawStringJustified helper is typed
                     // against System.Drawing/Majorsilence.Drawing (RdlEngine's own DRAWINGCOMPAT
@@ -1612,13 +1641,13 @@ namespace Majorsilence.Reporting.RdlViewer
                     // across the line width by stretching the inter-word gaps, one line at a time.
                     DrawStringJustified(g, pt.Text, drawFont, drawBrush, r2);
                 }
-                else if (pt.NoClip)	// request not to clip text
+                else if (!drewLines && pt.NoClip)	// request not to clip text
                 {
                     g.DrawString(pt.Text, drawFont, drawBrush, new PointF(r.Left, r.Top), drawFormat);
                     HighlightString(g, pt, new RectangleF(r.Left, r.Top, float.MaxValue, float.MaxValue),
                         drawFont, drawFormat);
                 }
-                else
+                else if (!drewLines)
                 {
                     g.DrawString(pt.Text, drawFont, drawBrush, r2, drawFormat);
                     HighlightString(g, pt, r2, drawFont, drawFormat);

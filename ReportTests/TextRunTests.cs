@@ -1,5 +1,6 @@
 #if NET8_0_OR_GREATER
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -314,14 +315,121 @@ namespace ReportTests
         public async Task ExpressionWeightAndFormat_AreEvaluatedInRichText()
         {
             string paragraphs = "<Paragraph><LeftIndent>10pt</LeftIndent><TextRuns>" +
-                Run("=Fields!Qty.Value", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><Format>=\"0.00\"</Format><FontWeight>=\"Bold\"</FontWeight>") +
+                Run("=Fields!Qty.Value", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><Format>=\"0.00\"</Format><FontWeight>Normal</FontWeight>") +
                 Run("=Fields!Name.Value", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>=\"Bold\"</FontWeight>") +
                 "</TextRuns></Paragraph>";
             var page = (await Pdf(Report(Textbox("A", paragraphs)), "ExpressionStyle", "Zed", 12)).Single();
             var words = page.GetWords().Select(w => w.Text).ToArray();
             Assert.That(words, Does.Contain("12.00Zed"));
-            Assert.That(page.Letters.Where(l => l.Value == "1").All(l => l.FontName.Contains("Bold")), Is.True);
+            Assert.That(page.Letters.Where(l => l.Value == "1").All(l => !l.FontName.Contains("Bold")), Is.True);
             Assert.That(page.Letters.Where(l => l.Value == "Z").All(l => l.FontName.Contains("Bold")), Is.True);
+        }
+
+        [Test]
+        public async Task SemiBoldExpressionWeight_IsApplied()
+        {
+            string paragraphs = "<Paragraph><TextRuns>" +
+                Run("First", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("=Fields!Name.Value", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>=\"SemiBold\"</FontWeight>") +
+                "</TextRuns></Paragraph>";
+            var page = (await Pdf(Report(Textbox("A", paragraphs)), "SemiBold", "Semi", 1)).Single();
+            Assert.That(page.Letters.Where(l => l.Value == "S").All(l => l.FontName.Contains("Bold")), Is.True);
+        }
+
+        [Test]
+        public async Task FractionalRunFontSize_IsReadInvariant()
+        {
+            string paragraphs = "<Paragraph><TextRuns>" +
+                Run("Normal", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("Small", "<FontFamily>Arial</FontFamily><FontSize>8.25pt</FontSize>") +
+                "</TextRuns></Paragraph>";
+            var previous = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+                var page = (await Pdf(Report(Textbox("A", paragraphs)), "FractionalSize")).Single();
+                Assert.That(page.Letters.Where(l => l.Value == "S").Select(l => l.PointSize), Has.All.EqualTo(8.25).Within(0.1));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previous;
+            }
+        }
+
+        [Test]
+        public async Task ExpressionHtmlRun_IsSanitizedInHtmlOutput()
+        {
+            string paragraphs = "<Paragraph><TextRuns>" +
+                Run("Safe", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("=Fields!Name.Value", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>", "<MarkupType>HTML</MarkupType>") +
+                "</TextRuns></Paragraph>";
+            string box = $"<Textbox Name=\"A\"><CanGrow>true</CanGrow><Paragraphs>{paragraphs}</Paragraphs><Top>0cm</Top><Left>0cm</Left><Height>0.6cm</Height><Width>14cm</Width><Style /></Textbox>";
+            using var ms = new MemoryStreamGen();
+            using (var report = await Parse(Report(box), "<b>Bold</b><img src=x onerror=alert(1)>"))
+                await report.RunRender(ms, OutputPresentationType.HTML);
+            string html = ms.GetText();
+            Assert.That(html, Does.Contain("Bold"));
+            Assert.That(html, Does.Not.Contain("onerror"));
+            Assert.That(html, Does.Not.Contain("<img"));
+        }
+
+        [Test]
+        public async Task ExpressionFontWeight_IsMappedAndNotInjected()
+        {
+            string paragraphs = "<Paragraph><TextRuns>" +
+                Run("First", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize>") +
+                Run("Weighted", "<FontFamily>Arial</FontFamily><FontSize>10pt</FontSize><FontWeight>=Fields!Name.Value</FontWeight>") +
+                "</TextRuns></Paragraph>";
+            using var ms = new MemoryStreamGen();
+            using (var report = await Parse(Report(Textbox("A", paragraphs)), "\"><img src=x onerror=alert(1)>"))
+                await report.RunRender(ms, OutputPresentationType.HTML);
+            string html = ms.GetText();
+            Assert.That(html, Does.Not.Contain("onerror"));
+            Assert.That(html, Does.Not.Contain("<img"));
+        }
+
+        [Test]
+        public async Task SingleHtmlMarkupRun_IsSanitizedInHtmlOutput()
+        {
+            string box = "<Textbox Name=\"A\"><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>&lt;b&gt;Bold&lt;/b&gt;&lt;img src=x onerror=alert(1)&gt;</Value><MarkupType>HTML</MarkupType><Style /></TextRun></TextRuns></Paragraph></Paragraphs><Top>0cm</Top><Left>0cm</Left><Height>0.6cm</Height><Width>14cm</Width><Style /></Textbox>";
+            using var ms = new MemoryStreamGen();
+            using (var report = await Parse(Report(box)))
+                await report.RunRender(ms, OutputPresentationType.HTML);
+            string html = ms.GetText();
+            Assert.That(html, Does.Contain("Bold"));
+            Assert.That(html, Does.Not.Contain("onerror"));
+            Assert.That(html, Does.Not.Contain("<img"));
+        }
+
+        [Test]
+        public async Task ListLevel_IndentsNestedListAndNoneParagraphs()
+        {
+            string paragraphs =
+                "<Paragraph><TextRuns>" + Run("One") + "</TextRuns><ListStyle>Bulleted</ListStyle><ListLevel>1</ListLevel><Style /></Paragraph>" +
+                "<Paragraph><TextRuns>" + Run("Two") + "</TextRuns><ListStyle>Bulleted</ListStyle><ListLevel>2</ListLevel><Style /></Paragraph>" +
+                "<Paragraph><TextRuns>" + Run("PlainOne") + "</TextRuns><ListStyle>None</ListStyle><ListLevel>1</ListLevel><Style /></Paragraph>" +
+                "<Paragraph><TextRuns>" + Run("PlainTwo") + "</TextRuns><ListStyle>None</ListStyle><ListLevel>2</ListLevel><Style /></Paragraph>";
+            using var report = await Parse(Report(Textbox("A", paragraphs)));
+            var pages = await report.BuildPages();
+            var html = pages.Cast<Majorsilence.Reporting.Rdl.Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await html.Build(pages.G);
+            var runs = html.Cast<PageItem>().OfType<PageText>().Skip(1).ToArray();
+            float X(string text) => runs.First(r => r.Text.Contains(text)).X;
+            Assert.That(X("Two"), Is.GreaterThan(X("One")));
+            Assert.That(X("PlainTwo"), Is.GreaterThan(X("PlainOne")));
+        }
+
+        [Test]
+        public async Task ListWithLineHeight_FirstItemStartsAtTheTop()
+        {
+            string paragraphs = "<Paragraph><TextRuns>" + Run("Item") + "</TextRuns><ListStyle>Bulleted</ListStyle><ListLevel>1</ListLevel><Style><LineHeight>12pt</LineHeight></Style></Paragraph>";
+            string box = $"<Textbox Name=\"A\"><CanGrow>true</CanGrow><Paragraphs>{paragraphs}</Paragraphs><Top>0cm</Top><Left>0cm</Left><Height>0.6cm</Height><Width>14cm</Width><Style /></Textbox>";
+            using var report = await Parse(Report(box));
+            var pages = await report.BuildPages();
+            var html = pages.Cast<Majorsilence.Reporting.Rdl.Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await html.Build(pages.G);
+            var marker = html.Cast<PageItem>().OfType<PageText>().Skip(1).First();
+            Assert.That(marker.Y, Is.EqualTo(html.Y).Within(0.1f));
         }
 
         [Test]

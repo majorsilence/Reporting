@@ -1,5 +1,7 @@
 #if NET8_0_OR_GREATER
+using System;
 using System.Data;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Majorsilence.Reporting.Rdl;
@@ -50,6 +52,35 @@ namespace ReportTests
         {
             Assert.That(await Runs("&lt;font size='4'&gt;123456&lt;/font&gt; &lt;b&gt;bold&lt;/b&gt;"),
                 Is.EqualTo(new[] { "123456", "bold" }));
+        }
+
+        [Test]
+        public async Task AnHtmlMarkupRun_DoesNotFetchImages()
+        {
+            string image = Path.Combine(Path.GetTempPath(), "reporttests-" + Guid.NewGuid().ToString("N") + ".png");
+            // A 1x1 transparent PNG.
+            File.WriteAllBytes(image, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+X1I7AAAAAElFTkSuQmCC"));
+            try
+            {
+                RdlEngineConfig.RdlEngineConfigInit();
+                string src = new Uri(image).AbsoluteUri;
+                using var report = await new RDLParser(Rdl(System.Security.SecurityElement.Escape($"<img src=\"{src}\">Text"))) { SkipDatabaseSchemaValidation = true }.Parse();
+                var data = new DataTable();
+                data.Columns.Add("Name", typeof(string));
+                data.Rows.Add("a");
+                await report.DataSets["Data"].SetData(data);
+                await report.RunGetData(null);
+                var pages = await report.BuildPages();
+                var html = pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+                await html.Build(pages.G);
+
+                Assert.That(html.Cast<PageItem>().OfType<PageImage>().Count(), Is.EqualTo(0));
+                Assert.That(html.Cast<PageItem>().OfType<PageText>().Any(t => t.Text.Contains("Text")), Is.True);
+            }
+            finally
+            {
+                File.Delete(image);
+            }
         }
 
         [Test]

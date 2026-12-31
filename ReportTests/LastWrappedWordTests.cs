@@ -22,8 +22,8 @@ namespace ReportTests
         [SetUp]
         public void Prepare() => RdlEngineConfig.RdlEngineConfigInit();
 
-        private static string Rdl(string textbox) => $@"<?xml version=""1.0"" encoding=""utf-8""?>
-<Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
+        private static string Rdl(string textbox, string year = "2010") => $@"<?xml version=""1.0"" encoding=""utf-8""?>
+<Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/{year}/01/reportdefinition"">
   <PageWidth>8.5in</PageWidth>
   <PageHeight>11in</PageHeight>
   <LeftMargin>0.5in</LeftMargin>
@@ -96,6 +96,19 @@ namespace ReportTests
                 Assert.That(last.StartBaseLine.Y, Is.LessThan(first.StartBaseLine.Y), "Shirt is on the next line");
                 Assert.That(below.StartBaseLine.Y, Is.LessThan(last.StartBaseLine.Y), "the box below is not moved");
             });
+        }
+
+        [Test]
+        public async Task OmittedCanGrow_InA2005Report_StillClipsTheWrappedLastWord()
+        {
+            string rdl = Rdl(
+                Box("A", "0.25in", "", "Blue Midi Shirt") +
+                Box("B", "0.5in", "", "Example"), "2005");
+
+            var (_, words) = await Render(rdl);
+
+            Assert.That(words, Does.Contain("Blue").And.Contain("Midi").And.Not.Contain("Shirt"));
+            Assert.That(words, Does.Contain("Example"));
         }
 
         [Test]

@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Text;
 using System.Threading.Tasks;
 using Majorsilence.Reporting.Rdl;
 
@@ -153,5 +156,362 @@ namespace Majorsilence.Reporting.Rdl
 			}
 			return sb.ToString();
 		}
+
+		private static readonly HashSet<string> SafeTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+		{
+			"b", "strong", "i", "cite", "var", "em", "code", "samp", "kbd", "big", "small",
+			"br", "p", "div", "span", "font", "a", "ul", "ol", "li", "hr"
+		};
+
+		private static readonly HashSet<string> SafeCssProperties = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+		{
+			"color", "background-color", "font-family", "font-size", "font-style", "font-weight",
+			"text-decoration", "line-height", "text-align", "margin-left", "margin-right",
+			"margin-top", "margin-bottom", "text-indent"
+		};
+
+		/// <summary>
+		/// Reduces an HTML-marked run to the small HTML subset the report accepts, so field data
+		/// cannot close an attribute or introduce a script or an image fetch. Text outside the
+		/// allowed tags is kept; an unsupported tag is dropped and a dangerous element and its
+		/// contents are dropped.
+		/// </summary>
+		internal static string Sanitize(string value)
+		{
+			if (string.IsNullOrEmpty(value))
+				return string.Empty;
+			var sb = new StringBuilder(value.Length);
+			int i = 0;
+			while (i < value.Length)
+			{
+				char c = value[i];
+				if (c != '<')
+				{
+					sb.Append(c);
+					i++;
+					continue;
+				}
+				if (i + 3 < value.Length && value[i + 1] == '!' && value[i + 2] == '-' && value[i + 3] == '-')
+				{
+					int commentEnd = value.IndexOf("-->", i + 4, StringComparison.Ordinal);
+					i = commentEnd < 0 ? value.Length : commentEnd + 3;
+					continue;
+				}
+				bool closing = i + 1 < value.Length && value[i + 1] == '/';
+				int p = i + (closing ? 2 : 1);
+				int nameStart = p;
+				while (p < value.Length && (char.IsLetterOrDigit(value[p]) || value[p] == '-' || value[p] == ':'))
+					p++;
+				string name = value.Substring(nameStart, p - nameStart).ToLowerInvariant();
+				if (name.Length == 0)
+				{
+					sb.Append("&lt;");
+					i++;
+					continue;
+				}
+				int j = p;
+				char quote = '\0';
+				while (j < value.Length)
+				{
+					char q = value[j];
+					if (quote != '\0')
+					{
+						if (q == quote)
+							quote = '\0';
+					}
+					else if (q == '"' || q == '\'')
+						quote = q;
+					else if (q == '>')
+						break;
+					j++;
+				}
+				if (j >= value.Length)
+				{
+					sb.Append("&lt;");
+					i++;
+					continue;
+				}
+				string attributes = value.Substring(p, j - p).Trim();
+				bool selfClose = attributes.EndsWith("/", StringComparison.Ordinal);
+				if (selfClose)
+					attributes = attributes.Substring(0, attributes.Length - 1).TrimEnd();
+				i = j + 1;
+				if (name == "script" || name == "style")
+				{
+					if (!closing)
+					{
+						int endTag = value.IndexOf("</" + name, i, StringComparison.OrdinalIgnoreCase);
+						if (endTag < 0)
+							i = value.Length;
+						else
+						{
+							int end = value.IndexOf('>', endTag);
+							i = end < 0 ? value.Length : end + 1;
+						}
+					}
+					continue;
+				}
+				if (!SafeTags.Contains(name))
+					continue;
+				if (closing)
+				{
+					sb.Append("</").Append(name).Append('>');
+					continue;
+				}
+				sb.Append('<').Append(name).Append(SafeAttributes(name, attributes));
+				if (selfClose || name == "br" || name == "hr")
+					sb.Append('/');
+				sb.Append('>');
+			}
+			return sb.ToString();
+		}
+
+		private static string SafeAttributes(string tag, string attributes)
+		{
+			var sb = new StringBuilder();
+			int k = 0;
+			while (k < attributes.Length)
+			{
+				while (k < attributes.Length && char.IsWhiteSpace(attributes[k]))
+					k++;
+				if (k >= attributes.Length)
+					break;
+				int start = k;
+				while (k < attributes.Length && !char.IsWhiteSpace(attributes[k]) && attributes[k] != '=')
+					k++;
+				string name = attributes.Substring(start, k - start).ToLowerInvariant();
+				while (k < attributes.Length && char.IsWhiteSpace(attributes[k]))
+					k++;
+				string value = null;
+				if (k < attributes.Length && attributes[k] == '=')
+				{
+					k++;
+					while (k < attributes.Length && char.IsWhiteSpace(attributes[k]))
+						k++;
+					if (k < attributes.Length && (attributes[k] == '"' || attributes[k] == '\''))
+					{
+						char q = attributes[k++];
+						int vs = k;
+						while (k < attributes.Length && attributes[k] != q)
+							k++;
+						value = attributes.Substring(vs, k - vs);
+						if (k < attributes.Length)
+							k++;
+					}
+					else
+					{
+						int vs = k;
+						while (k < attributes.Length && !char.IsWhiteSpace(attributes[k]))
+							k++;
+						value = attributes.Substring(vs, k - vs);
+					}
+				}
+				if (name.Length == 0 || value == null || value.Length == 0)
+					continue;
+				if (name == "style")
+				{
+					string css = SafeStyle(value);
+					if (css.Length > 0)
+						sb.Append(" style=\"").Append(WebUtility.HtmlEncode(css)).Append('"');
+				}
+				else if (tag == "a" && name == "href")
+				{
+					if (SafeUrl(value))
+						sb.Append(" href=\"").Append(WebUtility.HtmlEncode(value.Trim())).Append('"');
+				}
+				else if (tag == "font" && (name == "color" || name == "face" || name == "size"))
+					if (SafeValueChars(value))
+						sb.Append(' ').Append(name).Append("=\"").Append(WebUtility.HtmlEncode(value.Trim())).Append('"');
+				else if ((tag == "p" || tag == "div") && name == "align")
+				{
+					string a = value.Trim().ToLowerInvariant();
+					if (a == "left" || a == "center" || a == "right" || a == "justify")
+						sb.Append(" align=\"").Append(a).Append('"');
+				}
+			}
+			return sb.ToString();
+		}
+
+		private static string SafeStyle(string style)
+		{
+			var sb = new StringBuilder();
+			foreach (string item in style.Split(';'))
+			{
+				int colon = item.IndexOf(':');
+				if (colon <= 0)
+					continue;
+				string property = item.Substring(0, colon).Trim().ToLowerInvariant();
+				string value = item.Substring(colon + 1).Trim();
+				if (!SafeCssProperties.Contains(property) || value.Length == 0 || !SafeValueChars(value))
+					continue;
+				if (sb.Length > 0)
+					sb.Append(';');
+				sb.Append(property).Append(':').Append(value);
+			}
+			return sb.ToString();
+		}
+
+		private static bool SafeValueChars(string value)
+		{
+			for (int i = 0; i < value.Length; i++)
+			{
+				char c = value[i];
+				if (char.IsLetterOrDigit(c) || c == ' ' || c == '#' || c == '.' || c == ',' || c == '%' ||
+					c == '-' || c == '+' || c == '/' || c == '\'' || c == '"' || c == ':' || c == '_')
+					continue;
+				return false;
+			}
+			return true;
+		}
+
+		private static bool SafeUrl(string value)
+		{
+			string url = value.Trim();
+			if (url.Length == 0)
+				return false;
+			for (int i = 0; i < url.Length; i++)
+				if (char.IsControl(url[i]))
+					return false;
+			string lower = url.ToLowerInvariant();
+			if (lower.StartsWith("http://", StringComparison.Ordinal) || lower.StartsWith("https://", StringComparison.Ordinal) ||
+				lower.StartsWith("mailto:", StringComparison.Ordinal) || lower.StartsWith("ftp:", StringComparison.Ordinal) ||
+				lower.StartsWith("tel:", StringComparison.Ordinal) || lower.StartsWith("/", StringComparison.Ordinal) ||
+				lower.StartsWith("#", StringComparison.Ordinal) || lower.StartsWith("./", StringComparison.Ordinal) ||
+				lower.StartsWith("../", StringComparison.Ordinal))
+				return true;
+			int colon = lower.IndexOf(':');
+			int slash = lower.IndexOf('/');
+			int query = lower.IndexOf('?');
+			int first = slash < 0 ? query : slash;
+			return colon < 0 || (first >= 0 && first < colon);
+		}
+	}
+
+	/// <summary>Maps an evaluated RDL font weight to a safe CSS value for the HTML style attribute.</summary>
+	[Serializable]
+	internal class FunctionCssFontWeight : IExpr
+	{
+		private readonly IExpr _arg;
+
+		public FunctionCssFontWeight(IExpr arg)
+		{
+			_arg = arg;
+		}
+
+		public TypeCode GetTypeCode() => TypeCode.String;
+
+		public Task<bool> IsConstant() => Task.FromResult(false);
+
+		public Task<IExpr> ConstantOptimization() => Task.FromResult<IExpr>(this);
+
+		public async Task<object> Evaluate(Report rpt, Row row) => await EvaluateString(rpt, row).ConfigureAwait(false);
+
+		public async Task<double> EvaluateDouble(Report rpt, Row row) => Convert.ToDouble(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		public async Task<decimal> EvaluateDecimal(Report rpt, Row row) => Convert.ToDecimal(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		public async Task<int> EvaluateInt32(Report rpt, Row row) => Convert.ToInt32(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		public async Task<string> EvaluateString(Report rpt, Row row) => Map(await _arg.EvaluateString(rpt, row).ConfigureAwait(false));
+
+		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row) => Convert.ToDateTime(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		public async Task<bool> EvaluateBoolean(Report rpt, Row row) => Convert.ToBoolean(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		internal static string Map(string value)
+		{
+			switch ((value ?? string.Empty).Trim().ToLowerInvariant())
+			{
+				case "thin": return "100";
+				case "extralight":
+				case "ultralight": return "200";
+				case "light": return "300";
+				case "normal": return "normal";
+				case "medium": return "500";
+				case "semibold":
+				case "demibold": return "600";
+				case "bold": return "bold";
+				case "extrabold":
+				case "ultrabold": return "800";
+				case "heavy":
+				case "black": return "900";
+				case "bolder": return "bolder";
+				case "lighter": return "lighter";
+				case "100":
+				case "200":
+				case "300":
+				case "400":
+				case "500":
+				case "600":
+				case "700":
+				case "800":
+				case "900": return value.Trim();
+				default: return "normal";
+			}
+		}
+	}
+
+	/// <summary>
+	/// Evaluates the pieces of a rich-text HtmlValue once each, in order, escaping plain runs and
+	/// sanitising HTML-marked runs. Mode letters: m is trusted markup (spans, CSS), p is a plain
+	/// run, r is an HTML-marked run, b is trusted markup that starts a new line.
+	/// </summary>
+	[Serializable]
+	internal class FunctionHtmlMarkup : IExpr
+	{
+		private readonly IExpr[] _args;
+
+		public FunctionHtmlMarkup(IExpr[] args)
+		{
+			_args = args;
+		}
+
+		public TypeCode GetTypeCode() => TypeCode.String;
+
+		public Task<bool> IsConstant() => Task.FromResult(false);
+
+		public Task<IExpr> ConstantOptimization() => Task.FromResult<IExpr>(this);
+
+		public async Task<object> Evaluate(Report rpt, Row row) => await EvaluateString(rpt, row).ConfigureAwait(false);
+
+		public async Task<double> EvaluateDouble(Report rpt, Row row) => Convert.ToDouble(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		public async Task<decimal> EvaluateDecimal(Report rpt, Row row) => Convert.ToDecimal(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		public async Task<int> EvaluateInt32(Report rpt, Row row) => Convert.ToInt32(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		public async Task<string> EvaluateString(Report rpt, Row row)
+		{
+			var sb = new StringBuilder();
+			bool atLineStart = true;
+			for (int i = 0; i + 1 < _args.Length; i += 2)
+			{
+				string mode = await _args[i].EvaluateString(rpt, row).ConfigureAwait(false);
+				string value = await _args[i + 1].EvaluateString(rpt, row).ConfigureAwait(false) ?? string.Empty;
+				switch (mode)
+				{
+					case "p":
+						sb.Append(FunctionHtmlEncode.EscapePlain(value, atLineStart));
+						atLineStart = string.IsNullOrEmpty(value) || value.EndsWith("\n", StringComparison.Ordinal) || value.EndsWith("\r", StringComparison.Ordinal);
+						break;
+					case "r":
+						sb.Append(FunctionHtmlEncode.Sanitize(value));
+						atLineStart = true;
+						break;
+					case "b":
+						sb.Append(value);
+						atLineStart = true;
+						break;
+					default:
+						sb.Append(value);
+						break;
+				}
+			}
+			return sb.ToString();
+		}
+
+		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row) => Convert.ToDateTime(await EvaluateString(rpt, row).ConfigureAwait(false));
+
+		public async Task<bool> EvaluateBoolean(Report rpt, Row row) => Convert.ToBoolean(await EvaluateString(rpt, row).ConfigureAwait(false));
 	}
 }

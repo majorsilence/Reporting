@@ -25,7 +25,9 @@ namespace Majorsilence.Reporting.Rdl
 							// This can be a constant expression for constant labels.
 		bool _CanGrow;		// Indicates the Textbox size can
 							// increase to accommodate the contents
-		bool _CanGrowSpecified;	// whether the report gave CanGrow; omitted ones draw their wrapped lines
+		bool _CanGrowSpecified;	// whether the report gave CanGrow; omitted ones in converted reports draw their wrapped lines
+		bool _HtmlNoImages;	// the normalizer routed an HTML-marked run here; SSRS HTML has no images
+		bool _HtmlMarkupRun;	// a single HTML-marked run converted to Format=html, whose value is sanitized
 		bool _CanShrink;	// Indicates the Textbox size can
 							// decrease to match the contents
 		string _HideDuplicates;	// Indicates the item should be hidden
@@ -129,6 +131,8 @@ namespace Majorsilence.Reporting.Rdl
 			// a value of one line is drawn in one piece, at its font's own advances.
 			_PlacedByStretch = OwnerReport.StretchKerningUnits > 0 && IsAsked(Custom, "PlacedByStretch");
 			_TabStopPoints = TabStopIntervalOf(r, Custom);
+			_HtmlNoImages = CustomFlag(Custom, "NoHtmlImages");
+			_HtmlMarkupRun = CustomFlag(Custom, "HtmlMarkupRun");
 			ReadLineBreaks(r);
 
 			if (_Value == null)
@@ -250,6 +254,8 @@ namespace Majorsilence.Reporting.Rdl
 			pth.UnkernedCharacters = OwnerReport.UnkernedCharacters;
 			pth.AdvanceUnitsPerInch = OwnerReport.AdvanceUnitsPerInch;
 			pth.StretchKerningUnits = OwnerReport.StretchKerningUnits;
+			pth.NoImageFetch = _HtmlNoImages;
+			pth.AllowOverflow = !_CanGrowSpecified && OwnerReport.Rdl2008OrLater;
 		}
 
 		// Wide enough that a text BreakLines has broken is never broken again.
@@ -409,6 +415,8 @@ namespace Majorsilence.Reporting.Rdl
 			PageText pt;
 			PageTextHtml pth=null;
 			bool html = _HtmlValue != null || (TryIsHtml(out bool pageIsHtml) ? pageIsHtml : await IsHtml(r, row).ConfigureAwait(false));
+			if (html && _HtmlMarkupRun && t != null)
+				t = FunctionHtmlEncode.Sanitize(t);
 			if (!html && t != null)
 				t = LineBreaksAsLineFeeds(t);
 			string drawn = t;
@@ -440,7 +448,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (pt.SI.BackgroundImage != null)
 				pt.SI.BackgroundImage.H = pt.H;		//   and in the background image
 			pt.CanGrow = this.CanGrow;
-			pt.AllowOverflow = !_CanGrowSpecified;
+			pt.AllowOverflow = !_CanGrowSpecified && OwnerReport.Rdl2008OrLater;
 			// A box that may not grow keeps its text to its own width. Not a table or matrix
 			// cell: its width is its column's rather than one chosen for the text, and a table
 			// laid out in narrow columns relies on a cell's text running on over the empty cells
@@ -917,6 +925,8 @@ namespace Majorsilence.Reporting.Rdl
 				return false;
 			if (!TryIsHtml(out bool isHtml))
 				return false;
+			if (isHtml && _HtmlMarkupRun && t != null)
+				t = FunctionHtmlEncode.Sanitize(t);
 			return !(isHtml && t != null && t.Contains("<expr>"));   // dynamic expressions take the async path
 		}
 
@@ -949,6 +959,8 @@ namespace Majorsilence.Reporting.Rdl
                 }
                 t = sb.ToString();
             }
+			if (t != null && _HtmlMarkupRun && await IsHtml(rpt, row).ConfigureAwait(false))
+				t = FunctionHtmlEncode.Sanitize(t);
 			return t;
 		}
 
@@ -996,6 +1008,8 @@ namespace Majorsilence.Reporting.Rdl
 					string htmlText = _HtmlValue != null
 						? await RunHtmlTextAsync(rpt, row).ConfigureAwait(false)
 						: (o == null ? "" : o.ToString());
+					if (_HtmlValue == null && _HtmlMarkupRun)
+						htmlText = FunctionHtmlEncode.Sanitize(htmlText);
 					pth = new PageTextHtml(htmlText);
 					await SetPagePositionAndStyle(rpt, pth, row).ConfigureAwait(false);
 				}

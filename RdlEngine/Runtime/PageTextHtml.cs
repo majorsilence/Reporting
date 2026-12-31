@@ -28,6 +28,7 @@ namespace Majorsilence.Reporting.Rdl
 		float _blockLeft, _blockRight;	// the margins of the division being laid out, inside that width
 		float _textLeft;				// where that width starts
 		int _firstLineEnd;				// where the first line's items end in _items; 0 until it is laid out
+		float _lineLeft;				// the current line's left inset (block or list)
 		public PageTextHtml(string t) : base(t)
 		{
 		}
@@ -53,6 +54,9 @@ namespace Majorsilence.Reporting.Rdl
 
 		/// <summary>How its lines break by the report's own widths, where the box asks for that; null otherwise.</summary>
 		internal HtmlLineBreaks LineBreaks { get; set; }
+
+		/// <summary>True for an HTML-marked run converted from RDL 2008+: do not fetch image sources.</summary>
+		internal bool NoImageFetch { get; set; }
 
 		/// <summary>
 		/// Reset will force a recalculation of the embedded PageItems;
@@ -177,7 +181,9 @@ namespace Majorsilence.Reporting.Rdl
 			float lineLeft = 0;
 			float blockAfter = 0;
 			float listBlockAfter = 0;
-			bool listItemStylePushed = false;
+			var listItemStyles = new Stack<(int depth, bool pushed, float prevLineLeft)>();
+			int listDepth = 0;
+			_lineLeft = _blockLeft;
 			_blockLeft = _blockRight = 0;
 			foreach (string token in tokens)
 			{
@@ -390,6 +396,7 @@ namespace Majorsilence.Reporting.Rdl
 							blockAfter = 0;
 							blockLeft = blockRight = _blockLeft = _blockRight = 0;
 							lineLeft = 0;
+							_lineLeft = 0;
 							xPos = lineXPos = 0;
 						}
 						else
@@ -405,6 +412,7 @@ namespace Majorsilence.Reporting.Rdl
 							_blockLeft = blockLeft = StylePoints(blockStyle, "margin-left");
 							_blockRight = blockRight = StylePoints(blockStyle, "margin-right");
 							lineLeft = blockLeft;
+							_lineLeft = lineLeft;
 							xPos = lineXPos = Math.Max(0, blockLeft + StylePoints(blockStyle, "text-indent"));
 						}
 					}
@@ -414,6 +422,8 @@ namespace Majorsilence.Reporting.Rdl
 					}
                     else if (ltoken.StartsWith("<img"))
                     {
+                        if (NoImageFetch)
+                            continue;
                         PageImage pimg = await BuildImage(g, token.Substring(1), cs, model).ConfigureAwait(false);
                         if (pimg != null)   // We got an image; add to process list
                         {
@@ -447,21 +457,43 @@ namespace Majorsilence.Reporting.Rdl
                     {   // we really should match span and font but it shouldn't matter very often?
                         PopStyle();
                     }
-                    else if (ltoken.StartsWith("<ol") || ltoken.StartsWith("<ul"))
-                    {
-                        yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));
-                        NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
-                        maxLineHeight = xPos = lineXPos = maxDescent = 0;
-                        bFirstInLine = true;
-                        bWhiteSpace = false;
+					else if (ltoken.StartsWith("<ol") || ltoken.StartsWith("<ul"))
+					{
+						if (lineItems.Count > 0)
+						{
+							yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));
+							NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
+							maxLineHeight = maxDescent = 0;
+						}
+						xPos = lineXPos = 0;
+						bFirstInLine = true;
+						bWhiteSpace = false;
+						listDepth++;
 
-                        bIsOrderedList = ltoken.StartsWith("<ol");
-                    }
+						bIsOrderedList = ltoken.StartsWith("<ol");
+					}
 					else if (ltoken.StartsWith("<li"))
 					{
-						yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));
-						NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
-						maxLineHeight = maxDescent = 0;
+						if (lineItems.Count > 0)
+						{
+							yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));
+							NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
+							maxLineHeight = maxDescent = 0;
+						}
+						// An omitted </li> closes the previous item at this level or deeper.
+						while (listItemStyles.Count > 0 && listItemStyles.Peek().depth >= listDepth)
+						{
+							var open = listItemStyles.Pop();
+							if (open.pushed)
+								PopStyle();
+							lineLeft = open.prevLineLeft;
+							_lineLeft = lineLeft;
+						}
+						if (listBlockAfter != 0f)
+						{
+							yPos += listBlockAfter;
+							listBlockAfter = 0f;
+						}
 						bFirstInLine = true;
 						bWhiteSpace = false;
 
@@ -472,10 +504,11 @@ namespace Majorsilence.Reporting.Rdl
 
 						string liStyle = StyleOf(token.Substring(1));
 						float liLeft = 0f, liTop = 0f, liAfter = 0f, liIndent = 0f;
+						bool pushed = false;
 						if (!string.IsNullOrEmpty(liStyle))
 						{
 							HandleStyle(token.Substring(1), CurrentStyle(si));
-							listItemStylePushed = true;
+							pushed = true;
 							liLeft = StylePoints(liStyle, "margin-left");
 							liTop = StylePoints(liStyle, "margin-top");
 							liAfter = StylePoints(liStyle, "margin-bottom");
@@ -491,7 +524,9 @@ namespace Majorsilence.Reporting.Rdl
 						// The marker hangs 12pt in; the item's text follows it with a gap, and
 						// wrapped lines sit under the text as a list has them.
 						float textInset = Math.Max(30f, 12f + markerWidth + 6f);
+						listItemStyles.Push((listDepth, pushed, lineLeft));
 						lineLeft = itemLeft + textInset;
+						_lineLeft = lineLeft;
 						xPos = lineXPos = lineLeft + liIndent;
 						PageText markerPt = new PageText(marker);
 						markerPt.AllowSelect = false;
@@ -511,12 +546,14 @@ namespace Majorsilence.Reporting.Rdl
 					}
 					else if (ltoken == "</li>")
 					{
-						if (listItemStylePushed)
+						if (listItemStyles.Count > 0)
 						{
-							PopStyle();
-							listItemStylePushed = false;
+							var open = listItemStyles.Pop();
+							if (open.pushed)
+								PopStyle();
+							lineLeft = open.prevLineLeft;
+							_lineLeft = lineLeft;
 						}
-						lineLeft = blockLeft;
 						if (listBlockAfter != 0f)
 						{
 							yPos += listBlockAfter;
@@ -525,9 +562,27 @@ namespace Majorsilence.Reporting.Rdl
 					}
 					else if (ltoken.StartsWith("</ol") || ltoken.StartsWith("</ul"))
 					{
+						while (listItemStyles.Count > 0 && listItemStyles.Peek().depth >= listDepth)
+						{
+							var open = listItemStyles.Pop();
+							if (open.pushed)
+								PopStyle();
+							lineLeft = open.prevLineLeft;
+							_lineLeft = lineLeft;
+						}
+						if (listBlockAfter != 0f)
+						{
+							yPos += listBlockAfter;
+							listBlockAfter = 0f;
+						}
+						listDepth = Math.Max(0, listDepth - 1);
 						bIsOrderedList = false;
 						OlLiCount = null;
-						lineLeft = blockLeft;
+						if (listItemStyles.Count == 0)
+						{
+							lineLeft = blockLeft;
+							_lineLeft = lineLeft;
+						}
 					}
                     continue;
 				}
@@ -635,6 +690,18 @@ namespace Majorsilence.Reporting.Rdl
 			if (this.NoWrap)
 				CutAtSides(g);
 
+			// The box's vertical alignment applies to the runs as well as plain text.
+			if (this.SI.VerticalAlign != VerticalAlignEnum.Top && _items.Count > 1)
+			{
+				float inner = this.H - padTop - this.SI.PaddingBottom;
+				float spare = inner - yPos;
+				if (spare > 0)
+				{
+					float shift = this.SI.VerticalAlign == VerticalAlignEnum.Middle ? spare / 2f : spare;
+					for (int i = 1; i < _items.Count; i++)
+						_items[i].Y += shift;
+				}
+			}
 			_TotalHeight = yPos;		// set the calculated height of the result
 			_StyleStack = null;
 			return;
@@ -939,7 +1006,7 @@ namespace Majorsilence.Reporting.Rdl
 				if (i > 0)
 				{
 					size = size.Remove(i, 2);
-					float n = (float) Convert.ToDouble(size);
+					float n = float.Parse(size, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
 					if (size[0] == '+')
 						si.FontSize += n;
 					else
@@ -950,7 +1017,7 @@ namespace Majorsilence.Reporting.Rdl
 				if (i > 0)
 				{
 					size = size.Remove(i, 1);
-					float n = (float) Convert.ToDouble(size);
+					float n = float.Parse(size, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
 					si.FontSize = n*si.FontSize;
 					return;
 				}
@@ -1008,8 +1075,47 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			try
 			{
+				w = w.Trim().ToLowerInvariant();
 				switch (w)
 				{
+					case "thin":
+					case "100":
+						si.FontWeight = FontWeightEnum.W100;
+						break;
+					case "extralight":
+					case "ultralight":
+					case "200":
+						si.FontWeight = FontWeightEnum.W200;
+						break;
+					case "light":
+					case "300":
+						si.FontWeight = FontWeightEnum.W300;
+						break;
+					case "medium":
+					case "500":
+						si.FontWeight = FontWeightEnum.W500;
+						break;
+					case "400":
+						si.FontWeight = FontWeightEnum.W400;
+						break;
+					case "semibold":
+					case "demibold":
+					case "600":
+						si.FontWeight = FontWeightEnum.W600;
+						break;
+					case "700":
+						si.FontWeight = FontWeightEnum.W700;
+						break;
+					case "extrabold":
+					case "ultrabold":
+					case "800":
+						si.FontWeight = FontWeightEnum.W800;
+						break;
+					case "heavy":
+					case "black":
+					case "900":
+						si.FontWeight = FontWeightEnum.W900;
+						break;
 					case "bold":
 						si.FontWeight = FontWeightEnum.Bold;
 						break;
@@ -1041,33 +1147,6 @@ namespace Majorsilence.Reporting.Rdl
 						break;
 					case "normal":
 						si.FontWeight = FontWeightEnum.Normal;
-						break;
-					case "100":
-						si.FontWeight = FontWeightEnum.W100;
-						break;
-					case "200":
-						si.FontWeight = FontWeightEnum.W200;
-						break;
-					case "300":
-						si.FontWeight = FontWeightEnum.W300;
-						break;
-					case "400":
-						si.FontWeight = FontWeightEnum.W400;
-						break;
-					case "500":
-						si.FontWeight = FontWeightEnum.W500;
-						break;
-					case "600":
-						si.FontWeight = FontWeightEnum.W600;
-						break;
-					case "700":
-						si.FontWeight = FontWeightEnum.W700;
-						break;
-					case "800":
-						si.FontWeight = FontWeightEnum.W800;
-						break;
-					case "900":
-						si.FontWeight = FontWeightEnum.W900;
 						break;
 				}
 			}
@@ -1138,9 +1217,13 @@ namespace Majorsilence.Reporting.Rdl
 				}
 				if (right > left)
 				{
-					// within the division's margins, which the line already starts inside
-					float spare = _textWidth - _blockLeft - _blockRight - (right - left);
-					shift = align == TextAlignEnum.Center ? spare / 2 : spare;
+					// The line is aligned inside the box, or the list item it belongs to,
+					// not at the box origin: the marker and list inset are part of the bounds.
+					float leftBound = _textLeft + Math.Max(_blockLeft, _lineLeft);
+					float rightBound = _textLeft + _textWidth - _blockRight;
+					shift = align == TextAlignEnum.Center
+						? (leftBound + rightBound - left - right) / 2f
+						: rightBound - right;
 				}
 			}
 

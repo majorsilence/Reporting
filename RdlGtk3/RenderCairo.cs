@@ -328,6 +328,19 @@ namespace Majorsilence.Reporting.RdlGtk3
             }
         }
 
+        // Pango spaces lines by the font's own line gap; use the same ascent-and-descent
+        // pitch that Style.WrappedHeight measured the box with.
+        private void ApplyLineSpacing(Layout layout, StyleInfo si)
+        {
+            if (layout.LineCount <= 1)
+                return;
+            layout.GetExtents(out _, out Rectangle extents);
+            double lineHeight = extents.Height / (double) layout.LineCount / Scale.PangoScale;
+            double pitch = TextLineLayout.PitchPoints(si) * PixelsY(1);
+            if (lineHeight > 0 && pitch > 0)
+                layout.LineSpacing = (float) (pitch / lineHeight);
+        }
+
         private void DrawString(PageText pt, Cairo.Rectangle r)
         {
             switch (pt.SI.WritingMode)
@@ -405,6 +418,7 @@ namespace Majorsilence.Reporting.RdlGtk3
             layout.Width = Units.FromPixels((int)(r.Width - si.PaddingLeft - si.PaddingRight - 2));
             layout.Wrap = WrapMode.WordChar;
             layout.SetText(s);
+            ApplyLineSpacing(layout, si);
 
             Rectangle logical;
             Rectangle ink;
@@ -496,6 +510,7 @@ namespace Majorsilence.Reporting.RdlGtk3
 
             layout.Wrap = WrapMode.WordChar;
             layout.SetText(s);
+            ApplyLineSpacing(layout, si);
 
             Rectangle logical;
             Rectangle ink;
@@ -590,6 +605,7 @@ namespace Majorsilence.Reporting.RdlGtk3
 
             layout.Wrap = WrapMode.WordChar;
             layout.SetText(s);
+            ApplyLineSpacing(layout, si);
 
             Rectangle logical;
             Rectangle ink;

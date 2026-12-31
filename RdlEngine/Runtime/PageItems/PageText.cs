@@ -48,7 +48,7 @@ namespace Majorsilence.Reporting.Rdl
 			set { _ClipSides = value; }
 		}
 
-		internal bool NoWrap
+		public bool NoWrap
 		{
 			get { return _NoWrap; }
 			set { _NoWrap = value; }
@@ -56,7 +56,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		// How much narrower than the box, on the right, its lines break; they are still drawn
 		// and aligned against the box's full width (Textbox.WrapInsetPoints).
-		internal float WrapInset { get; set; }
+		public float WrapInset { get; set; }
 
 		public bool CanGrow
 		{

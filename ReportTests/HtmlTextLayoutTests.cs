@@ -259,6 +259,84 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task VerticalAlignment_AppliesToRichRuns()
+        {
+            foreach (var (align, fraction) in new[] { ("Middle", 0.5f), ("Bottom", 1f) })
+            {
+                string rdl = Rdl("Left", NoPadding + "<VerticalAlign>" + align + "</VerticalAlign>")
+                    .Replace("<CanGrow>true</CanGrow>", "<CanGrow>false</CanGrow>")
+                    .Replace("<Height>12pt</Height>", "<Height>100pt</Height>");
+                using var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true }.Parse();
+                await report.RunGetData(null);
+                var pages = await report.BuildPages();
+                var html = pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+                await html.Build(pages.G);
+                var runs = html.Cast<PageItem>().OfType<PageText>().Skip(1).Where(t => t.Text.Trim().Length > 0).ToArray();
+                float expected = fraction * (100f - html.TotalHeight);
+                Assert.That(runs[0].Y, Is.EqualTo(expected).Within(0.5f), align);
+                Assert.That(runs[2].Y, Is.GreaterThan(runs[0].Y), align + " keeps the lines apart");
+            }
+        }
+
+        [Test]
+        public async Task RightAlignedList_EndsAtTheBoxWidth()
+        {
+            RdlEngineConfig.RdlEngineConfigInit();
+            string rdl = Rdl("Right", NoPadding)
+                .Replace("&lt;b&gt;Bold&lt;/b&gt; plain&lt;br/&gt;Second", "&lt;ul&gt;&lt;li&gt;Item&lt;/li&gt;&lt;/ul&gt;")
+                .Replace("<Width>400pt</Width>", "<Width>200pt</Width>");
+            using var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true }.Parse();
+            await report.RunGetData(null);
+            var pages = await report.BuildPages();
+            var html = pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await html.Build(pages.G);
+            var runs = html.Cast<PageItem>().OfType<PageText>().Skip(1).Where(t => t.Text.Trim().Length > 0).ToArray();
+
+            Assert.That(runs.Max(Right), Is.EqualTo(200f).Within(0.5f));
+        }
+
+        [Test]
+        public async Task OmittedListItemClosings_DoNotLeakStyles()
+        {
+            RdlEngineConfig.RdlEngineConfigInit();
+            string rdl = Rdl("Left", NoPadding).Replace("&lt;b&gt;Bold&lt;/b&gt; plain&lt;br/&gt;Second",
+                "&lt;ul&gt;&lt;li style='color:red'&gt;One&lt;li&gt;Two&lt;/ul&gt;After");
+            using var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true }.Parse();
+            await report.RunGetData(null);
+            var pages = await report.BuildPages();
+            var html = pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await html.Build(pages.G);
+            var runs = html.Cast<PageItem>().OfType<PageText>().Skip(1).Where(t => t.Text.Trim().Length > 0).ToArray();
+            var one = runs.First(r => r.Text.Contains("One"));
+            var two = runs.First(r => r.Text.Contains("Two"));
+            var after = runs.First(r => r.Text.Contains("After"));
+
+            Assert.That(one.SI.Color.ToArgb(), Is.Not.EqualTo(two.SI.Color.ToArgb()));
+            Assert.That(two.SI.Color.ToArgb(), Is.EqualTo(after.SI.Color.ToArgb()));
+        }
+
+        [Test]
+        public async Task NestedListItems_RestoreTheirOuterStyleOnClose()
+        {
+            RdlEngineConfig.RdlEngineConfigInit();
+            string rdl = Rdl("Left", NoPadding).Replace("&lt;b&gt;Bold&lt;/b&gt; plain&lt;br/&gt;Second",
+                "&lt;ul&gt;&lt;li style='font-size:20pt'&gt;Outer&lt;ul&gt;&lt;li style='font-size:10pt'&gt;Inner&lt;/li&gt;&lt;/ul&gt;&lt;/li&gt;&lt;/ul&gt;After");
+            using var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true }.Parse();
+            await report.RunGetData(null);
+            var pages = await report.BuildPages();
+            var html = pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await html.Build(pages.G);
+            var runs = html.Cast<PageItem>().OfType<PageText>().Skip(1).Where(t => t.Text.Trim().Length > 0).ToArray();
+            var outer = runs.First(r => r.Text.Contains("Outer"));
+            var inner = runs.First(r => r.Text.Contains("Inner"));
+            var after = runs.First(r => r.Text.Contains("After"));
+
+            Assert.That(outer.SI.FontSize, Is.EqualTo(20f).Within(0.1f));
+            Assert.That(inner.SI.FontSize, Is.EqualTo(10f).Within(0.1f));
+            Assert.That(after.SI.FontSize, Is.EqualTo(10f).Within(0.1f));
+        }
+
+        [Test]
         public async Task TheTextSitsInsideThePadding()
         {
             var runs = await Runs("Left",

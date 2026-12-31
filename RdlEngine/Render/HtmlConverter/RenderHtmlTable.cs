@@ -264,6 +264,8 @@ namespace Majorsilence.Reporting.Rdl
         {
             if (a == null)
                 return t;
+            if (tooltip != null)
+                tooltip = System.Net.WebUtility.HtmlEncode(tooltip);
 
             string result = t;
             if (a.Hyperlink != null)

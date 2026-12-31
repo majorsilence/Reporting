@@ -1,8 +1,10 @@
 #if NET8_0_OR_GREATER
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using Majorsilence.Forms.Drawing;
 using Majorsilence.Reporting.Rdl;
 using NUnit.Framework;
@@ -132,6 +134,31 @@ namespace ReportTests
             float height = await box.RunTextCalcHeight(report, g, null);
 
             Assert.That(height, Is.EqualTo(3f * 10f * ArialPerPoint).Within(0.05));
+        }
+
+        // The TIFF/PNG/SVG and viewer graphics renderers draw each line at the same
+        // ascent-and-descent pitch that Style.WrappedHeight measured the box with.
+        [Test]
+        public async Task SvgLines_AreTheFontsAscentAndDescentApart()
+        {
+            var report = await new RDLParser(PlainRdl()) { SkipDatabaseSchemaValidation = true }.Parse();
+            await report.RunGetData(null);
+            using var sg = new MemoryStreamGen();
+            await report.RunRender(sg, OutputPresentationType.SVG);
+            XNamespace svg = "http://www.w3.org/2000/svg";
+            XDocument doc;
+            using (var ms = new MemoryStream(((MemoryStream)sg.GetStream()).ToArray()))
+                doc = XDocument.Load(ms);
+            double FirstY(string line)
+            {
+                var el = doc.Descendants(svg + "text").First(t => t.Value.Contains(line));
+                string transform = (string)el.Attribute("transform");
+                string ty = transform.Substring(transform.LastIndexOf(' ') + 1).TrimEnd(')');
+                return double.Parse(ty, CultureInfo.InvariantCulture);
+            }
+            double expected = 10.0 * ArialPerPoint * 96.0 / 72.0;
+            Assert.That(FirstY("L2") - FirstY("L1"), Is.EqualTo(expected).Within(0.5));
+            Assert.That(FirstY("L3") - FirstY("L2"), Is.EqualTo(expected).Within(0.5));
         }
     }
 }
