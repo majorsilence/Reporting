@@ -771,7 +771,7 @@ namespace Majorsilence.Reporting.Rdl
 				m.OneLineNoWrap = g.MeasureString("Xg", m.Font, int.MaxValue, m.NoWrap).Height;
 				m.OneLineG = g;
 			}
-			return WrappedHeight(g, m.Font, m.DrawnFont, s, wrapPoints, m.LineHeight, m.OneLineWrap, Kerned(rpt), Unkerned(rpt));
+			return WrappedHeight(g, m.Font, m.DrawnFont, s, wrapPoints, m.LineHeight, m.OneLineWrap, Kerned(rpt), Unkerned(rpt), StretchUnits(rpt));
 		}
 
 		/// <summary>
@@ -791,7 +791,7 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				var drawnFont = RenderPdf_Raw.DrawnFont(await EvalFontFamily(rpt, r).ConfigureAwait(false), drawFont.Bold, drawFont.Italic);
 				return WrappedHeight(g, drawFont, drawnFont, s, wrapPoints, await EvalLineHeight(rpt, r).ConfigureAwait(false),
-					g.MeasureString("Xg", drawFont, int.MaxValue, drawFormat).Height, Kerned(rpt), Unkerned(rpt));
+					g.MeasureString("Xg", drawFont, int.MaxValue, drawFormat).Height, Kerned(rpt), Unkerned(rpt), StretchUnits(rpt));
 			}
 		}
 
@@ -804,7 +804,7 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				drawFormat.Alignment = Draw2.StringAlignment.Near;
 				return WrappedHeight(g, drawFont, RenderPdf_Raw.DrawnFont("Arial", false, false), s, wrapPoints, 0,
-					g.MeasureString("Xg", drawFont, int.MaxValue, drawFormat).Height, Kerned(rpt), Unkerned(rpt));
+					g.MeasureString("Xg", drawFont, int.MaxValue, drawFormat).Height, Kerned(rpt), Unkerned(rpt), StretchUnits(rpt));
 			}
 		}
 
@@ -819,12 +819,13 @@ namespace Majorsilence.Reporting.Rdl
 		// has its lines measured kerned, as the PDF draws them, but for the pairs it leaves unkerned
 		// (ReportDefn.UnkernedCharacters).
 		private static float WrappedHeight(Draw2.Graphics g, Draw2.Font font, Majorsilence.Pdf.TrueTypeFont drawnFont, string s,
-			float wrapPoints, float lineHeight, float oneLinePx, bool kerning, string unkerned)
+			float wrapPoints, float lineHeight, float oneLinePx, bool kerning, string unkerned, int stretchUnits)
 		{
 			float pointsPerPixel = 72f / g.DpiX;
 			float size = font.SizeInPoints;
 			Func<string, float> width = drawnFont != null && HasEveryCharacter(drawnFont, s)
-				? line => drawnFont.GetWidthPoint(line, size, kerning, unkerned)
+				? line => stretchUnits > 0 ? drawnFont.GetStretchWidthPoint(line, size, stretchUnits, false)
+					: drawnFont.GetWidthPoint(line, size, kerning, unkerned)
 				: line => g.MeasureRunWidth(line, font) * pointsPerPixel;
 			int lines = TextWrap.LineCount(s, Math.Max(wrapPoints, 1), width);
 			// With a line height the box is its lines at that height, to the point: taken up to a whole
@@ -838,6 +839,8 @@ namespace Majorsilence.Reporting.Rdl
 		private static bool Kerned(Report rpt) => rpt?.ReportDefinition?.Kerning ?? false;
 
 		private static string Unkerned(Report rpt) => rpt?.ReportDefinition?.UnkernedCharacters;
+
+		private static int StretchUnits(Report rpt) => rpt?.ReportDefinition?.StretchKerningUnits ?? 0;
 
 		internal static bool HasEveryCharacter(Majorsilence.Pdf.TrueTypeFont font, string s)
 		{

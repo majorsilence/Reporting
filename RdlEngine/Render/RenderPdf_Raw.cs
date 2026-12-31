@@ -85,6 +85,7 @@ namespace Majorsilence.Reporting.Rdl
             _kerning = r.ReportDefinition?.Kerning ?? false;
             _unkerned = r.ReportDefinition?.UnkernedCharacters;
             _advanceUnits = r.ReportDefinition?.AdvanceUnitsPerInch ?? 0;
+            _stretchUnits = r.ReportDefinition?.StretchKerningUnits ?? 0;
             _dashPattern = r.ReportDefinition?.DashPattern;
             _hairlineDashPattern = r.ReportDefinition?.HairlineDashPattern ?? _dashPattern;
             _doc = PdfDocument.Create()
@@ -301,7 +302,7 @@ namespace Majorsilence.Reporting.Rdl
         {
             if (sa == null || sa.Length == 0) return;
 
-            TextStyle baseStyle = ResolveFont(si, _kerning);
+            TextStyle baseStyle = ResolveFont(si, _kerning && !si.Unkerned);
             TextAlignEnum align = HorizontalAlign(si);
 
             // RenderBase.MeasureString wraps text using System.Drawing/SkiaSharp metrics, which
@@ -325,7 +326,7 @@ namespace Majorsilence.Reporting.Rdl
             float pitch = LinePitch(si, emHeight, metrics.lineGap);
             int maxLines = MaxLines(height, si, bWrap, bNoClip, emHeight, pitch);
 
-            // bNoWrap: the box asked for its lines whole (Textbox.NoWrapOf); they are cut at its sides below.
+            // bNoWrap: the box asked for its lines whole (Textbox, NoWrap); they are cut at its sides below.
             if (!bNoClip && !bNoWrap && availableW > 0 && si.WritingMode != WritingModeEnum.tb_rl && si.WritingMode != WritingModeEnum.tb_lr)
             {
                 if (si.TextAlign == TextAlignEnum.Justified)
@@ -353,6 +354,8 @@ namespace Majorsilence.Reporting.Rdl
             // and never fewer than one line: a single line of text is routinely taller than
             // the cell the report sizes for it, and dropping it would blank the report
             // rather than clip it.
+            // Parts of a line are placed on their own where the value has a second one, drawn or not.
+            bool byStretch = _stretchUnits > 0 && (si.PlacedByStretch || sa.Skip(1).Any(l => !string.IsNullOrWhiteSpace(l)));
             if (maxLines > 0 && sa.Length > maxLines)
                 sa = sa.Take(maxLines).ToArray();
 
@@ -461,10 +464,21 @@ namespace Majorsilence.Reporting.Rdl
                         : startX + textwidth;
 
                     if (paragraphEnds != null && i < paragraphEnds.Count && !paragraphEnds[i]
-                        && DrawJustified(text, x + si.PaddingLeft, startY + metrics.ascent, availableW, baseStyle))
+                        && DrawJustified(text, x + si.PaddingLeft, startY + metrics.ascent, availableW, baseStyle, si))
                     {
                         startX = x + si.PaddingLeft;    // a spread line fills the box, whichever side it starts from
                         maxX = startX + availableW;
+                    }
+                    else if (byStretch && StretchFont(text, si) is { } font)
+                    {
+                        float partX = startX;
+                        foreach (var part in font.KerningStretches(text))
+                        {
+                            string partText = text.Substring(part.Start, part.Length);
+                            TextStyle partStyle = ResolveFont(si, part.Kerned);
+                            _currentPage.DrawText(partText, partX, startY + metrics.ascent, partStyle);
+                            partX += PlacedWidth(partText, partStyle);
+                        }
                     }
                     else
                         _currentPage.DrawText(text, startX, startY + metrics.ascent, baseStyle);
@@ -637,7 +651,7 @@ namespace Majorsilence.Reporting.Rdl
         // a paragraph whose first line opens with a tab, which Textbox.ExpandTabs has made
         // spaces, prints that line indented to the tab stop, as Crystal Reports prints it. It
         // was drawn from the box's edge.
-        private bool DrawJustified(string text, float startX, float baseline, float width, TextStyle style)
+        private bool DrawJustified(string text, float startX, float baseline, float width, TextStyle style, StyleInfo si)
         {
             if (style.IsRightToLeft || HasRightToLeftLetters(text))
                 return DrawJustifiedBidi(text, startX, baseline, width, style);
@@ -654,7 +668,7 @@ namespace Majorsilence.Reporting.Rdl
             string[] words = text.Trim().Split(' ');
             if (words.Length < 2) return false;
             if (_advanceUnits > 0)
-                return DrawJustifiedInUnits(text.Trim(), startX, baseline, width, style);
+                return DrawJustifiedInUnits(text.Trim(), startX, baseline, width, style, si);
             float[] widths = new float[words.Length];
             float total = 0;
             for (int w = 0; w < words.Length; w++)
@@ -674,24 +688,36 @@ namespace Majorsilence.Reporting.Rdl
         // DrawJustified for a report that asks for AdvanceUnitsPerInch: what the line's width in those
         // units leaves of the box goes to its spaces in whole units, the odd ones to the last, and each
         // word stands where the line's own advances and the spaces before it put it.
-        private bool DrawJustifiedInUnits(string line, float startX, float baseline, float width, TextStyle style)
+        // Kerned by the stretch, the line's parts follow one another at the font's own advances, and a
+        // word is drawn in as many pieces as it has parts.
+        private bool DrawJustifiedInUnits(string line, float startX, float baseline, float width, TextStyle style, StyleInfo si)
         {
             int spaces = line.Count(c => c == ' ');
             int spare = (int)Math.Round((width - PlacedWidth(line, style)) * _advanceUnits / 72.0);
             if (spare < 0) return false;
-            float whole = _currentPage.MeasureTextWidth(line, style);
             int passed = 0;
-            for (int at = 0; at < line.Length;)
-            {
-                if (line[at] == ' ') { passed++; at++; continue; }
-                int end = line.IndexOf(' ', at);
-                if (end < 0) end = line.Length;
-                float before = whole - _currentPage.MeasureTextWidth(line.Substring(at), style);
-                _currentPage.DrawText(line.Substring(at, end - at),
-                    startX + before + SpreadUnits(spare, spaces, passed) * 72f / _advanceUnits, baseline, style);
-                at = end;
-            }
+            if (StretchFont(line, si) is { } font)
+                foreach (var part in font.KerningStretches(line))
+                    startX += DrawWords(line.Substring(part.Start, part.Length), startX, ResolveFont(si, part.Kerned));
+            else
+                DrawWords(line, startX, style);
             return true;
+
+            float DrawWords(string text, float left, TextStyle drawn)
+            {
+                float whole = _currentPage.MeasureTextWidth(text, drawn);
+                for (int at = 0; at < text.Length;)
+                {
+                    if (text[at] == ' ') { passed++; at++; continue; }
+                    int end = text.IndexOf(' ', at);
+                    if (end < 0) end = text.Length;
+                    float before = whole - _currentPage.MeasureTextWidth(text.Substring(at), drawn);
+                    _currentPage.DrawText(text.Substring(at, end - at),
+                        left + before + SpreadUnits(spare, spaces, passed) * 72f / _advanceUnits, baseline, drawn);
+                    at = end;
+                }
+                return whole;
+            }
         }
 
         // The units the first passed of a line's spaces take of its spare ones, each taking as many
@@ -1116,6 +1142,24 @@ namespace Majorsilence.Reporting.Rdl
         // The units it places text in (ReportDefn.AdvanceUnitsPerInch); 0 for none.
         private int _advanceUnits;
 
+        // The units it kerns text in, a stretch at a time (ReportDefn.StretchKerningUnits); 0 for pair by pair.
+        private int _stretchUnits;
+
+        // The font to draw a line's kerned and unkerned parts in, each on its own; null to draw it whole:
+        // it is one such part already, or not all in the one font, or not simply left to right.
+        private TrueTypeFont StretchFont(string text, StyleInfo si)
+        {
+            if (_stretchUnits <= 0 || si.Unkerned || si.Direction == DirectionEnum.RTL || HasRightToLeftLetters(text))
+                return null;
+            var key = (si.FontFamily, si.IsFontBold(), si.FontStyle == FontStyleEnum.Italic);
+            if (!_stretchFonts.TryGetValue(key, out var font))
+                _stretchFonts[key] = font = DrawnFont(key.FontFamily, key.Item2, key.Item3);
+            return font != null && Style.HasEveryCharacter(font, text) ? font : null;
+        }
+
+        private readonly Dictionary<(string FontFamily, bool, bool), TrueTypeFont> _stretchFonts =
+            new Dictionary<(string, bool, bool), TrueTypeFont>();
+
         private TextStyle ResolveFont(StyleInfo si, bool kerning)
         {
             bool bold   = si.IsFontBold();
@@ -1132,7 +1176,7 @@ namespace Majorsilence.Reporting.Rdl
                 // is a paragraph of its own, with nothing around it to embed in.)
                 if (rtl) style = style.WithRightToLeft();
                 if (bidiOverride) style = style.WithBidiOverride();
-                if (kerning) style = style.WithKerning().WithUnkernedCharacters(_unkerned);
+                if (kerning) style = style.WithKerning().WithUnkernedCharacters(_unkerned).WithStretchKerning(_stretchUnits);
                 _textStyles[key] = style;
             }
             return style;

@@ -266,6 +266,7 @@ namespace Majorsilence.Reporting.Rdl
 						_Kerning = string.Equals(CustomValue(_Customer, "Kerning"), "true", StringComparison.OrdinalIgnoreCase);
 						_UnkernedCharacters = CustomValue(_Customer, "UnkernedCharacters") is { Length: > 0 } unkerned ? unkerned : null;
 						_AdvanceUnitsPerInch = int.TryParse(CustomValue(_Customer, "AdvanceUnitsPerInch"), NumberStyles.None, CultureInfo.InvariantCulture, out int units) ? units : 0;
+						_KerningByStretch = string.Equals(CustomValue(_Customer, "KerningByStretch"), "true", StringComparison.OrdinalIgnoreCase);
 						_LineBreakFonts = LineBreakFont.FontsOf(_Customer.CustomXmlNode);
 						_ColumnsAcrossThenDown = string.Equals(CustomValue(_Customer, "ColumnDirection"), "AcrossThenDown", StringComparison.OrdinalIgnoreCase);
 						_ColumnsStartLevel = string.Equals(CustomValue(_Customer, "ColumnsStartLevel"), "true", StringComparison.OrdinalIgnoreCase);
@@ -628,6 +629,20 @@ namespace Majorsilence.Reporting.Rdl
 		/// last. Lines break as they do without it. 0, placing text by its drawn width, by default.
 		/// </summary>
 		internal int AdvanceUnitsPerInch => _AdvanceUnitsPerInch;
+
+		bool _KerningByStretch;
+
+		/// <summary>
+		/// The units per inch of a report with <c>&lt;Custom&gt;&lt;KerningByStretch&gt;true&lt;/KerningByStretch&gt;&lt;/Custom&gt;</c>
+		/// beside <see cref="Kerning"/> and <see cref="AdvanceUnitsPerInch"/>: its lines are kerned as a print layout
+		/// kerns them that shapes a stretch of letters, digits or punctuation at a time
+		/// (<see cref="Majorsilence.Pdf.TrueTypeFont.KerningStretches"/>). A stretch with a ligature of its font's in
+		/// it is not kerned, no pair is kerned across the end of one, and each pair takes whole units. In a
+		/// value of several lines, html or a textbox that asks for it (PlacedByStretch), a line's kerned and
+		/// unkerned parts are each placed where the width of the ones before them ends; a justified line, or
+		/// any other value of one line, is one piece. It takes the place of <see cref="UnkernedCharacters"/>. 0 without it.
+		/// </summary>
+		internal int StretchKerningUnits => _KerningByStretch && _Kerning ? _AdvanceUnitsPerInch : 0;
 
 		Dictionary<string, LineBreakFont> _LineBreakFonts;
 

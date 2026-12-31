@@ -115,6 +115,13 @@ namespace Majorsilence.Pdf
         /// </summary>
         public int AdvanceUnitsPerInch { get; private set; }
 
+        /// <summary>
+        /// With <see cref="Kerning"/>, kern the text a stretch at a time and each pair by whole units of
+        /// this part of an inch (<see cref="TrueTypeFont.StretchKerning"/>), in place of
+        /// <see cref="UnkernedCharacters"/>; 0, the default, kerns every pair by the font's own amount.
+        /// </summary>
+        public int StretchKerningUnitsPerInch { get; private set; }
+
         // ── construction ──────────────────────────────────────────────────────
 
         private TextStyle() { }
@@ -237,6 +244,12 @@ namespace Majorsilence.Pdf
         public TextStyle WithAdvanceUnitsPerInch(int unitsPerInch)
         {
             var s = Clone(); s.AdvanceUnitsPerInch = System.Math.Max(0, unitsPerInch); return s;
+        }
+
+        /// <summary>Kern a stretch at a time, in whole units of an inch (see <see cref="StretchKerningUnitsPerInch"/>).</summary>
+        public TextStyle WithStretchKerning(int unitsPerInch)
+        {
+            var s = Clone(); s.StretchKerningUnitsPerInch = System.Math.Max(0, unitsPerInch); return s;
         }
     }
 }
