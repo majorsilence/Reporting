@@ -64,6 +64,34 @@ namespace ReportTests
 
             Assert.That(text.SI.BackgroundColor, Is.EqualTo(Color.FromName("Yellow")));
         }
+
+        [Test]
+        public async Task MeValue_InAPageHeader_IsTheHeaderTextboxOwnValue()
+        {
+            const string rdl = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2008/01/reportdefinition"">
+  <Width>300pt</Width><PageHeight>200pt</PageHeight><PageWidth>400pt</PageWidth>
+  <TopMargin>0pt</TopMargin><BottomMargin>0pt</BottomMargin><LeftMargin>0pt</LeftMargin><RightMargin>0pt</RightMargin>
+  <Body><Height>50pt</Height><ReportItems>
+    <Textbox Name=""B""><Paragraphs><Paragraph><TextRuns><TextRun><Value>Body</Value></TextRun></TextRuns></Paragraph></Paragraphs>
+      <Top>0pt</Top><Left>0pt</Left><Height>20pt</Height><Width>200pt</Width><Style /></Textbox>
+  </ReportItems></Body>
+  <Page><PageHeader><Height>30pt</Height><PrintOnFirstPage>true</PrintOnFirstPage><PrintOnLastPage>true</PrintOnLastPage><ReportItems>
+    <Textbox Name=""H""><Paragraphs><Paragraph><TextRuns><TextRun><Value>Yellow</Value></TextRun></TextRuns></Paragraph></Paragraphs>
+      <Top>0pt</Top><Left>0pt</Left><Height>20pt</Height><Width>200pt</Width><Style><BackgroundColor>=Me.Value</BackgroundColor></Style></Textbox>
+  </ReportItems></PageHeader></Page>
+</Report>";
+            using var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true, NativeTablix = _native }.Parse();
+            Assert.That(report.ErrorMaxSeverity, Is.LessThanOrEqualTo(4),
+                string.Join(" | ", report.ErrorItems?.Cast<object>() ?? Enumerable.Empty<object>()));
+            report.ErrorReset();
+            await report.RunGetData(null);
+            var pages = await report.BuildPages();
+            PageText header = pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageText>()
+                .Single(t => t.Text == "Yellow");
+
+            Assert.That(header.SI.BackgroundColor, Is.EqualTo(Color.FromName("Yellow")));
+        }
     }
 }
 #endif

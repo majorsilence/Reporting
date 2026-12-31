@@ -503,6 +503,9 @@ namespace Majorsilence.Reporting.Rdl
 			internal int DocumentMapDepth;
 			internal List<DocumentMapLabel> PendingDocumentMap;
 			internal List<(int Id, ReportItem.WorkClass WorkClass, Page Page, float Bottom)> ItemPlacements;
+			internal Body Body;
+			internal int BodyColumn;
+			internal bool HasBodyColumn;
 		}
 
 		internal LayoutSnapshot SnapshotLayout()
@@ -525,6 +528,12 @@ namespace Majorsilence.Reporting.Rdl
 				s.PageStates.Add(p.TakeSnapshot());
 			(s.DocumentMapDepth, s.PendingDocumentMap) = _report.SnapshotDocumentMap();
 			s.ItemPlacements = _report.SnapshotItemPlacements();
+			s.Body = _report.ReportDefinition?.Body;
+			if (s.Body != null)
+			{
+				s.HasBodyColumn = true;
+				s.BodyColumn = s.Body.GetCurrentColumn(_report);
+			}
 			return s;
 		}
 
@@ -545,6 +554,8 @@ namespace Majorsilence.Reporting.Rdl
 			_hiddenByPage = s.HiddenByPage == null ? null : new List<(ReportItem, PageItem, Row)>(s.HiddenByPage);
 			_report.RestoreDocumentMap(s.DocumentMapDepth, s.PendingDocumentMap);
 			_report.RestoreItemPlacements(s.ItemPlacements);
+			if (s.HasBodyColumn && s.Body != null)
+				s.Body.SetCurrentColumn(_report, s.BodyColumn);
 		}
 
         public void RemoveLastPage()

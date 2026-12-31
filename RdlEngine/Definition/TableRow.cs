@@ -146,7 +146,7 @@ namespace Majorsilence.Reporting.Rdl
 			// breaks, which it does not act on itself in a table cell, break the table before or
 			// after the row. A header repeated on each new page runs again on the page a break
 			// starts, so its rows neither break the page nor move to another.
-			bool repeated = this.Parent?.Parent is Header h && h.RepeatOnNewPage;
+			bool repeated = this.RepeatOnNewPage || (this.Parent?.Parent is Header h && h.RepeatOnNewPage);
 			Rectangle band = repeated ? null : BandRectangle();
 			if (band != null && (band.PageBreakAtStart || band.PageBreakAtEnd)
 				&& await band.IsHidden(pgs.Report, row).ConfigureAwait(false))

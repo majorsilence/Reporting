@@ -88,7 +88,7 @@ namespace Majorsilence.Reporting.Rdl
 			// Rows not kept together are placed one by one on a page with nothing on it too: the
 			// first prints there and the first that does not fit under it starts the next page.
 			if (height > pgs.BottomOfPage
-				&& Parent is TableGroup && !RepeatOnNewPage && !OwnerTable.KeepsGroupHeaderRowsTogether)
+				&& Parent is TableGroup && !RepeatOnNewPage && !HasRepeatingRows && !OwnerTable.KeepsGroupHeaderRowsTogether)
 			{
 				await RunPageRowByRow(pgs, row, 0).ConfigureAwait(false);
 				wc.OutputRow = row;
