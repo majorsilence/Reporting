@@ -15,6 +15,7 @@ using System.Runtime.CompilerServices;
 using Majorsilence.Reporting.RdlEngine.Resources;
 using System.Threading.Tasks;
 using System.Data.Common;
+using System.Data.Odbc;
 using Majorsilence.Reporting.Data;
 
 namespace Majorsilence.Reporting.Rdl
@@ -1011,6 +1012,7 @@ namespace Majorsilence.Reporting.Rdl
                     return sql;
             }
 
+            bool backslashEscapes = bValue && BackslashEscapes(Provider, cn);
             var literals = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (QueryParameter qp in _QueryParameters.Items)
             {
@@ -1018,7 +1020,7 @@ namespace Majorsilence.Reporting.Rdl
                 string svalue;
                 if (bValue)
                 {	// use the value provided
-                    svalue = await ParameterValue(rpt, qp).ConfigureAwait(false);
+                    svalue = await ParameterValue(rpt, qp, backslashEscapes).ConfigureAwait(false);
                 }
                 else
                 {   // just need a place holder value that will pass parsing
@@ -1050,7 +1052,22 @@ namespace Majorsilence.Reporting.Rdl
             return ReplaceMarks(sql, literals.Keys, name => literals[name]);
         }
 
-        private async Task<string> ParameterValue(Report rpt, QueryParameter qp)
+        // MySQL and MariaDB read \' in a string as a quote, so with only its quotes doubled a value could end the string.
+        private static bool BackslashEscapes(string provider, IDbConnection cn) =>
+            IsMySql(provider) || IsMySql(cn is OdbcConnection odbc ? odbc.Driver : cn?.GetType().FullName);
+
+        /// <summary>Whether a provider, connection class or ODBC driver file ("myodbc9w.dll", "libmaodbc.so") is one for MySQL or MariaDB.</summary>
+        internal static bool IsMySql(string name) =>
+            name != null && Regex.IsMatch(name, "mysql|mariadb|myodbc|maodbc", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static string Quote(string value, bool backslashEscapes)
+        {
+            if (backslashEscapes)
+                value = value.Replace("\\", "\\\\");
+            return "'" + value.Replace("'", "''") + "'";
+        }
+
+        private async Task<string> ParameterValue(Report rpt, QueryParameter qp, bool backslashEscapes)
         {
             if (!qp.IsArray)
             {
@@ -1063,9 +1080,7 @@ namespace Majorsilence.Reporting.Rdl
                         case TypeCode.Char:
                         case TypeCode.DateTime:
                         case TypeCode.String:
-                            // need to double up on "'" and then surround by '
-                            svalue = svalue.Replace("'", "''");
-                            svalue = "'" + svalue + "'";
+                            svalue = Quote(svalue, backslashEscapes);
                             break;
                     }
                 return svalue;
@@ -1090,13 +1105,7 @@ namespace Majorsilence.Reporting.Rdl
                 {
                     string sv = v.ToString();
                     if (v is string || v is char || v is DateTime)
-                    {
-                        // need to double up on "'" and then surround by '
-                        sv = sv.Replace("'", "''");
-                        sb.Append("'");
-                        sb.Append(sv);
-                        sb.Append("'");
-                    }
+                        sb.Append(Quote(sv, backslashEscapes));
                     else
                         sb.Append(sv);
                 }

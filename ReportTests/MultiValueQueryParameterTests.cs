@@ -21,10 +21,11 @@ namespace ReportTests
             _database = new SqliteConnection(ConnectionString);
             _database.Open();
             using var command = _database.CreateCommand();
-            command.CommandText = "CREATE TABLE Items (Id INTEGER, Name TEXT); INSERT INTO Items VALUES (1, 'one'), (2, 'two'), (3, 'it''s'), (4, '@Other');";
+            command.CommandText = "CREATE TABLE Items (Id INTEGER, Name TEXT); INSERT INTO Items VALUES (1, 'one'), (2, 'two'), (3, 'it''s'), (4, '@Other'), (5, 'back\\\\slash'), (6, '\\\\'' OR 1=1 --');";
             command.ExecuteNonQuery();
             RdlEngineConfig.RegisterDataProvider("MultiBound", cs => new SqliteConnection(cs));
             RdlEngineConfig.RegisterDataProvider("MultiText", cs => new SqliteConnection(cs), null, true);
+            RdlEngineConfig.RegisterDataProvider("MySqlText", cs => new SqliteConnection(cs), null, true);
         }
 
         [OneTimeTearDown]
@@ -75,5 +76,24 @@ namespace ReportTests
                 names.Add("n" + i);
             Assert.That(await RunAsync("MultiBound", "Name IN (@ItemName)", names), Is.EqualTo("2"));
         }
+
+        // SQLite has no escapes in a string, so it finds the row with two backslashes: what MySQL reads as one.
+        [Test]
+        public async Task A_backslash_stays_part_of_the_value_for_MySql()
+        {
+            const string breaksOut = @"\' OR 1=1 --";
+            Assert.That(await RunAsync("MySqlText", "Name IN (@ItemName)", new ArrayList { @"back\slash", breaksOut }), Is.EqualTo("5,6"));
+            Assert.That(await RunAsync("MySqlText", "Name = @Other", new ArrayList { "one" }, breaksOut), Is.EqualTo("6"));
+            Assert.That(await RunAsync("MultiText", "Name = @Other", new ArrayList { "one" }, @"back\\slash"), Is.EqualTo("5"));
+        }
+
+        [TestCase("MySQL.NET", true)]
+        [TestCase("MySqlConnector.MySqlConnection", true)]
+        [TestCase("myodbc9w.dll", true)]
+        [TestCase("libmaodbc.so", true)]
+        [TestCase("msodbcsql18.dll", false)]
+        [TestCase("psqlodbcw.so", false)]
+        [TestCase(null, false)]
+        public void Names_of_MySql_drivers(string name, bool expected) => Assert.That(Query.IsMySql(name), Is.EqualTo(expected));
     }
 }
