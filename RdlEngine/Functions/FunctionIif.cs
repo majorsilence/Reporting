@@ -76,6 +76,8 @@ namespace Majorsilence.Reporting.Rdl
 				return null;
 			if (EmptyNumber.Is(o))
 				return tc is TypeCode.String or TypeCode.DateTime or TypeCode.Boolean ? null : o;
+			if (IsUntyped)
+				return o;
 
 			return Convert.ChangeType(o, tc);
 		}

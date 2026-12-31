@@ -14,7 +14,7 @@ namespace ReportTests
     /// The + of VB adds two numbers and joins two texts. A field without a TypeName may hold either, so there the
     /// values decide when the report runs; fields that are declared, and texts of digits, are as they were.
     /// </summary>
-    [TestFixture(false)]
+    [TestFixture(false), SetCulture("en-US")]
     [TestFixture(true)]
     public class UntypedPlusTests
     {
@@ -42,7 +42,8 @@ namespace ReportTests
   <DataSources><DataSource Name=""S""><ConnectionProperties><DataProvider>SQL</DataProvider><ConnectString /></ConnectionProperties></DataSource></DataSources>
   <DataSets><DataSet Name=""D""><Query><DataSourceName>S</DataSourceName><CommandText>none</CommandText></Query>
     <Fields><Field Name=""N""><DataField>N</DataField>{type}</Field><Field Name=""M""><DataField>M</DataField>{type}</Field>
-      <Field Name=""Total""><Value>=Fields!N.Value + Fields!M.Value</Value></Field><Field Name=""Same""><Value>=Fields!N.Value</Value></Field></Fields></DataSet></DataSets>
+      <Field Name=""Total""><Value>=Fields!N.Value + Fields!M.Value</Value></Field><Field Name=""Same""><Value>=Fields!N.Value</Value></Field>
+      <Field Name=""Again""><Value>=Fields!Same.Value</Value></Field><Field Name=""Once""><Value>=Fields!Again.Value</Value></Field></Fields></DataSet></DataSets>
   <ReportSections><ReportSection>
     <Body><Height>2in</Height><ReportItems>{body}</ReportItems></Body><Width>6in</Width>
     <Page><PageHeight>11in</PageHeight><PageWidth>8.5in</PageWidth></Page>
@@ -87,6 +88,8 @@ namespace ReportTests
         [TestCase("=IIf(Fields!N.Value + Fields!M.Value > 12, \"over\", \"under\")", "over")]
         [TestCase("=Fields!Total.Value", "12.5")]
         [TestCase("=Fields!Total.Value + Fields!Same.Value", "22.5")]
+        [TestCase("=Fields!Again.Value + Fields!Again.Value", "20")]
+        [TestCase("=Fields!Once.Value + Fields!Total.Value", "22.5")]
         [TestCase("=IIf(True, Fields!N.Value, 0) + 1", "11")]
         [TestCase("=IIf(Fields!N.Value > 99, Fields!N.Value, 5) + 1", "6")]
         [TestCase("=IIf(Fields!N.Value > 99, Nothing, Fields!N.Value) + 1", "11")]
@@ -107,6 +110,32 @@ namespace ReportTests
         [Test]
         public async Task ANumberAfterAnEmptyText_IsAdded()
             => Assert.That(await OfOneRow("=IIf(Fields!N.Value > 99, \"\", Fields!N.Value) + 1", 10d, 2.5), Is.EqualTo("11"));
+
+        // A later result keeps its type too, beside a text and an expression that says Object or a number
+        [TestCase("=IIf(Fields!N.Value > 99, \"\", Choose(1, 2, Fields!N.Value)) + 1", "3")]
+        [TestCase("=IIf(Fields!N.Value > 99, \"\", Choose(2, 2, Fields!N.Value)) + 1", "11")]
+        [TestCase("=Switch(Fields!N.Value > 99, \"\", True, Choose(1, 2, Fields!N.Value)) + 1", "3")]
+        [TestCase("=Switch(Fields!N.Value > 99, \"\", True, Fields!N.Value) + 1", "11")]
+        [TestCase("=IIf(Fields!N.Value > 5, \"a\", Choose(1, 2, Fields!N.Value)) + 1", "a1")]
+        public async Task ANumberAfterAText_IsAdded(string expression, string expected)
+            => Assert.That(await OfOneRow(expression, 10d, 2.5), Is.EqualTo(expected));
+
+        // By value with a text that is a number, else as texts. It is the same from both sides, and never fails.
+        [TestCase("Fields!N.Value + Fields!M.Value", "\"\"", "<> > >=")]
+        [TestCase("Fields!N.Value + Fields!M.Value", "\"abc\"", "<> < <=")]
+        [TestCase("Fields!N.Value + Fields!M.Value", "\"12.5\"", "= <= >=")]
+        [TestCase("Fields!N.Value + Fields!M.Value", "\"9\"", "<> > >=")]
+        [TestCase("Fields!N.Value", "\"\"", "<> > >=")]
+        [TestCase("CDbl(Fields!N.Value)", "\"\"", "<> > >=")]
+        [TestCase("CInt(Fields!N.Value)", "\"\"", "<> > >=")]
+        [TestCase("CInt(Fields!N.Value)", "\"10.5\"", "<> < <=")]
+        [TestCase("\"\"", "Fields!N.Value + Fields!M.Value", "<> < <=")]
+        [TestCase("\"abc\"", "Fields!N.Value + Fields!M.Value", "<> > >=")]
+        public async Task ANumberAndAText_AreCompared(string left, string right, string holding)
+        {
+            string line = "=" + string.Join(" & ", new[] { "=", "<>", "<", "<=", ">", ">=" }.Select(o => $"IIf({left} {o} {right}, \"{o} \", \"\")"));
+            Assert.That((await OfOneRow(line, 10d, 2.5)).Trim(), Is.EqualTo(holding));
+        }
 
         // Of each type a column may have; the last two are more than an Int32 and an Int64 hold
         private static IEnumerable<TestCaseData> Numbers()

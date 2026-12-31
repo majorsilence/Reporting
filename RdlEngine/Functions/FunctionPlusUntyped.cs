@@ -78,7 +78,7 @@ namespace Majorsilence.Reporting.Rdl
 			return o == null || o == DBNull.Value || EmptyNumber.Is(o);
 		}
 
-		private static bool IsNumber(object o)
+		internal static bool IsNumber(object o)
 		{
 			return Type.GetTypeCode(o.GetType()) is >= TypeCode.SByte and <= TypeCode.Decimal;
 		}

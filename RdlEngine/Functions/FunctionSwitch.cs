@@ -72,7 +72,7 @@ namespace Majorsilence.Reporting.Rdl
 				{
 					object o = await _expr[i+1].Evaluate(rpt, row).ConfigureAwait(false);
 					// We may need to convert to same type as first type
-					if (i == 0 || _tc == _expr[i+1].GetTypeCode() || FunctionPlusUntyped.IsUntyped(_expr[1]))	// first typecode will always match
+					if (i == 0 || _tc == _expr[i+1].GetTypeCode() || IsUntyped)	// first typecode will always match
 						return o;
 
 					return Convert.ChangeType(o, _tc);

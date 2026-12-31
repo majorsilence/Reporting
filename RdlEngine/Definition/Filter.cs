@@ -411,6 +411,8 @@ namespace Majorsilence.Reporting.Rdl
 					return -CompareOwnOrder(right, left);
 				return ((string) left).CompareTo(Convert.ToString(right));
 			}
+			if (right is string text && FunctionPlusUntyped.IsNumber(left))
+				return CompareWithText(left, text);
 			if (left is decimal)
 				return ((Decimal) left).CompareTo(Convert.ToDecimal(right, NumberFormatInfo.InvariantInfo));
 			if (left is Single)
@@ -451,6 +453,25 @@ namespace Majorsilence.Reporting.Rdl
 					return -1;
 			}
 			return CompareOwnOrder(left, right);
+		}
+
+		// Compares a number with a text: by value where the text is a number, else as texts, as from the other side.
+		// So a number is not equal to "", and does not fail.
+		static private int CompareWithText(object number, string text)
+		{
+			NumberFormatInfo invariant = NumberFormatInfo.InvariantInfo;
+			const NumberStyles floating = NumberStyles.Float | NumberStyles.AllowThousands;
+
+			if (number is float single)
+			{
+				if (float.TryParse(text, floating, invariant, out float other))
+					return single.CompareTo(other);
+			}
+			else if (number is not double && decimal.TryParse(text, NumberStyles.Number, invariant, out decimal exact))
+				return Convert.ToDecimal(number).CompareTo(exact);
+			else if (double.TryParse(text, floating, invariant, out double other))
+				return Convert.ToDouble(number).CompareTo(other);
+			return -text.CompareTo(Convert.ToString(number));
 		}
 
 		// Compares a value of a type that has no TypeCode, such as the TimeSpan, Guid and DateTimeOffset of SQL
