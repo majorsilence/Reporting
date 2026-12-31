@@ -125,5 +125,22 @@ namespace ReportTests
 
             Assert.That(items.Any(i => i.Text == "SUBHEAD"), Is.True, string.Join(", ", items));
         }
+
+        [Test]
+        public async Task AMixedHeaderStartingWithANonRepeatingRow_KeepsItsOrderWhenMoved()
+        {
+            const string tallHeader = @"<TablixRow><Height>60pt</Height><TablixCells><TablixCell><CellContents><Textbox Name=""H""><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>COLHEAD</Value></TextRun></TextRuns></Paragraph></Paragraphs></Textbox></CellContents></TablixCell></TablixCells></TablixRow>";
+            const string tallOther = @"<TablixRow><Height>60pt</Height><TablixCells><TablixCell><CellContents><Textbox Name=""S""><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>SUBHEAD</Value></TextRun></TextRuns></Paragraph></Paragraphs></Textbox></CellContents></TablixCell></TablixCells></TablixRow>";
+            const string plainMember = @"<TablixMember><KeepWithGroup>After</KeepWithGroup></TablixMember>";
+            const string above = @"<Textbox Name=""Top""><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>ABOVE</Value></TextRun></TextRuns></Paragraph></Paragraphs><Top>0pt</Top><Left>0pt</Left><Height>30pt</Height><Width>200pt</Width></Textbox>";
+
+            var items = await Printed(tallOther + tallHeader + DetailRow,
+                plainMember + RepeatMember + DetailMember, above);
+            var page2 = items.Where(i => i.Page == 2).Select(i => i.Text).ToList();
+
+            Assert.That(page2, Does.Contain("SUBHEAD"));
+            Assert.That(page2, Does.Contain("COLHEAD"));
+            Assert.That(page2.IndexOf("SUBHEAD"), Is.LessThan(page2.IndexOf("COLHEAD")));
+        }
     }
 }

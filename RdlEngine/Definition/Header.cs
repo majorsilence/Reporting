@@ -68,6 +68,8 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			WorkClass wc = this.GetValue(pgs.Report);
 
+			if (repeatOnly && wc.SkipRepeatOutput)
+				return;
 			if (wc.OutputRow == row && wc.OutputPage == pgs.CurrentPage && wc.OutputXOffset == pgs.CurrentPage.XOffset
 				&& (repeatOnly || wc.OutputComplete || wc.OutputRows == null))
 				return;
@@ -88,7 +90,7 @@ namespace Majorsilence.Reporting.Rdl
 			// Rows not kept together are placed one by one on a page with nothing on it too: the
 			// first prints there and the first that does not fit under it starts the next page.
 			if (height > pgs.BottomOfPage
-				&& Parent is TableGroup && !RepeatOnNewPage && !HasRepeatingRows && !OwnerTable.KeepsGroupHeaderRowsTogether)
+				&& Parent is TableGroup && !RepeatOnNewPage && !repeatOnly && !OwnerTable.KeepsGroupHeaderRowsTogether)
 			{
 				await RunPageRowByRow(pgs, row, 0).ConfigureAwait(false);
 				wc.OutputRow = row;
@@ -101,9 +103,29 @@ namespace Majorsilence.Reporting.Rdl
 				Table t = OwnerTable;
 				await t.RunPageFooter(pgs, row, false).ConfigureAwait(false);
 				p = t.RunPageNew(pgs, p);
-                await t.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
-				if (repeatOnly || this.RepeatOnNewPage)
-					return;		// should already be on the page
+				if (RepeatOnNewPage)
+				{
+					await t.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
+					return;
+				}
+				TableGroup stop = Parent as TableGroup;
+				bool skipRepeat = false;
+				if (stop == null && HasRepeatingRows)
+				{
+					skipRepeat = true;
+					var groups = t.TableGroups?.Items;
+					if (groups != null && groups.Count > 0)
+						stop = groups[0];
+				}
+				wc.SkipRepeatOutput = skipRepeat;
+				try
+				{
+					await t.RunPageHeader(pgs, row, false, stop).ConfigureAwait(false);
+				}
+				finally
+				{
+					wc.SkipRepeatOutput = false;
+				}
 			}
 
 			bool sameOutput = wc.OutputRow == row && wc.OutputPage == pgs.CurrentPage && wc.OutputXOffset == pgs.CurrentPage.XOffset;
@@ -267,6 +289,7 @@ namespace Majorsilence.Reporting.Rdl
 			internal Page OutputPage;	// the previous outputed row
 			internal HashSet<int> OutputRows;	// rows printed when only part of the header has run
 			internal bool OutputComplete;	// all header rows printed for OutputRow/OutputPage
+			internal bool SkipRepeatOutput;	// caller is moving the first full header itself
 			internal WorkClass()
 			{
 				OutputRow = null;

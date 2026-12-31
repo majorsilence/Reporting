@@ -146,7 +146,9 @@ namespace Majorsilence.Reporting.Rdl
 			// breaks, which it does not act on itself in a table cell, break the table before or
 			// after the row. A header repeated on each new page runs again on the page a break
 			// starts, so its rows neither break the page nor move to another.
-			bool repeated = this.RepeatOnNewPage || (this.Parent?.Parent is Header h && h.RepeatOnNewPage);
+			bool repeated = false;
+			if (this.Parent?.Parent is Header header)
+				repeated = this.RepeatOnNewPage || header.RepeatOnNewPage;
 			Rectangle band = repeated ? null : BandRectangle();
 			if (band != null && (band.PageBreakAtStart || band.PageBreakAtEnd)
 				&& await band.IsHidden(pgs.Report, row).ConfigureAwait(false))
@@ -269,7 +271,7 @@ namespace Majorsilence.Reporting.Rdl
 			// Not a header repeated on each page, nor a row kept at the bottom of it: those print on
 			// the pages the table starts and leaves, and a subreport too tall for one, leaving the
 			// page itself, would print it again without end.
-			bool encloses = before != null && !(this.Parent?.Parent is Header { RepeatOnNewPage: true }) && !IsBottomRow();
+			bool encloses = before != null && !(this.Parent?.Parent is Header header && (header.RepeatOnNewPage || this.RepeatOnNewPage)) && !IsBottomRow();
 			if (encloses)
                 pgs.EnclosingRows.Add(new Pages.EnclosingRow { Table = this.Table, TableRow = this, Row = row,
                     Definition = pgs.Report.ReportDefinition, StartPage = page, Container = pgs.Container,
