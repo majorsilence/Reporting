@@ -502,6 +502,7 @@ namespace Majorsilence.Reporting.Rdl
 			internal List<(ReportItem Item, PageItem Drawn, Row Row)> HiddenByPage;
 			internal int DocumentMapDepth;
 			internal List<DocumentMapLabel> PendingDocumentMap;
+			internal List<(int Id, ReportItem.WorkClass WorkClass, Page Page, float Bottom)> ItemPlacements;
 		}
 
 		internal LayoutSnapshot SnapshotLayout()
@@ -523,6 +524,7 @@ namespace Majorsilence.Reporting.Rdl
 			foreach (Page p in _pages)
 				s.PageStates.Add(p.TakeSnapshot());
 			(s.DocumentMapDepth, s.PendingDocumentMap) = _report.SnapshotDocumentMap();
+			s.ItemPlacements = _report.SnapshotItemPlacements();
 			return s;
 		}
 
@@ -542,6 +544,7 @@ namespace Majorsilence.Reporting.Rdl
 			_totalPagesTexts = s.TotalPagesTexts == null ? null : new List<(Textbox, PageText, Row, SubreportRun)>(s.TotalPagesTexts);
 			_hiddenByPage = s.HiddenByPage == null ? null : new List<(ReportItem, PageItem, Row)>(s.HiddenByPage);
 			_report.RestoreDocumentMap(s.DocumentMapDepth, s.PendingDocumentMap);
+			_report.RestoreItemPlacements(s.ItemPlacements);
 		}
 
         public void RemoveLastPage()

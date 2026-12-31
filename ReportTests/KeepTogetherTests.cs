@@ -56,12 +56,23 @@ namespace ReportTests
         private static string TablixRow(string height) =>
             $@"<TablixRow><Height>{height}</Height><TablixCells><TablixCell><CellContents><Textbox Name=""A""><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Name.Value</Value><Style><FontFamily>Arial</FontFamily><FontSize>10pt</FontSize></Style></TextRun></TextRuns></Paragraph></Paragraphs><Style></Style></Textbox></CellContents></TablixCell></TablixCells></TablixRow>";
 
-        private static string TablixKeptTogether(string rowHeight, string top = "20cm", string height = "3cm") => Report(Above +
+        private static string TablixKeptTogether(string rowHeight, string top = "20cm", string height = "3cm", string below = null) => Report(Above +
             $@"<Tablix Name=""T""><TablixBody><TablixColumns><TablixColumn><Width>6cm</Width></TablixColumn></TablixColumns>
 <TablixRows>{TablixRow(rowHeight)}</TablixRows></TablixBody>
 <TablixColumnHierarchy><TablixMembers><TablixMember/></TablixMembers></TablixColumnHierarchy>
 <TablixRowHierarchy><TablixMembers><TablixMember><Group Name=""D""/></TablixMember></TablixMembers></TablixRowHierarchy>
-<DataSetName>Data</DataSetName><Top>{top}</Top><Left>0cm</Left><Height>{height}</Height><Width>6.0cm</Width><KeepTogether>true</KeepTogether></Tablix>");
+<DataSetName>Data</DataSetName><Top>{top}</Top><Left>0cm</Left><Height>{height}</Height><Width>6.0cm</Width><KeepTogether>true</KeepTogether></Tablix>" + (below ?? ""));
+
+        // A shape taller than a page that stays where it began, with an item below it.
+        private static readonly string TallRectangleKeptTogether = Report(Above +
+            @"<Rectangle Name=""R""><ReportItems>" + TextBox("A", "FIRST", "0cm") + TextBox("B", "LAST", "29cm") +
+            @"</ReportItems><KeepTogether>true</KeepTogether><Top>5cm</Top><Left>0cm</Left><Height>30cm</Height><Width>10cm</Width></Rectangle>" +
+            TextBox("X", "BELOW", "35cm"));
+
+        private static readonly string TallListKeptTogether = Report(Above +
+            @"<List Name=""L""><DataSetName>Data</DataSetName><Top>5cm</Top><Left>0cm</Left><Width>6cm</Width><Height>30cm</Height><KeepTogether>true</KeepTogether><ReportItems>" +
+            TextBox("A", "FIRST", "0cm") + TextBox("B", "LAST", "29cm") +
+            @"</ReportItems></List>" + TextBox("X", "BELOW", "35cm"));
 
         // U-21b-grow: the rectangle at 5 cm, 20 cm high, holds a 4-row Tablix of 1 cm design
         // height and 2 cm rows at its foot: it grows to 27 cm, too tall for page 1, and fits
@@ -75,7 +86,7 @@ namespace ReportTests
 <DataSetName>Data</DataSetName><Top>19cm</Top><Left>0cm</Left><Height>1cm</Height><Width>6.0cm</Width></Tablix>" +
             @"</ReportItems><KeepTogether>true</KeepTogether><Top>5cm</Top><Left>0cm</Left><Height>20cm</Height><Width>10cm</Width></Rectangle>");
 
-        private static string Table2005(string rowHeight, string top, string height) => $@"<?xml version=""1.0"" encoding=""utf-8""?>
+        private static string Table2005(string rowHeight, string top, string height, string below = null) => $@"<?xml version=""1.0"" encoding=""utf-8""?>
 <Report xmlns=""{Ns2005}"">
   <Width>18cm</Width><PageHeight>29.7cm</PageHeight><PageWidth>21cm</PageWidth>
   <LeftMargin>1cm</LeftMargin><RightMargin>1cm</RightMargin><TopMargin>1cm</TopMargin><BottomMargin>1cm</BottomMargin>
@@ -88,6 +99,7 @@ namespace ReportTests
         <Textbox Name=""A""><Value>=Fields!Name.Value</Value></Textbox>
       </ReportItems></TableCell></TableCells></TableRow></TableRows></Details>
     </Table>
+    {below ?? ""}
   </ReportItems></Body>
 </Report>";
 
@@ -152,6 +164,18 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task ATablixTallerThanAPage_LeavesTheItemBelowItAfterItsLastRow()
+        {
+            var items = await Printed(TablixKeptTogether("9cm", top: "5cm", height: "9cm",
+                below: TextBox("X", "BELOW", "14cm")));
+            var lastRow = items.Single(i => i.Text == "d");
+            var below = items.Single(i => i.Text == "BELOW");
+
+            Assert.That(below.Page, Is.EqualTo(lastRow.Page));
+            Assert.That(below.Y, Is.GreaterThanOrEqualTo(lastRow.Y + 9 * Cm - 0.5f));
+        }
+
+        [Test]
         public async Task A2005TableKeptTogether_MovesWholeToTheNextPage()
         {
             var items = await Printed(Table2005("3cm", "20cm", "3cm"));
@@ -164,6 +188,40 @@ namespace ReportTests
         {
             var items = await Printed(Table2005("9cm", "5cm", "9cm"));
             Assert.That(items.Single(i => i.Text == "a").Page, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task A2005TableTallerThanAPage_LeavesTheItemBelowItAfterItsLastRow()
+        {
+            var belowRdl = @"<Textbox Name=""X""><Top>14cm</Top><Left>0cm</Left><Height>0.6cm</Height><Width>6cm</Width><Value>BELOW</Value></Textbox>";
+            var items = await Printed(Table2005("9cm", "5cm", "9cm", below: belowRdl));
+            var lastRow = items.Single(i => i.Text == "d");
+            var below = items.Single(i => i.Text == "BELOW");
+
+            Assert.That(below.Page, Is.EqualTo(lastRow.Page));
+            Assert.That(below.Y, Is.GreaterThanOrEqualTo(lastRow.Y + 9 * Cm - 0.5f));
+        }
+
+        [Test]
+        public async Task ATallRectangle_LeavesTheItemBelowItAfterItsLastItem()
+        {
+            var items = await Printed(TallRectangleKeptTogether);
+            var lastItem = items.Single(i => i.Text == "LAST");
+            var below = items.Single(i => i.Text == "BELOW");
+
+            Assert.That(below.Page, Is.EqualTo(lastItem.Page));
+            Assert.That(below.Y, Is.GreaterThanOrEqualTo(lastItem.Y));
+        }
+
+        [Test]
+        public async Task ATallList_LeavesTheItemBelowItAfterItsLastItem()
+        {
+            var items = await Printed(TallListKeptTogether, new[] { "a" });
+            var lastItem = items.Single(i => i.Text == "LAST");
+            var below = items.Single(i => i.Text == "BELOW");
+
+            Assert.That(below.Page, Is.EqualTo(lastItem.Page));
+            Assert.That(below.Y, Is.GreaterThanOrEqualTo(lastItem.Y));
         }
 
         [Test]

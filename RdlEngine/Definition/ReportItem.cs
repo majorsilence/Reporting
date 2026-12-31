@@ -1167,7 +1167,7 @@ namespace Majorsilence.Reporting.Rdl
 			rpt.Cache.Remove(this, "riwc");
 		}
 
-		class WorkClass
+		internal class WorkClass
 		{
 			internal MatrixCellEntry MC;	// matrix cell entry
 			internal float BottomPosition;	// used when calculating position of objects below this one.

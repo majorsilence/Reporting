@@ -962,6 +962,12 @@ namespace Majorsilence.Reporting.Rdl
 			_Cache = new RCache();
 			old.TransferRunDataTo(_Cache);
 		}
+
+		internal List<(int Id, ReportItem.WorkClass WorkClass, Page Page, float Bottom)> SnapshotItemPlacements()
+			=> _Cache.SnapshotPlacements();
+
+		internal void RestoreItemPlacements(List<(int Id, ReportItem.WorkClass WorkClass, Page Page, float Bottom)> placements)
+			=> _Cache.RestorePlacements(placements);
 	}
 
     internal class RCache
@@ -984,11 +990,37 @@ namespace Majorsilence.Reporting.Rdl
             _RunCache.AddOrUpdate(key, o, (k, v) => o);
         }
 
-        internal object Get(ReportLink rl, string name)
-        {
-            _RunCache.TryGetValue(GetKey(rl, name), out var value);
-            return value;
-        }
+		internal object Get(ReportLink rl, string name)
+		{
+			_RunCache.TryGetValue(GetKey(rl, name), out var value);
+			return value;
+		}
+
+		internal List<(int Id, ReportItem.WorkClass WorkClass, Page Page, float Bottom)> SnapshotPlacements()
+		{
+			var placements = new List<(int, ReportItem.WorkClass, Page, float)>();
+			foreach (var entry in _RunCache)
+				if (entry.Key.Name == "riwc" && entry.Value is ReportItem.WorkClass wc)
+					placements.Add((entry.Key.Id, wc, wc.CurrentPage, wc.BottomPosition));
+			return placements;
+		}
+
+		internal void RestorePlacements(List<(int Id, ReportItem.WorkClass WorkClass, Page Page, float Bottom)> placements)
+		{
+			if (placements == null)
+				return;
+			foreach (var (id, wc, page, bottom) in placements)
+			{
+				RCacheKey key = GetKey(id, "riwc");
+				ReportItem.WorkClass target = wc;
+				if (_RunCache.TryGetValue(key, out object current) && current is ReportItem.WorkClass currentWc)
+					target = currentWc;
+				else
+					_RunCache[key] = wc;
+				target.CurrentPage = page;
+				target.BottomPosition = bottom;
+			}
+		}
 
         internal void Remove(ReportLink rl, string name)
         {
@@ -1078,11 +1110,14 @@ namespace Majorsilence.Reporting.Rdl
             readonly int _id;
             readonly string _name;
 
-            internal RCacheKey(int id, string name)
-            {
-                _id = id;
-                _name = name;
-            }
+			internal RCacheKey(int id, string name)
+			{
+				_id = id;
+				_name = name;
+			}
+
+			internal string Name => _name;
+			internal int Id => _id;
 
             internal bool IsParameterValue =>
                 _name == ReportParameter.RuntimeValueKey || _name == ReportParameter.RuntimeValuesKey;
