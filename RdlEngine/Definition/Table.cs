@@ -514,7 +514,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (await IsHidden(r, row).ConfigureAwait(false))
 			{
 				RemoveValue(r);
-				return;
+				return (false, false);
 			}
 
 			if (!IsPlacedAtPageTop(r))
