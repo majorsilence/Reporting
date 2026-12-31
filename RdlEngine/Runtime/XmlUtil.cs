@@ -509,28 +509,7 @@ namespace Majorsilence.Reporting.Rdl
             return false;
         }
 
-        private static bool IsNumericType(Type t)
-        {
-            switch (Type.GetTypeCode(t))
-            {
-                case TypeCode.Byte:
-                case TypeCode.SByte:
-                case TypeCode.Int16:
-                case TypeCode.UInt16:
-                case TypeCode.Int32:
-                case TypeCode.UInt32:
-                case TypeCode.Int64:
-                case TypeCode.UInt64:
-                case TypeCode.Single:
-                case TypeCode.Double:
-                case TypeCode.Decimal:
-                    return true;
-                default:
-                    return false;
-            }
-        }
-
-        static internal object[] ConvertArguments(object[] args, ParameterInfo[] ps)
+		static internal object[] ConvertArguments(object[] args, ParameterInfo[] ps)
         {
             object[] converted = args;
             for (int i = 0; i < ps.Length; i++)

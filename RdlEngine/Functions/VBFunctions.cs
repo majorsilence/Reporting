@@ -1508,16 +1508,6 @@ namespace Majorsilence.Reporting.Rdl
 		}
 
 		/// <summary>VB FormatPercent.</summary>
-		static public string FormatPercent(object value)
-		{
-			return FormatPercent(value, -1, System.Globalization.CultureInfo.CurrentCulture);
-		}
-
-		static public string FormatPercent(object value, object digits)
-		{
-			return FormatPercent(value, digits, System.Globalization.CultureInfo.CurrentCulture);
-		}
-
 		internal static string FormatPercent(object value, object digits, System.Globalization.CultureInfo culture)
 		{
 			if (value == null || value is DBNull || EmptyNumber.Is(value)) return "";
