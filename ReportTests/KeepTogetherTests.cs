@@ -115,7 +115,7 @@ namespace ReportTests
             @"<Rectangle Name=""R""><ReportItems>" + TextBox("K", "KEEP", "0cm") +
             @"</ReportItems><KeepTogether>true</KeepTogether><Top>0cm</Top><Left>8cm</Left><Height>30cm</Height><Width>6cm</Width></Rectangle>");
 
-        private async Task<List<(int Page, string Text, float X, float Y)>> Printed(string rdl, string[] names = null)
+        private async Task<List<(int Page, string Text, float X, float Y, float H)>> Printed(string rdl, string[] names = null)
         {
             var parser = new RDLParser(rdl) { SkipDatabaseSchemaValidation = true, NativeTablix = _native };
             var report = await parser.Parse();
@@ -130,7 +130,7 @@ namespace ReportTests
             var pages = await report.BuildPages();
             return pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>().OfType<PageText>()
                 .Where(t => !string.IsNullOrEmpty(t.Text))
-                .Select(t => (p.PageNumber, t.Text, t.X, t.Y))).ToList();
+                .Select(t => (p.PageNumber, t.Text, t.X, t.Y, t.H))).ToList();
         }
 
         [Test]
@@ -210,7 +210,7 @@ namespace ReportTests
             var below = items.Single(i => i.Text == "BELOW");
 
             Assert.That(below.Page, Is.EqualTo(lastItem.Page));
-            Assert.That(below.Y, Is.GreaterThanOrEqualTo(lastItem.Y));
+            Assert.That(below.Y, Is.GreaterThanOrEqualTo(lastItem.Y + lastItem.H - 0.01f));
         }
 
         [Test]
@@ -221,15 +221,37 @@ namespace ReportTests
             var below = items.Single(i => i.Text == "BELOW");
 
             Assert.That(below.Page, Is.EqualTo(lastItem.Page));
-            Assert.That(below.Y, Is.GreaterThanOrEqualTo(lastItem.Y));
+            Assert.That(below.Y, Is.GreaterThanOrEqualTo(lastItem.Y + lastItem.H - 0.01f));
         }
 
         [Test]
         public async Task ARectangleThatGrowsPastThePage_MovesWholeToTheNextPage()
         {
             var items = await Printed(RectangleThatGrowsPastThePage);
+            Assert.That(items.Select(i => i.Text), Is.EqualTo(new[] { "ABOVE", "FIRST", "a", "b", "c", "d" }));
             Assert.That(items.Where(i => i.Text != "ABOVE").Select(i => i.Page),
                 Is.All.EqualTo(2));
+        }
+
+        [Test]
+        public async Task AKeptTogetherRectangleThatMoves_LeavesItsNameLabelAndNumberingOnTheNewPage()
+        {
+            string rdl = Report(Above +
+                @"<Rectangle Name=""R""><ReportItems>" + TextBox("A", "FIRST", "0cm") +
+                @"</ReportItems><KeepTogether>true</KeepTogether><PageName>R</PageName><Label>RLABEL</Label><Custom><ResetPageNumberAfter>true</ResetPageNumberAfter></Custom><Top>15cm</Top><Left>0cm</Left><Height>20cm</Height><Width>10cm</Width></Rectangle>");
+            using var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true, NativeTablix = _native }.Parse();
+            var table = new DataTable();
+            table.Columns.Add("Name", typeof(string));
+            table.Rows.Add("a");
+            await report.DataSets["Data"].SetData(table);
+            await report.RunGetData(null);
+            Pages pages = await report.BuildPages();
+
+            Assert.That(pages[0].PageName, Is.Null);
+            Assert.That(pages[1].PageName, Is.EqualTo("R"));
+            Assert.That(pages[0].EndsPageNumbering, Is.False);
+            Assert.That(pages.GetDocumentMap().Select(e => e.Label), Is.EqualTo(new[] { "RLABEL" }));
+            Assert.That(pages.GetDocumentMap()[0].PageIndex, Is.EqualTo(1));
         }
 
         [Test]

@@ -180,6 +180,7 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				SetPagePositionBegin(pgs);
 				SetPagePositionEndHidden(pgs, RelativeY(r));
+				RemoveValue(r);
 				return;
 			}
 

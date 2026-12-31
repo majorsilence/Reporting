@@ -177,6 +177,13 @@ namespace Majorsilence.Reporting.Rdl
 			return _CurrentPage.GetPageExpressionRows(exprname);
 		}
 
+		internal Rows GetPageExpressionRows(string exprname, Textbox item)
+		{
+			if (_CurrentPage == null)
+				return null;
+			return _CurrentPage.GetPageExpressionRows(exprname, item);
+		}
+
         public async Task<bool> RunGetData()
         {
             return await RunGetData(null).ConfigureAwait(false);
@@ -557,6 +564,7 @@ namespace Majorsilence.Reporting.Rdl
                     await _Report.PageHeader.RunPage(pgs).ConfigureAwait(false);
 				if (_Report.PageFooter != null)
                     await _Report.PageFooter.RunPage(pgs).ConfigureAwait(false);
+				_CurrentPage = null;
 				// clear out any runtime clutter
 				foreach (Page pg in pgs)
 					pg.ResetPageExpressions();

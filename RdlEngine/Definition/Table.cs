@@ -450,6 +450,7 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				SetPagePositionBegin(pgs);
 				SetPagePositionEndHidden(pgs, RelativeY(r));
+				RemoveValue(r);
 				return;
 			}
 
@@ -641,7 +642,7 @@ namespace Majorsilence.Reporting.Rdl
 					ge = ge.ShownGroups != null && ge.ShownGroups.Count > 0 ? ge.ShownGroups[0] : null;
 				}
 			}
-			if (_Details != null)
+			if (_Details != null && wc.ShownGroups != null && wc.ShownGroups.Count > 0)
 				height += await _Details.TableRows.HeightOfRows(pgs, first).ConfigureAwait(false);
 			return height;
 		}
@@ -1774,16 +1775,22 @@ namespace Majorsilence.Reporting.Rdl
 			internal float X, Y;
 			internal List<(TableWorkClass Wc, Page Page, float XOffset)> BottomRows;
 			internal Page.Contents Contents;
+			internal string PageName, ReportPageName;
+			internal int DocumentMapDepth;
+			internal List<DocumentMapLabel> PendingDocumentMap;
 		}
 
 		internal PageMark MarkPage(Pages pgs)
 		{
 			Page page = pgs.CurrentPage;
+			var documentMap = pgs.Report.SnapshotDocumentMap();
 			return new PageMark
 			{
 				Page = page, LastPage = page == pgs.LastPage, X = page.XOffset, Y = page.YOffset,
 				BottomRows = MarkBottomRows(pgs),
-				Contents = page.MarkContents()
+				Contents = page.MarkContents(),
+				PageName = page.PageName, ReportPageName = pgs.Report.PageName,
+				DocumentMapDepth = documentMap.Depth, PendingDocumentMap = documentMap.Pending
 			};
 		}
 
@@ -1796,6 +1803,9 @@ namespace Majorsilence.Reporting.Rdl
 			mark.Page.RemoveContentsAfter(mark.Contents);
 			mark.Page.XOffset = mark.X;
 			mark.Page.YOffset = mark.Y;
+			mark.Page.PageName = mark.PageName;
+			pgs.Report.PageName = mark.ReportPageName;
+			pgs.Report.RestoreDocumentMap(mark.DocumentMapDepth, mark.PendingDocumentMap);
 			RestoreBottomRows(mark.BottomRows);	// the bottom rows printed since were taken off too
 		}
 
@@ -1985,8 +1995,13 @@ namespace Majorsilence.Reporting.Rdl
                             await RunPageBottomRows(pgs, r, false).ConfigureAwait(false);
 							p = RunPageNew(pgs, p);
                             await RunPageHeader(pgs, r, false, null).ConfigureAwait(false);
-							if (!header.RepeatOnNewPage && !header.HasRepeatingRows)
-                                await header.RunPage(pgs, r).ConfigureAwait(false);
+							if (!header.RepeatOnNewPage)
+							{
+								Row headerRow = r;
+								if (tg != null)
+									RepeatedHeaderRow(pgs.Report, tg, r, out headerRow);
+								await header.RunPage(pgs, headerRow).ConfigureAwait(false);
+							}
 						}
 						else
                             await header.RunPage(pgs, r).ConfigureAwait(false);

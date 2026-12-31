@@ -42,6 +42,21 @@ namespace ReportTests
 
             Assert.That(ms.GetText(), Does.Contain("HEADER:Report Title"));
         }
+
+        [Test]
+        public async Task ReportItemsInAHeader_IsEvaluatedInHtmlOutput_AfterBuildPages()
+        {
+            using var report = await new RDLParser(Rdl) { SkipDatabaseSchemaValidation = true }.Parse();
+            Assert.That(report.ErrorMaxSeverity, Is.LessThanOrEqualTo(4),
+                string.Join(" | ", report.ErrorItems?.Cast<object>() ?? Enumerable.Empty<object>()));
+            report.ErrorReset();
+            await report.RunGetData(null);
+            await report.BuildPages();
+            using var ms = new MemoryStreamGen();
+            await report.RunRender(ms, OutputPresentationType.HTML);
+
+            Assert.That(ms.GetText(), Does.Contain("HEADER:Report Title"));
+        }
     }
 }
 #endif

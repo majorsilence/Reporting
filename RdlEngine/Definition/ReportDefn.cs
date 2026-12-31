@@ -618,6 +618,7 @@ namespace Majorsilence.Reporting.Rdl
                     await _PageHeader.RunPage(pgs).ConfigureAwait(false);
 				if (_PageFooter != null)
                     await _PageFooter.RunPage(pgs).ConfigureAwait(false);
+				pgs.Report.CurrentPage = null;
 
                 pgs.SortPageItems();             // Handle ZIndex ordering of pages
 

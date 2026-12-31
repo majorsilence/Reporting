@@ -45,13 +45,14 @@ namespace ReportTests
             return table;
         }
 
-        private string Rdl(string rows, string members)
+        private string Rdl(string rows, string members, string above = "")
         {
             return $@"<?xml version=""1.0"" encoding=""utf-8""?>
 <Report xmlns=""{Ns}"">
   <DataSources><DataSource Name=""DS1""><ConnectionProperties><DataProvider>SQLite</DataProvider><ConnectString>Data Source=none.db</ConnectString></ConnectionProperties></DataSource></DataSources>
   <DataSets><DataSet Name=""Data""><Query><DataSourceName>DS1</DataSourceName><CommandText>/* Local Query */</CommandText></Query><Fields><Field Name=""Name""><DataField>Name</DataField></Field></Fields></DataSet></DataSets>
   <Body><ReportItems>
+    {above}
     <Tablix Name=""T"">
       <TablixBody>
         <TablixColumns><TablixColumn><Width>200pt</Width></TablixColumn></TablixColumns>
@@ -73,9 +74,9 @@ namespace ReportTests
         private const string DetailMember = @"<TablixMember><Group Name=""D"" /></TablixMember>";
         private const string DetailRow = @"<TablixRow><Height>20pt</Height><TablixCells><TablixCell><CellContents><Textbox Name=""A""><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Name.Value</Value></TextRun></TextRuns></Paragraph></Paragraphs></Textbox></CellContents></TablixCell></TablixCells></TablixRow>";
 
-        private async Task<List<(string Text, int Page)>> Printed(string rows, string members)
+        private async Task<List<(string Text, int Page)>> Printed(string rows, string members, string above = "")
         {
-            var parser = new RDLParser(Rdl(rows, members)) { SkipDatabaseSchemaValidation = true, NativeTablix = _native };
+            var parser = new RDLParser(Rdl(rows, members, above)) { SkipDatabaseSchemaValidation = true, NativeTablix = _native };
             using var report = await parser.Parse();
             Assert.That(report.ErrorMaxSeverity, Is.LessThanOrEqualTo(4),
                 string.Join(" | ", report.ErrorItems?.Cast<object>() ?? Enumerable.Empty<object>()));
@@ -109,6 +110,20 @@ namespace ReportTests
 
             Assert.That(items.Where(i => i.Text == "COLHEAD").Select(i => i.Page), Is.EqualTo(new[] { 1, 2 }));
             Assert.That(items.Where(i => i.Text == "SUBHEAD").Select(i => i.Page), Is.EqualTo(new[] { 1 }));
+        }
+
+        [Test]
+        public async Task AMixedRepeatingHeader_MovedToTheNextPage_StillPrintsItsOtherRows()
+        {
+            const string tallHeader = @"<TablixRow><Height>60pt</Height><TablixCells><TablixCell><CellContents><Textbox Name=""H""><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>COLHEAD</Value></TextRun></TextRuns></Paragraph></Paragraphs></Textbox></CellContents></TablixCell></TablixCells></TablixRow>";
+            const string tallOther = @"<TablixRow><Height>60pt</Height><TablixCells><TablixCell><CellContents><Textbox Name=""S""><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>SUBHEAD</Value></TextRun></TextRuns></Paragraph></Paragraphs></Textbox></CellContents></TablixCell></TablixCells></TablixRow>";
+            const string plainMember = @"<TablixMember><KeepWithGroup>After</KeepWithGroup></TablixMember>";
+            const string above = @"<Textbox Name=""Top""><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>ABOVE</Value></TextRun></TextRuns></Paragraph></Paragraphs><Top>0pt</Top><Left>0pt</Left><Height>30pt</Height><Width>200pt</Width></Textbox>";
+
+            var items = await Printed(tallHeader + tallOther + DetailRow,
+                RepeatMember + plainMember + DetailMember, above);
+
+            Assert.That(items.Any(i => i.Text == "SUBHEAD"), Is.True, string.Join(", ", items));
         }
     }
 }

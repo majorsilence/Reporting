@@ -182,7 +182,18 @@ namespace Majorsilence.Reporting.Rdl
 						pgs.CurrentPage = startPage;
 						startPage.YOffset = startOffset;
 					}
+					int pageCountBefore = pgs.Count;
+					int[] emptyBefore = new int[pageCountBefore];
+					bool[] hadContentBefore = new bool[pageCountBefore];
+					for (int i = 0; i < pageCountBefore; i++)
+					{
+						emptyBefore[i] = pgs[i].EmptyItems;
+						hadContentBefore[i] = !pgs[i].IsEmpty();
+					}
 					await ri.RunPage(pgs, row).ConfigureAwait(false);
+					for (int i = 0; i < pageCountBefore && i < pgs.Count; i++)
+						if (hadContentBefore[i])
+							pgs[i].EmptyItems = Math.Min(pgs[i].EmptyItems, emptyBefore[i]);
 
 					if (!ri.TryGetPagePlacement(pgs.Report, out Page itemPage, out float itemBottom))
 					{
@@ -230,8 +241,10 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			for (int i = p.Count - 1; i >= firstItem; i--)
 			{
-				if (p[i].Y >= bottom)
-					p.RemoveObject(p[i]);
+				PageItem pi = p[i];
+				bool boundaryLine = pi is PageLine line && line.Y == line.Y2 && Math.Abs(pi.Y - bottom) < 0.01f;
+				if (pi.Y >= bottom && !boundaryLine)
+					p.RemoveObject(pi);
 			}
 		}
 

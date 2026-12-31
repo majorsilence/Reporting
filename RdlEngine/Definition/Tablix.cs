@@ -125,8 +125,9 @@ namespace Majorsilence.Reporting.Rdl
 				return;
 			Member MemberOf(int i) => i < leaves.Count && leaves[i] != detailsMember ? leaves[i] : null;
 
-			var header = new Header(OwnerReport, this, repeatRowHeaders);
-			header.TableRows = Rows(header, Indexes(placements, RowPlacement.Header), MemberOf);
+			var headerRows = Indexes(placements, RowPlacement.Header);
+			var header = new Header(OwnerReport, this, repeatRowHeaders || AllRowsRepeat(headerRows, MemberOf));
+			header.TableRows = Rows(header, headerRows, MemberOf);
 			if (header.TableRows != null)
 				Header = header;
 
@@ -493,6 +494,16 @@ namespace Majorsilence.Reporting.Rdl
 			return true;
 		}
 
+			private static bool AllRowsRepeat(List<int> indexes, Func<int, Member> memberOf)
+			{
+				if (indexes.Count == 0)
+					return false;
+				foreach (int i in indexes)
+					if (memberOf(i)?.RepeatOnNewPage != true)
+						return false;
+				return true;
+			}
+
 		private void BuildGroupedSections(RowLevel top, bool repeatRowHeaders, XmlNode tablixSort)
 		{
 			Func<int, Member> MembersOf(RowLevel level) => i => level.Members.TryGetValue(i, out Member m) && m != level.DetailsMember ? m : null;
@@ -501,7 +512,7 @@ namespace Majorsilence.Reporting.Rdl
 			while (innermost.Inner != null)
 				innermost = innermost.Inner;
 
-			var header = new Header(OwnerReport, this, repeatRowHeaders);
+			var header = new Header(OwnerReport, this, repeatRowHeaders || AllRowsRepeat(top.Header, MembersOf(top)));
 			header.TableRows = Rows(header, top.Header, MembersOf(top));
 			if (header.TableRows != null)
 				Header = header;
@@ -544,7 +555,7 @@ namespace Majorsilence.Reporting.Rdl
 					tg.Visibility = new Visibility(OwnerReport, tg, l.GroupMember.Visibility);
 
 				// The group's own header and footer rows are in the level inside it.
-				var gh = new Header(OwnerReport, tg, false);
+				var gh = new Header(OwnerReport, tg, AllRowsRepeat(l.Inner.Header, MembersOf(l.Inner)));
 				gh.TableRows = Rows(gh, l.Inner.Header, MembersOf(l.Inner));
 				if (gh.TableRows != null)
 					tg.Header = gh;

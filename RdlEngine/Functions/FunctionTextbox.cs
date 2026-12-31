@@ -52,13 +52,13 @@ namespace Majorsilence.Reporting.Rdl
 			if (_expressionName != null && rpt != null && rpt.CurrentPage != null)
 			{
 				// A page header/footer sees only the instance of the textbox on the page
-				// being drawn; it has no value there when the textbox was not on it. In a
-				// page-scope aggregate an incoming row is one of the page's rows and is used
-				// as it is; only a null row takes the page's first instance.
-				Rows rows = rpt.GetPageExpressionRows(_expressionName);
+				// being drawn; it has no value there when the textbox was not on it. Instances
+				// are kept per textbox so a standalone textbox and a table textbox in the same
+				// header expression do not take each other's rows.
+				Rows rows = rpt.GetPageExpressionRows(_expressionName, t);
 				if (rows == null || rows.Data == null || rows.Data.Count == 0)
 					return null;
-				if (row == null)
+				if (row == null || !rows.Data.Contains(row))
 					row = rows.Data[0];
 			}
 			return await t.Evaluate(rpt, row).ConfigureAwait(false);

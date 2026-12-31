@@ -311,6 +311,8 @@ namespace Majorsilence.Reporting.Rdl
                 if (_PageBreak != null)
                     await _PageBreak.AfterBreak(pgs, row).ConfigureAwait(false);
             }
+            string pageNameBefore = pgs.CurrentPage.PageName;
+            string reportPageNameBefore = pgs.Report.PageName;
             if (!bHidden && !IsTableOrMatrixCell(r))
                 await RunPageName(pgs, row).ConfigureAwait(false);
 
@@ -324,6 +326,8 @@ namespace Majorsilence.Reporting.Rdl
             // it has run. Run it; if it ran past the bottom of a page that holds something above
             // it, take it off and run it whole from the top of the next page.
 			PagePlace place = MarkPlace(pgs);
+			place.PageName = pageNameBefore;
+			place.ReportPageName = reportPageNameBefore;
 			bool startedEmpty = place.Page.IsEmpty();
 			bool lastPage = place.Page == pgs.LastPage;
 			bool overflowed = await RunPageBody(pgs, row, bHidden).ConfigureAwait(false);
@@ -336,6 +340,8 @@ namespace Majorsilence.Reporting.Rdl
 			Pages.LayoutSnapshot firstLayout = pgs.SnapshotLayout();
 			ReturnToPlace(pgs, place);
 			StartNextPageAtTop(pgs);
+			if (!IsTableOrMatrixCell(r))
+				await RunPageName(pgs, row).ConfigureAwait(false);
 			SetPlacedAtPageTop(r, true);
 			bool overflowedAtTop;
 			try

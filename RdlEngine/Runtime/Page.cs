@@ -15,6 +15,7 @@ namespace Majorsilence.Reporting.Rdl
 		bool _needSort;                 // need sort
 		HashSet<PageItem> _beneath;     // drawn by a rectangle drawn beneath, taking no room; see Rectangle.DrawBeneathOf
 		System.Collections.Generic.Dictionary<string, Rows> _PageExprReferences;    // needed to save page header/footer expressions
+		Dictionary<(string Expression, Textbox Item), Rows> _PageItemReferences;
 
 		public Page(int page)
 		{
@@ -313,31 +314,38 @@ namespace Majorsilence.Reporting.Rdl
 		// The bottom rows of the tables around a subreport have printed on this page.
 		internal bool EnclosingBottomRowsRun { get; set; }
 
-		internal void AddPageExpressionRow(Report rpt, string exprname, Row r)
+		internal void AddPageExpressionRow(Report rpt, string exprname, Row r, Textbox item)
 		{
 			if (exprname == null)
 				return;
 
-			if (_PageExprReferences == null)
-				_PageExprReferences = new Dictionary<string, Rows>();
-
-			Rows rows = null;
-			_PageExprReferences.TryGetValue(exprname, out rows);
-			if (rows == null)
-			{
-				rows = new Rows(rpt);
-				rows.Data = new List<Row>();
-				_PageExprReferences.Add(exprname, rows);
-			}
-			// An item outside any data region has no row; it still has an instance on the page.
-			Row row = null;
+			Row wrapper = null;
 			if (r != null)
 			{
-				row = new Row(rows, r); // have to make a new copy
-				row.RowNumber = rows.Data.Count;
+				_PageExprReferences ??= new Dictionary<string, Rows>();
+				if (!_PageExprReferences.TryGetValue(exprname, out Rows rows))
+				{
+					rows = new Rows(rpt);
+					rows.Data = new List<Row>();
+					_PageExprReferences.Add(exprname, rows);
+				}
+				wrapper = new Row(rows, r); // have to make a new copy
+				wrapper.RowNumber = rows.Data.Count;
+				rows.Data.Add(wrapper);
 			}
-			rows.Data.Add(row);         // add row to rows
-			return;
+
+			if (item != null)
+			{
+				_PageItemReferences ??= new Dictionary<(string, Textbox), Rows>();
+				var key = (exprname, item);
+				if (!_PageItemReferences.TryGetValue(key, out Rows itemRows))
+				{
+					itemRows = new Rows(rpt);
+					itemRows.Data = new List<Row>();
+					_PageItemReferences.Add(key, itemRows);
+				}
+				itemRows.Data.Add(r == null ? null : wrapper);
+			}
 		}
 
 		internal Rows GetPageExpressionRows(string exprname)
@@ -350,9 +358,18 @@ namespace Majorsilence.Reporting.Rdl
 			return rows;
 		}
 
+		internal Rows GetPageExpressionRows(string exprname, Textbox item)
+		{
+			if (_PageItemReferences == null || exprname == null || item == null)
+				return null;
+			_PageItemReferences.TryGetValue((exprname, item), out Rows rows);
+			return rows;
+		}
+
 		internal void ResetPageExpressions()
 		{
 			_PageExprReferences = null;     // clear it out; not needed once page header/footer are processed
+			_PageItemReferences = null;
 		}
 
 		// What the page holds at a point, so that what is added after it can be taken off again
@@ -363,16 +380,29 @@ namespace Majorsilence.Reporting.Rdl
 			internal int Items;
 			internal bool EnclosingBottomRowsRun;
 			internal Dictionary<string, int> ExpressionRows;
+			internal Dictionary<(string Expression, Textbox Item), int> ItemExpressionRows;
+			internal List<int> NumberingEnds;
 		}
 
 		internal Contents MarkContents()
 		{
-			Contents c = new Contents { Items = _items.Count, EnclosingBottomRowsRun = EnclosingBottomRowsRun };
+			Contents c = new Contents
+			{
+				Items = _items.Count,
+				EnclosingBottomRowsRun = EnclosingBottomRowsRun,
+				NumberingEnds = _numberingEnds == null ? null : new List<int>(_numberingEnds)
+			};
 			if (_PageExprReferences != null)
 			{
 				c.ExpressionRows = new Dictionary<string, int>();
 				foreach (KeyValuePair<string, Rows> kv in _PageExprReferences)
 					c.ExpressionRows.Add(kv.Key, kv.Value.Data.Count);
+			}
+			if (_PageItemReferences != null)
+			{
+				c.ItemExpressionRows = new Dictionary<(string, Textbox), int>();
+				foreach (KeyValuePair<(string Expression, Textbox Item), Rows> kv in _PageItemReferences)
+					c.ItemExpressionRows.Add(kv.Key, kv.Value.Data.Count);
 			}
 			return c;
 		}
@@ -403,18 +433,33 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			_items.RemoveRange(c.Items, _items.Count - c.Items);
 			EnclosingBottomRowsRun = c.EnclosingBottomRowsRun;
-			if (_PageExprReferences == null)
-				return;
-			List<string> added = new List<string>();
-			foreach (KeyValuePair<string, Rows> kv in _PageExprReferences)
+			_numberingEnds = c.NumberingEnds == null ? null : new List<int>(c.NumberingEnds);
+			if (_PageExprReferences != null)
 			{
-				if (c.ExpressionRows != null && c.ExpressionRows.TryGetValue(kv.Key, out int count))
-					kv.Value.Data.RemoveRange(count, kv.Value.Data.Count - count);
-				else
-					added.Add(kv.Key);
+				List<string> added = new List<string>();
+				foreach (KeyValuePair<string, Rows> kv in _PageExprReferences)
+				{
+					if (c.ExpressionRows != null && c.ExpressionRows.TryGetValue(kv.Key, out int count))
+						kv.Value.Data.RemoveRange(count, kv.Value.Data.Count - count);
+					else
+						added.Add(kv.Key);
+				}
+				foreach (string name in added)
+					_PageExprReferences.Remove(name);
 			}
-			foreach (string name in added)
-				_PageExprReferences.Remove(name);
+			if (_PageItemReferences != null)
+			{
+				var added = new List<(string, Textbox)>();
+				foreach (var kv in _PageItemReferences)
+				{
+					if (c.ItemExpressionRows != null && c.ItemExpressionRows.TryGetValue(kv.Key, out int count))
+						kv.Value.Data.RemoveRange(count, kv.Value.Data.Count - count);
+					else
+						added.Add(kv.Key);
+				}
+				foreach (var key in added)
+					_PageItemReferences.Remove(key);
+			}
 		}
 
 		internal sealed class PageSnapshot
@@ -426,6 +471,7 @@ namespace Majorsilence.Reporting.Rdl
 			internal bool NeedSort;
 			internal HashSet<PageItem> Beneath;
 			internal Dictionary<string, Rows> ExprRefs;
+			internal Dictionary<(string Expression, Textbox Item), Rows> ItemRefs;
 			internal Dictionary<Rows, List<Row>> ExprData;
 			internal List<int> NumberingEnds;
 			internal bool EnclosingBottomRowsRun;
@@ -454,6 +500,14 @@ namespace Majorsilence.Reporting.Rdl
 					if (!s.ExprData.ContainsKey(rows) && rows.Data != null)
 						s.ExprData[rows] = new List<Row>(rows.Data);
 			}
+			if (_PageItemReferences != null)
+			{
+				s.ItemRefs = new Dictionary<(string, Textbox), Rows>(_PageItemReferences);
+				s.ExprData ??= new Dictionary<Rows, List<Row>>(ReferenceEqualityComparer.Instance);
+				foreach (Rows rows in _PageItemReferences.Values)
+					if (!s.ExprData.ContainsKey(rows) && rows.Data != null)
+						s.ExprData[rows] = new List<Row>(rows.Data);
+			}
 			return s;
 		}
 
@@ -472,20 +526,16 @@ namespace Majorsilence.Reporting.Rdl
 			SubreportEnd = s.SubreportEnd;
 			ResetPageNumber = s.ResetPageNumber;
 			PageName = s.PageName;
-			if (s.ExprRefs == null)
-				_PageExprReferences = null;
-			else
+			_PageExprReferences = s.ExprRefs == null ? null : new Dictionary<string, Rows>(s.ExprRefs);
+			_PageItemReferences = s.ItemRefs == null ? null : new Dictionary<(string, Textbox), Rows>(s.ItemRefs);
+			if (s.ExprData != null)
 			{
-				_PageExprReferences = new Dictionary<string, Rows>(s.ExprRefs);
-				if (s.ExprData != null)
+				foreach (var kv in s.ExprData)
 				{
-					foreach (var kv in s.ExprData)
-					{
-						if (kv.Key.Data == null)
-							continue;
-						kv.Key.Data.Clear();
-						kv.Key.Data.AddRange(kv.Value);
-					}
+					if (kv.Key.Data == null)
+						continue;
+					kv.Key.Data.Clear();
+					kv.Key.Data.AddRange(kv.Value);
 				}
 			}
 		}
@@ -505,6 +555,7 @@ namespace Majorsilence.Reporting.Rdl
 			}
 			_items.Clear();
 			_PageExprReferences?.Clear();
+			_PageItemReferences?.Clear();
 		}
 
 		#endregion

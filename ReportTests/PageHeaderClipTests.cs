@@ -78,6 +78,21 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task AHeaderSeparatorOnTheHeaderBottom_IsKept()
+        {
+            string header = @"<PageHeader><Height>2cm</Height>
+          <PrintOnFirstPage>true</PrintOnFirstPage><PrintOnLastPage>true</PrintOnLastPage>
+          <ReportItems>
+            <Line Name=""Sep""><Top>2cm</Top><Left>0cm</Left><Width>6cm</Width><Height>0cm</Height><Style /></Line>
+          </ReportItems></PageHeader>";
+            using var report = await new RDLParser(Report(header, "")) { SkipDatabaseSchemaValidation = true, NativeTablix = _native }.Parse();
+            await report.RunGetData(null);
+            var pages = await report.BuildPages();
+
+            Assert.That(pages[0].Cast<PageItem>().OfType<PageLine>().Count(), Is.EqualTo(1));
+        }
+
+        [Test]
         public async Task AFooterItemPushedBelowTheFooter_IsNotPrinted()
         {
             var texts = await Texts(Report("", Footer()));

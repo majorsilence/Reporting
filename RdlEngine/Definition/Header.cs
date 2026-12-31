@@ -1,6 +1,7 @@
 
 
 using System;
+using System.Collections.Generic;
 using System.Xml;
 using System.IO;
 using System.Threading.Tasks;
@@ -67,7 +68,8 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			WorkClass wc = this.GetValue(pgs.Report);
 
-			if (wc.OutputRow == row && wc.OutputPage == pgs.CurrentPage && wc.OutputXOffset == pgs.CurrentPage.XOffset)
+			if (wc.OutputRow == row && wc.OutputPage == pgs.CurrentPage && wc.OutputXOffset == pgs.CurrentPage.XOffset
+				&& (repeatOnly || wc.OutputComplete || wc.OutputRows == null))
 				return;
 
 			Page p = pgs.CurrentPage;
@@ -100,22 +102,47 @@ namespace Majorsilence.Reporting.Rdl
 				await t.RunPageFooter(pgs, row, false).ConfigureAwait(false);
 				p = t.RunPageNew(pgs, p);
                 await t.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
-				if (this.RepeatOnNewPage || HasRepeatingRows)
+				if (repeatOnly || this.RepeatOnNewPage)
 					return;		// should already be on the page
 			}
 
+			bool sameOutput = wc.OutputRow == row && wc.OutputPage == pgs.CurrentPage && wc.OutputXOffset == pgs.CurrentPage.XOffset;
+			bool completing = sameOutput && !repeatOnly && wc.OutputRows != null && !wc.OutputComplete;
 			int firstChecked = _TableRows.FirstBelowRowAlone(_TableRows.Items.Count);
 			if (firstChecked < _TableRows.Items.Count)
 				await RunPageRowByRow(pgs, row, firstChecked).ConfigureAwait(false);
 			else if (repeatOnly && !RepeatOnNewPage)
 			{
-				foreach (TableRow tr in _TableRows.Items)
-					if (tr.RepeatOnNewPage)
-						await tr.RunPage(pgs, row).ConfigureAwait(false);
+				wc.OutputRows = new HashSet<int>();
+				for (int i = 0; i < _TableRows.Items.Count; i++)
+				{
+					TableRow tr = _TableRows.Items[i];
+					if (!tr.RepeatOnNewPage)
+						continue;
+					await _TableRows.PlaceAtBottom(pgs, row, i, _TableRows.Items.Count).ConfigureAwait(false);
+					await tr.RunPage(pgs, row).ConfigureAwait(false);
+					wc.OutputRows.Add(i);
+				}
+				wc.OutputComplete = false;
+			}
+			else if (completing)
+			{
+				for (int i = 0; i < _TableRows.Items.Count; i++)
+				{
+					if (wc.OutputRows.Contains(i))
+						continue;
+					await _TableRows.PlaceAtBottom(pgs, row, i, _TableRows.Items.Count).ConfigureAwait(false);
+					await _TableRows.Items[i].RunPage(pgs, row).ConfigureAwait(false);
+					wc.OutputRows.Add(i);
+				}
+				wc.OutputComplete = true;
 			}
 			else
-			else
+			{
 				await _TableRows.RunPage(pgs, row).ConfigureAwait(false);
+				wc.OutputRows = null;
+				wc.OutputComplete = true;
+			}
 			wc.OutputRow = row;
 			wc.OutputPage = pgs.CurrentPage;
 			wc.OutputXOffset = pgs.CurrentPage.XOffset;
@@ -238,10 +265,14 @@ namespace Majorsilence.Reporting.Rdl
 			internal Row OutputRow;		// the previous outputed row
 			internal float OutputXOffset;	// body column the header was last output in
 			internal Page OutputPage;	// the previous outputed row
+			internal HashSet<int> OutputRows;	// rows printed when only part of the header has run
+			internal bool OutputComplete;	// all header rows printed for OutputRow/OutputPage
 			internal WorkClass()
 			{
 				OutputRow = null;
 				OutputPage = null;
+				OutputRows = null;
+				OutputComplete = false;
 			}
 		}
 	}

@@ -1092,12 +1092,21 @@ namespace Majorsilence.Reporting.Rdl
             internal Page Page;
             internal float X, Y;
             internal Page.Contents Contents;
+            internal string PageName, ReportPageName;
+            internal int DocumentMapDepth;
+            internal List<DocumentMapLabel> PendingDocumentMap;
         }
 
         internal static PagePlace MarkPlace(Pages pgs)
         {
             Page p = pgs.CurrentPage;
-            return new PagePlace { Page = p, X = p.XOffset, Y = p.YOffset, Contents = p.MarkContents() };
+            var documentMap = pgs.Report.SnapshotDocumentMap();
+            return new PagePlace
+            {
+                Page = p, X = p.XOffset, Y = p.YOffset, Contents = p.MarkContents(),
+                PageName = p.PageName, ReportPageName = pgs.Report.PageName,
+                DocumentMapDepth = documentMap.Depth, PendingDocumentMap = documentMap.Pending
+            };
         }
 
         internal static void ReturnToPlace(Pages pgs, PagePlace place)
@@ -1108,12 +1117,17 @@ namespace Majorsilence.Reporting.Rdl
             place.Page.RemoveContentsAfter(place.Contents);
             place.Page.XOffset = place.X;
             place.Page.YOffset = place.Y;
+            place.Page.PageName = place.PageName;
+            pgs.Report.PageName = place.ReportPageName;
+            pgs.Report.RestoreDocumentMap(place.DocumentMapDepth, place.PendingDocumentMap);
         }
 
         // Whether an item that ran on a page starts its own next page at the top: taken back and
         // moved for KeepTogether.
         internal void StartNextPageAtTop(Pages pgs)
         {
+            if (OwnerReport?.Body != null)
+                OwnerReport.Body.SetCurrentColumn(pgs.Report, 0);
             pgs.NextOrNew();
             pgs.CurrentPage.YOffset = OwnerReport.TopOfPage;
             pgs.CurrentPage.XOffset = 0;

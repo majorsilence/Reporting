@@ -326,7 +326,7 @@ namespace Majorsilence.Reporting.Rdl
 				return;
 			foreach (string refr in _ExprReferences)
 			{
-				p.AddPageExpressionRow(rpt, refr, r);
+				p.AddPageExpressionRow(rpt, refr, r, this);
 			}
 		}
 
