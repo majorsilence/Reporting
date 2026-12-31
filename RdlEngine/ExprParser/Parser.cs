@@ -552,7 +552,7 @@ namespace Majorsilence.Reporting.Rdl
 						if (f == null)
 						{
 							ReportDefn owner = idLookup.Context?.OwnerReport ?? inAggregateDataSet.OwnerReport;
-							owner?.rl?.LogError(4, "Field '" + method + "' is not in the dataset; it is treated as Nothing.");
+							owner?.rl?.LogError(4, MissingFieldMessage(idLookup, method));
 							f = inAggregateDataSet.Fields != null
 								? inAggregateDataSet.Fields.AddMissingField(method)
 								: new Field(owner, idLookup.Context, method);
@@ -566,7 +566,7 @@ namespace Majorsilence.Reporting.Rdl
 							if (!idLookup.InDataRegion && idLookup.ImplicitDataSet == null)
 								throw new ParserException(string.Format(Strings.Parser_ErrorP_FieldNotFound, method));
 							ReportDefn owner = idLookup.Context?.OwnerReport;
-							owner?.rl?.LogError(4, "Field '" + method + "' is not in the dataset; it is treated as Nothing.");
+							owner?.rl?.LogError(4, MissingFieldMessage(idLookup, method));
 							Fields fields = idLookup.ContextDataSet?.Fields ?? idLookup.ImplicitDataSet?.Fields;
 							f = fields != null
 								? fields.AddMissingField(method)
@@ -2118,6 +2118,19 @@ D
 				result = new FunctionCustomInstance(rc, method, args, tc);
 
 			return result;
+		}
+
+		// A missing field renders as Nothing, but the design-time expression checker still needs
+		// the report item's name so it can tell this warning belongs to the probe expression.
+		private static string MissingFieldMessage(NameLookup lu, string field)
+		{
+			ReportLink rl = lu?.Context;
+			while (rl != null && !(rl is ReportItem))
+				rl = rl.Parent;
+			string prefix = "Expression";
+			if (rl is ReportItem ri && ri.Name != null && !string.IsNullOrEmpty(ri.Name.Nm))
+				prefix = ri.Name.Nm + " expression";
+			return prefix + ": Field '" + field + "' is not in the dataset; it is treated as Nothing.";
 		}
 	}
 

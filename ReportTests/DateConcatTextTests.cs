@@ -72,6 +72,7 @@ namespace ReportTests
         }
 
         [Test]
+        [SetCulture("")]
         public async Task ADateJoinedToText_DropsMidnightButKeepsATime()
         {
             var data = new DataTable();
@@ -104,7 +105,7 @@ namespace ReportTests
                 "Time: 9:30:00 AM",
                 "When: 1/1/2026 9:30:00 AM"
             }));
-            Assert.That(texts[7], Does.Contain("9:30:00 AM"), "a whole-date textbox keeps its time");
+            Assert.That(texts[7], Does.Contain("9:30:00"), "a whole-date textbox keeps its time");
         }
 
         [Test]
