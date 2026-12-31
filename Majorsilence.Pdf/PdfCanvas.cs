@@ -457,20 +457,22 @@ namespace Majorsilence.Pdf
         private float _widthSize;
         private bool _widthKerned;
         private string? _widthUnkerned;
+        private int _widthUnits;
         private float _width;
 
-        private float WidthOf(TrueTypeFont ttf, string text, float size, bool kerning, string? unkerned)
+        private float WidthOf(TrueTypeFont ttf, string text, float size, bool kerning, string? unkerned, int unitsPerInch = 0)
         {
             if (ReferenceEquals(ttf, _widthFont) && ReferenceEquals(text, _widthText) && size == _widthSize
-                && kerning == _widthKerned && ReferenceEquals(unkerned, _widthUnkerned))
+                && kerning == _widthKerned && ReferenceEquals(unkerned, _widthUnkerned) && unitsPerInch == _widthUnits)
                 return _width;
 
-            float width = ttf.GetWidthPoint(text, size, kerning, unkerned);
+            float width = ttf.GetWidthPoint(text, size, kerning, unkerned, unitsPerInch);
             _widthFont = ttf;
             _widthText = text;
             _widthSize = size;
             _widthKerned = kerning;
             _widthUnkerned = unkerned;
+            _widthUnits = unitsPerInch;
             _width = width;
             return width;
         }
@@ -1117,7 +1119,7 @@ namespace Majorsilence.Pdf
                 var fileTtf = _fontCache.GetOrLoad(style.FontFilePath);
                 if (NeedsComplexLayout(text, style))
                     return ComplexWidth(LayoutComplex(text, fileTtf, FontSource.FromPath(style.FontFilePath), style), style);
-                return WidthOf(fileTtf, text, style.FontSize, style.Kerning, style.UnkernedCharacters);
+                return WidthOf(fileTtf, text, style.FontSize, style.Kerning, style.UnkernedCharacters, style.AdvanceUnitsPerInch);
             }
 
             // Registry-resolved family (may have fallback segments)
@@ -1131,12 +1133,12 @@ namespace Majorsilence.Pdf
                         return ComplexWidth(LayoutComplex(text, primary, src, style), style);
                     var fallbacks = LoadFallbacks(text, primary, src, style);
                     if (fallbacks.Count == 0)
-                        return WidthOf(primary, text, style.FontSize, style.Kerning, style.UnkernedCharacters);
+                        return WidthOf(primary, text, style.FontSize, style.Kerning, style.UnkernedCharacters, style.AdvanceUnitsPerInch);
 
                     // Width of each run in the font that will draw it; no pair is kerned across runs.
                     float total = 0f;
                     foreach (var (segText, segTtf, _) in SegmentByFont(text, primary, src, fallbacks))
-                        total += WidthOf(segTtf, segText, style.FontSize, style.Kerning, style.UnkernedCharacters);
+                        total += WidthOf(segTtf, segText, style.FontSize, style.Kerning, style.UnkernedCharacters, style.AdvanceUnitsPerInch);
                     return total;
                 }
             }

@@ -108,6 +108,13 @@ namespace Majorsilence.Pdf
         /// </summary>
         public string? UnkernedCharacters { get; private set; }
 
+        /// <summary>
+        /// The units an inch has in which <see cref="PdfCanvas.MeasureTextWidth"/> gives each glyph's
+        /// advance, rounded to a whole one; 0, the default, measures the advances as they are drawn.
+        /// Only what is measured changes: the text is drawn at its font's own advances.
+        /// </summary>
+        public int AdvanceUnitsPerInch { get; private set; }
+
         // ── construction ──────────────────────────────────────────────────────
 
         private TextStyle() { }
@@ -224,6 +231,12 @@ namespace Majorsilence.Pdf
         public TextStyle WithUnkernedCharacters(string? characters)
         {
             var s = Clone(); s.UnkernedCharacters = string.IsNullOrEmpty(characters) ? null : characters; return s;
+        }
+
+        /// <summary>Measure with advances in whole units of an inch (see <see cref="AdvanceUnitsPerInch"/>).</summary>
+        public TextStyle WithAdvanceUnitsPerInch(int unitsPerInch)
+        {
+            var s = Clone(); s.AdvanceUnitsPerInch = System.Math.Max(0, unitsPerInch); return s;
         }
     }
 }

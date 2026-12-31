@@ -44,6 +44,9 @@ namespace Majorsilence.Reporting.Rdl
 		/// <summary>The characters no pair is kerned beside (ReportDefn.UnkernedCharacters); null kerns every pair.</summary>
 		internal string UnkernedCharacters { get; set; }
 
+		/// <summary>The units an inch has that its runs are placed in (ReportDefn.AdvanceUnitsPerInch); 0 places them by their drawn widths.</summary>
+		internal int AdvanceUnitsPerInch { get; set; }
+
 		/// <summary>How its lines break by the report's own widths, where the box asks for that; null otherwise.</summary>
 		internal HtmlLineBreaks LineBreaks { get; set; }
 
@@ -200,11 +203,11 @@ namespace Majorsilence.Reporting.Rdl
 						lineItems.Add(pt);
 						ms = this.MeasureString(pt.Text, pt.SI, g, out descent);
 						maxDescent = Math.Max(maxDescent, descent);
-						pt.W = ms.Width;
+						pt.W = AdvanceUnitsPerInch > 0 ? this.MeasureString(pt.Text, pt.SI, g, out _, AdvanceUnitsPerInch).Width : ms.Width;
 						pt.H = ms.Height;
 						pt.Descent = descent;
 						maxLineHeight = Math.Max(maxLineHeight, ms.Height);
-						lineXPos = xPos;
+						lineXPos = AdvanceUnitsPerInch > 0 ? lineXPos + pt.W : xPos;
 					}
 					// Now reset the styleinfo
 					runStyle = null;
@@ -525,7 +528,7 @@ namespace Majorsilence.Reporting.Rdl
 				pt.X = this.X + padLeft + lineXPos;
 				pt.Y = this.Y + padTop + yPos;
 				pt.H = ms.Height;
-				pt.W = ms.Width; 
+				pt.W = AdvanceUnitsPerInch > 0 ? this.MeasureString(pt.Text, pt.SI, g, out _, AdvanceUnitsPerInch).Width : ms.Width;
 				pt.Descent = descent;
 				pt.CanGrow = false;
 				_items.Add(pt);
@@ -1034,6 +1037,7 @@ namespace Majorsilence.Reporting.Rdl
 		private void SpreadLine(List<PageItem> lineItems, Draw.Graphics g)
 		{
 			var words = new List<(PageText word, int spacesBefore)>();
+			float placedRight = 0;	// where the line's text ends as it is placed (AdvanceUnitsPerInch)
 			bool anyWord = false;	// a word set before
 			int spaces = 0;			// and the spaces since it
 			for (int i = 0; i < lineItems.Count; i++)
@@ -1043,6 +1047,10 @@ namespace Majorsilence.Reporting.Rdl
 				string text = run.Text;
 				int at = _items.LastIndexOf(run);
 				int start = 0;
+				// The words of a run stand by its drawn width, whatever width it is placed by.
+				float drawn = AdvanceUnitsPerInch > 0 ? this.MeasureString(text, run.SI, g, out _).Width : run.W;
+				if (AdvanceUnitsPerInch > 0 && text.Trim().Length > 0)
+					placedRight = run.X + this.MeasureString(text.TrimEnd(), run.SI, g, out _, AdvanceUnitsPerInch).Width;
 				for (int k = 1; k <= text.Length; k++)
 				{
 					// a word starts after a space; spaces the run starts with go with its first word
@@ -1051,7 +1059,7 @@ namespace Majorsilence.Reporting.Rdl
 					PageText word = start == 0 ? run : (PageText) run.Clone();
 					// where the word starts, from the run's end, so the run's own spacing is kept
 					if (start > 0)
-						word.X = run.X + run.W - this.MeasureString(text.Substring(start), run.SI, g, out _).Width;
+						word.X = run.X + drawn - this.MeasureString(text.Substring(start), run.SI, g, out _).Width;
 					word.Text = text.Substring(start, k - start);
 					if (word != run)
 						_items.Insert(++at, word);
@@ -1078,6 +1086,19 @@ namespace Majorsilence.Reporting.Rdl
 			int gaps = 0;
 			for (int i = 0; i <= last; i++)
 				gaps += words[i].spacesBefore;
+			if (AdvanceUnitsPerInch > 0)
+			{	// what is left goes to the spaces in whole units
+				int spare = (int) Math.Round((_textLeft + _textWidth - _blockRight - placedRight) * AdvanceUnitsPerInch / 72.0);
+				if (gaps == 0 || spare <= 0)
+					return;
+				int before = 0;
+				foreach (var w in words)
+				{
+					before += w.spacesBefore;
+					w.word.X += RenderPdf_Raw.SpreadUnits(spare, gaps, Math.Min(before, gaps)) * 72f / AdvanceUnitsPerInch;
+				}
+				return;
+			}
 			PageText end = words[last].word;
 			float right = end.X + this.MeasureString(end.Text.TrimEnd(), end.SI, g, out _).Width;
 			float extra = gaps == 0 ? 0 : (_textLeft + _textWidth - _blockRight - right) / gaps;
@@ -1124,7 +1145,7 @@ namespace Majorsilence.Reporting.Rdl
 			return ht;
 		}
 
-		private System.Drawing.SizeF MeasureString(string s, StyleInfo si, Draw.Graphics g, out float descent)
+		private System.Drawing.SizeF MeasureString(string s, StyleInfo si, Draw.Graphics g, out float descent, int unitsPerInch = 0)
 		{
 			Draw.StringFormat drawFormat=null;
 			System.Drawing.SizeF ms = System.Drawing.SizeF.Empty;
@@ -1159,7 +1180,7 @@ namespace Majorsilence.Reporting.Rdl
 				var cached = cache.GetFont(key, si, g, CreateMeasureFont);
 				descent = cached.descent;
 
-				var sizeKey = (key.Item1, key.Item2, key.Item3, this.Kerning, this.UnkernedCharacters, s);
+				var sizeKey = (key.Item1, key.Item2, key.Item3, this.Kerning, this.UnkernedCharacters, unitsPerInch, s);
 				if (cache.TryGetSize(sizeKey, out var known))
 					return known;
 
@@ -1171,7 +1192,7 @@ namespace Majorsilence.Reporting.Rdl
 				// library can give each glyph whole pixels, as it does on Linux: a 9pt Arial line
 				// measured 2% wide there, and lost its last word to the next line.
 				ms.Width = cached.drawn != null && Style.HasEveryCharacter(cached.drawn, s)
-					? cached.drawn.GetWidthPoint(s, si.FontSize, this.Kerning, this.UnkernedCharacters)
+					? cached.drawn.GetWidthPoint(s, si.FontSize, this.Kerning, this.UnkernedCharacters, unitsPerInch)
 					: RSize.PointsFromPixels(g, run.Width);		// convert to points from pixels
 				cache.SetSize(sizeKey, ms);
 				return ms;
@@ -1232,8 +1253,8 @@ namespace Majorsilence.Reporting.Rdl
 			const int MaxKeptWordSizes = 50000;
 			readonly Dictionary<(string, float, Draw.FontStyle), (Draw.Font font, float descent, Majorsilence.Pdf.TrueTypeFont drawn)> _fonts =
 				new Dictionary<(string, float, Draw.FontStyle), (Draw.Font, float, Majorsilence.Pdf.TrueTypeFont)>();
-			readonly Dictionary<(string, float, Draw.FontStyle, bool, string, string), System.Drawing.SizeF> _sizes =
-				new Dictionary<(string, float, Draw.FontStyle, bool, string, string), System.Drawing.SizeF>();
+			readonly Dictionary<(string, float, Draw.FontStyle, bool, string, int, string), System.Drawing.SizeF> _sizes =
+				new Dictionary<(string, float, Draw.FontStyle, bool, string, int, string), System.Drawing.SizeF>();
 
 			public (Draw.Font font, float descent, Majorsilence.Pdf.TrueTypeFont drawn) GetFont((string, float, Draw.FontStyle) key, StyleInfo si, Draw.Graphics g,
 				Func<(string, float, Draw.FontStyle), StyleInfo, Draw.Graphics, (Draw.Font, float, Majorsilence.Pdf.TrueTypeFont)> create)
@@ -1246,13 +1267,13 @@ namespace Majorsilence.Reporting.Rdl
 				}
 			}
 
-			public bool TryGetSize((string, float, Draw.FontStyle, bool, string, string) key, out System.Drawing.SizeF size)
+			public bool TryGetSize((string, float, Draw.FontStyle, bool, string, int, string) key, out System.Drawing.SizeF size)
 			{
 				lock (this)
 					return _sizes.TryGetValue(key, out size);
 			}
 
-			public void SetSize((string, float, Draw.FontStyle, bool, string, string) key, System.Drawing.SizeF size)
+			public void SetSize((string, float, Draw.FontStyle, bool, string, int, string) key, System.Drawing.SizeF size)
 			{
 				lock (this)
 				{

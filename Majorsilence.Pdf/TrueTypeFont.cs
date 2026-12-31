@@ -475,6 +475,36 @@ namespace Majorsilence.Pdf
             return total / _unitsPerEm * fontSize;
         }
 
+        /// <summary>
+        /// <see cref="GetWidthPoint(string, float, bool, string)"/> with the font size, each glyph's
+        /// advance and each pair's kerning rounded to whole units of 1/<paramref name="unitsPerInch"/>
+        /// inch, a half up: the width a print layout kept in such units gives the text.
+        /// </summary>
+        public float GetWidthPoint(string text, float fontSize, bool kerning, string? unkerned, int unitsPerInch)
+        {
+            if (unitsPerInch <= 0) return GetWidthPoint(text, fontSize, kerning, unkerned);
+            if (_unitsPerEm == 0 || _advanceWidths == null || text == null) return 0f;
+            // A size such as 8.95 is not a whole number of units as a float; it is taken as the one it is nearest.
+            double perFontUnit = Math.Round(fontSize * (double)unitsPerInch / 72, 3) / _unitsPerEm;
+            long total = 0;
+            kerning = kerning && HasKerning;
+            ushort previous = 0;
+            int previousCp = 0;
+            for (int i = 0; i < text.Length; i++)
+            {
+                int cp = text[i];
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                    cp = char.ConvertToUtf32(text[i], text[++i]);
+                ushort gid = GetGlyphId(cp);
+                total += (long)Math.Floor(GetAdvanceWidth(gid) * perFontUnit + 0.5);
+                if (kerning && previous != 0 && !IsUnkerned(unkerned, previousCp, cp))
+                    total += (long)Math.Round(GetKerning(previous, gid) * perFontUnit, MidpointRounding.AwayFromZero);
+                previous = gid;
+                previousCp = cp;
+            }
+            return (float)(total * 72.0 / unitsPerInch);
+        }
+
         /// <summary>Whether the pair of <paramref name="first"/> and <paramref name="second"/> is left unkerned: either is one of <paramref name="unkerned"/>.</summary>
         public static bool IsUnkerned(string? unkerned, int first, int second) =>
             unkerned != null && (first < 0x10000 && unkerned.IndexOf((char)first) >= 0 || second < 0x10000 && unkerned.IndexOf((char)second) >= 0);

@@ -234,6 +234,7 @@ namespace Majorsilence.Reporting.Rdl
 			pth.LineBreaks = _HtmlLineBreaks;
 			pth.Kerning = OwnerReport.Kerning;
 			pth.UnkernedCharacters = OwnerReport.UnkernedCharacters;
+			pth.AdvanceUnitsPerInch = OwnerReport.AdvanceUnitsPerInch;
 		}
 
 		// Wide enough that a text BreakLines has broken is never broken again.
