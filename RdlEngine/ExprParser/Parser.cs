@@ -1756,7 +1756,7 @@ namespace Majorsilence.Reporting.Rdl
 			bool dateMember = m == "adddays" || m == "addhours" || m == "addminutes" || m == "addseconds"
 				|| m == "addmilliseconds" || m == "addmonths" || m == "addyears" || m == "toshortdatestring"
 				|| m == "tolongdatestring" || m == "toshorttimestring" || m == "tolongtimestring";
-			bool arrayMember = m == "getupperbound" || m == "getlowerbound";
+			bool arrayMember = m == "getupperbound" || m == "getlowerbound" || m == "binarysearch";
 			if (!textMember && !dateMember && !arrayMember)
 				throw new ParserException("Member '" + member + "' is not supported.");
 			if (!hasCall)
@@ -1831,6 +1831,12 @@ namespace Majorsilence.Reporting.Rdl
 			}
 			if (!known)
 				return;
+			// .DateTime after the value is a no-op accessor, as NormalizeMemberRef treats it.
+			if (string.Equals(chain, "DateTime", StringComparison.OrdinalIgnoreCase))
+			{
+				thirdPart = baseProp;
+				return;
+			}
 			var inserted = new List<Token>();
 			foreach (string segment in chain.Split('.'))
 			{

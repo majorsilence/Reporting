@@ -34,6 +34,7 @@ namespace Majorsilence.Reporting.Rdl
                 case "count":
                 case "indexof":
                 case "lastindexof":
+                case "binarysearch":
                 case "getupperbound":
                 case "getlowerbound":
                 case "year":
@@ -140,6 +141,13 @@ namespace Majorsilence.Reporting.Rdl
                     return list.Contains(args[0]);
                 if (m == "indexof" && hasArgs && args.Length == 1)
                     return list.IndexOf(args[0]);
+                if (hasArgs && args.Length == 1 && list is ArrayList arrayList)
+                {
+                    if (m == "binarysearch")
+                        return arrayList.BinarySearch(args[0]);
+                    if (m == "lastindexof")
+                        return arrayList.LastIndexOf(args[0]);
+                }
             }
             if (m == "tostring")
             {
