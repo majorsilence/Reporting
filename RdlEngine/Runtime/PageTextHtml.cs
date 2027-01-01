@@ -1324,7 +1324,7 @@ namespace Majorsilence.Reporting.Rdl
 				var cached = cache.GetFont(key, si, g, CreateMeasureFont);
 				descent = cached.descent;
 
-				var sizeKey = (key.Item1, key.Item2, key.Item3, this.Kerning && !si.Unkerned, this.UnkernedCharacters, unitsPerInch, StretchKerningUnits, s);
+				var sizeKey = new SizeKey(key.Item1, key.Item2, key.Item3, this.Kerning && !si.Unkerned, this.UnkernedCharacters, unitsPerInch, StretchKerningUnits, s);
 				if (cache.TryGetSize(sizeKey, out var known))
 					return known;
 
@@ -1390,6 +1390,12 @@ namespace Majorsilence.Reporting.Rdl
 			}
 		}
 
+		// What a run's size depends on. Not a tuple: one of eight values keeps the last in a nested
+		// tuple, which is boxed each time the key is hashed or compared until the JIT has optimised
+		// the code, and every word of a text is looked up.
+		private readonly record struct SizeKey(string FontFamily, float FontSize, Draw.FontStyle FontStyle, bool Kerning,
+			string UnkernedCharacters, int UnitsPerInch, int StretchKerningUnits, string Text);
+
 		// What has been measured with one Graphics. Looking up a font and its metrics is slow, the
 		// same words are measured over and over, and a long text is laid out again for every page
 		// it is split over, so fonts and measurements are kept for as long as the Graphics lives.
@@ -1398,8 +1404,8 @@ namespace Majorsilence.Reporting.Rdl
 			const int MaxKeptWordSizes = 50000;
 			readonly Dictionary<(string, float, Draw.FontStyle), (Draw.Font font, float descent, Majorsilence.Pdf.TrueTypeFont drawn)> _fonts =
 				new Dictionary<(string, float, Draw.FontStyle), (Draw.Font, float, Majorsilence.Pdf.TrueTypeFont)>();
-			readonly Dictionary<(string, float, Draw.FontStyle, bool, string, int, int, string), System.Drawing.SizeF> _sizes =
-				new Dictionary<(string, float, Draw.FontStyle, bool, string, int, int, string), System.Drawing.SizeF>();
+			readonly Dictionary<SizeKey, System.Drawing.SizeF> _sizes =
+				new Dictionary<SizeKey, System.Drawing.SizeF>();
 
 			public (Draw.Font font, float descent, Majorsilence.Pdf.TrueTypeFont drawn) GetFont((string, float, Draw.FontStyle) key, StyleInfo si, Draw.Graphics g,
 				Func<(string, float, Draw.FontStyle), StyleInfo, Draw.Graphics, (Draw.Font, float, Majorsilence.Pdf.TrueTypeFont)> create)
@@ -1412,13 +1418,13 @@ namespace Majorsilence.Reporting.Rdl
 				}
 			}
 
-			public bool TryGetSize((string, float, Draw.FontStyle, bool, string, int, int, string) key, out System.Drawing.SizeF size)
+			public bool TryGetSize(SizeKey key, out System.Drawing.SizeF size)
 			{
 				lock (this)
 					return _sizes.TryGetValue(key, out size);
 			}
 
-			public void SetSize((string, float, Draw.FontStyle, bool, string, int, int, string) key, System.Drawing.SizeF size)
+			public void SetSize(SizeKey key, System.Drawing.SizeF size)
 			{
 				lock (this)
 				{
