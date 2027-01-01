@@ -18,6 +18,9 @@ builder.Services.AddRdlViewer(o =>
     o.ReportsFolder = reportsFolder;
 });
 
+// Compiles the <Code> of reports, also for the viewer in the browser.
+Majorsilence.Reporting.RoslynCode.RoslynCodeCompiler.Register();
+
 // The reports of the viewer in the browser. It gets them without their queries, which run here.
 builder.Services.AddReportViewer(o =>
 {

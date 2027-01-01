@@ -65,6 +65,49 @@ End Function";
             Assert.That(html, Does.Contain("RESULT[42]"));
         }
 
+        // The code as another process gets it, which has no compiler: a report viewer in a browser.
+        [Test]
+        public async Task CodeCompiledElsewhere_RunsWithoutACompiler_AndEachReportHasItsOwn()
+        {
+            const string code = @"
+Private Shared calls As Integer = 0
+Public Function Once() As String
+  If calls = 0 Then calls = Report.Globals!PageNumber + 41
+  Dim had As Integer = calls
+  Return had.ToString()
+End Function
+Public Function Spoil() As String
+  calls = 7
+  Return ""spoilt""
+End Function";
+            var errors = new System.Collections.Generic.List<string>();
+            byte[] assembly = RdlEngineConfig.CompileCode(code, errors);
+            Assert.That(errors, Is.Empty);
+            RdlEngineConfig.RegisterCodeCompiler(null);
+            RdlEngineConfig.RegisterCompiledCode(RdlCodeHash.Compute(code), assembly);
+
+            var (spoilt, _) = await RenderAsync(Rdl(code, "=Code.Spoil()"));
+            var (html, report) = await RenderAsync(Rdl(code, @"=""RESULT["" &amp; Code.Once() &amp; ""]"""));
+
+            Assert.That(spoilt, Does.Contain("spoilt"));
+            Assert.That(report.ErrorItems, Is.Null.Or.Empty);
+            Assert.That(html, Does.Contain("RESULT[4").And.Not.Contain("RESULT[7]"));
+        }
+
+        [Test]
+        public void CompileCode_GivesTheErrors_WithTheLineInTheCode()
+        {
+            var errors = new System.Collections.Generic.List<string>();
+            Assert.That(RdlEngineConfig.CompileCode("Public Function F() As String\n  Return Nothing_such()\nEnd Function", errors), Is.Null);
+            Assert.That(errors, Has.Count.EqualTo(1));
+            Assert.That(errors[0], Does.StartWith("Line 2: BC30451"));
+
+            RdlEngineConfig.RegisterCodeCompiler(null);
+            errors.Clear();
+            Assert.That(RdlEngineConfig.CompileCode(Doubled, errors), Is.Null);
+            Assert.That(errors, Is.Empty);
+        }
+
         // Shared state survives from one call to the next. Idempotent on purpose: the engine
         // may evaluate a value more than once while it lays a page out, so a test of a running
         // count would be a test of how often it does that.

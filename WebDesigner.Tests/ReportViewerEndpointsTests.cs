@@ -52,6 +52,11 @@ public class ReportViewerEndpointsTests
         foreach (string connection in new[] { "Shop", "Payroll", "Open" })
             _reports["Named " + connection] = Report("SELECT Region, Amount, Seller FROM Sales").Replace("ViewerSqlite", "Remote").Replace(ConnectionString, "connection=" + connection);
         _reports["Not a report"] = "<html/>";
+        string WithCode(string code) => Report("SELECT Region, Amount, Seller FROM Sales WHERE Seller = 'ann'").Replace("<Width>5in", $"<Code>{code}</Code><Width>5in")
+            .Replace("=Fields!Seller.Value +", "=Code.Twice(Fields!Seller.Value) +");
+        _reports["Code"] = WithCode("Public Function Twice(s As String) As String\n  Return Report.User!UserID &amp; Strings.StrDup(2, s(0))\nEnd Function");
+        _reports["Bad code"] = WithCode("Public Function Twice(s As String) As String\n  Return Secret_thing(s)\nEnd Function");
+        _reports["Code with modules"] = _reports["Code"].Replace("<Width>5in", "<CodeModules><CodeModule>Own.dll</CodeModule></CodeModules><Width>5in");
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -221,6 +226,39 @@ public class ReportViewerEndpointsTests
         }
         using JsonDocument sales = JsonDocument.Parse(await eve.GetStringAsync(_url + "/reports?name=Sales"));
         Assert.That(sales.RootElement.GetProperty("subreports").EnumerateObject(), Is.Empty);
+    }
+
+    [Test]
+    public async Task The_code_of_a_report_is_compiled_here_for_the_browser()
+    {
+        Assert.That(await CodeAsync("Code"), Is.Empty, "without a compiler");
+        Majorsilence.Reporting.RoslynCode.RoslynCodeCompiler.Register();
+        try
+        {
+            var code = await CodeAsync("Code");
+            Assert.That(code, Has.Count.EqualTo(1));
+            Assert.That(await CodeAsync("Code"), Is.EqualTo(code), "compiled once");
+            Assert.That(await CodeAsync("Bad code"), Is.Empty);
+            Assert.That(await CodeAsync("Code with modules"), Is.Empty);
+            Assert.That(await CodeAsync("Mine"), Is.Empty);
+
+            // As in the browser: no compiler, only what the server sent.
+            RdlEngineConfig.RegisterCodeCompiler(null);
+            foreach (var (hash, assembly) in code)
+                RdlEngineConfig.RegisterCompiledCode(hash, Convert.FromBase64String(assembly));
+            string html = await ShowAsync(_ann, "Code");
+            Assert.That(html, Does.Contain("aa:East"));
+        }
+        finally
+        {
+            RdlEngineConfig.RegisterCodeCompiler(null);
+        }
+    }
+
+    private async Task<Dictionary<string, string>> CodeAsync(string report)
+    {
+        using JsonDocument json = JsonDocument.Parse(await _ann.GetStringAsync($"{_url}/reports?name={Uri.EscapeDataString(report)}"));
+        return json.RootElement.GetProperty("code").Deserialize<Dictionary<string, string>>()!;
     }
 
     // What the designer in the browser makes.

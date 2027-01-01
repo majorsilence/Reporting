@@ -41,6 +41,10 @@ It is asked for each report, subreport and query.
 
 - **The browser gets** the layout, expressions, filters and parameters of a report, and the rows its queries return. All rows: a
   filter or hidden column of the report does not keep anything from the user.
+- **A report's `<Code>`** is compiled on the server and runs in the browser. For this, add the package `Majorsilence.Reporting.RoslynCode` to
+  the server and call `RoslynCodeCompiler.Register()` when it starts. The code can use the VB functions, and .NET's basic types,
+  collections, LINQ and regular expressions. Without the package, or when the code has an error (the server's log says which), the viewer
+  says that the code cannot run.
 - **The browser does not get** the queries, the connection strings or a comment in the report. It asks for a data set by its name, and
   the server runs the query of its own copy.
 - **Report parameters** can be given any value, also one the report does not offer. Values are bound, never part of the SQL, unless
@@ -81,11 +85,11 @@ It works in Blazor, React and Angular as any custom element does. Moving the ele
 
 ## What it cannot do
 
-- **Run a report's `<Code>`,** unless it was compiled beforehand, or load its `<CodeModules>` assemblies.
+- **Load the `<CodeModules>` assemblies** of a report, or run the `<Code>` of a report the page has (`loadRdl`).
 - **Follow a drill-through** to another report, or show pictures that are files on the server.
 - **Sign PDFs, or encrypt them** with a certificate, or open encrypted reports.
 - **Save SVG with several pages, or HTML with pictures:** these are more than one file.
 - **Run from another site** than the page it is in.
 
-`MapRdlViewer` can still render reports that need the first two. The viewer needs a current browser; the first visit downloads about 10 MB
+`MapRdlViewer` can still render reports that need the first two. The viewer needs a current browser; the first visit downloads about 12 MB
 (compressed with Brotli), after that the browser has it.

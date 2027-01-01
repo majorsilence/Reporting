@@ -925,6 +925,40 @@ namespace Majorsilence.Reporting.Rdl
         internal static bool TryGetPrecompiledCode(string source, out Func<Report, RdlCodeFunctions>? factory)
             => _precompiledCode.TryGetValue(RdlCodeHash.Compute(source), out factory);
 
+        /// <summary>
+        /// Compiles the text of a report's &lt;Code&gt; element, without running it, for a process that cannot: give the
+        /// result to <see cref="RegisterCompiledCode"/> there. Needs a registered compiler that is an
+        /// <see cref="IRdlCodeImageCompiler"/>, as that of Majorsilence.Reporting.RoslynCode. Null without one, and when
+        /// <paramref name="errors"/> has the reasons. CodeModules are not available to the code.
+        /// </summary>
+        public static byte[]? CompileCode(string code, IList<string> errors)
+            => _codeCompiler is IRdlCodeImageCompiler compiler ? Code.CompileImage(compiler, code, errors) : null;
+
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> _compiledCode =
+            new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Registers what <see cref="CompileCode"/> made of a report's &lt;Code&gt; element, which is then not compiled here.
+        /// The code runs with all the rights of this process: only for an assembly from where the reports are from.
+        /// </summary>
+        /// <param name="sourceHash"><see cref="RdlCodeHash.Compute"/> of the element's text.</param>
+        [RequiresUnreferencedCode("The code can use any member of the libraries it was compiled against.")]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicProperties, typeof(CodeReport))]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicProperties, typeof(CodeGlobals))]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicProperties, typeof(CodeParameters))]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicProperties, typeof(CodeUser))]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicProperties, typeof(UserReportParameter))]
+        public static void RegisterCompiledCode(string sourceHash, byte[] assembly)
+            => _compiledCode[sourceHash] = assembly;
+
+        // Loaded again for each report: the code's Shared variables are its own, as when it is compiled here.
+        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "There is only one to load after RegisterCompiledCode, which warns.")]
+        internal static bool TryLoadCompiledCode(string source, out Assembly? assembly)
+        {
+            assembly = !_compiledCode.IsEmpty && _compiledCode.TryGetValue(RdlCodeHash.Compute(source), out byte[]? image) ? Assembly.Load(image) : null;
+            return assembly != null;
+        }
+
         internal static bool HasPrecompiledCode => !_precompiledCode.IsEmpty;
 
         /// <summary>

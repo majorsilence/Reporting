@@ -43,6 +43,8 @@ namespace Majorsilence.Reporting.Rdl
 				_HasRegisteredProvider = true;
 				_Factory = precompiled;
 			}
+			else if (RdlEngineConfig.TryLoadCompiledCode(_Source, out _Assembly))
+				_Classname = ImageClass;
 			else if (RdlEngineConfig.CodeProviderFactory != null)
 			{
 				_HasRegisteredProvider = true;
@@ -88,61 +90,8 @@ namespace Majorsilence.Reporting.Rdl
 					"The <Code> element in RDL reports requires dynamic code compilation (VBCodeProvider) " +
 					"which is not supported under Native AOT or in the browser. Remove the <Code> element or use a pre-compiled CodeModule instead.");
 
-			// Generate the proxy source code
-            List<string> lines = new List<string>();		// hold lines in array in case of error
-
-			StringBuilder sb = new StringBuilder();
-			//  Generate code with the following general form
-
-			//Imports System
-            //Imports Microsoft.VisualBasic
-            //Imports System.Convert
-            //Imports System.Math 
-            //Namespace Majorsilence.Reporting.vbgen
-			//Public Class MyClassn	   // where n is a uniquely generated integer
-			//Sub New()
-			//End Sub
-			//  ' this is the code in the <Code> tag
-			//End Class
-			//End Namespace
-			string unique = Interlocked.Increment(ref Parser.Counter).ToString();
-			lines.Add("Imports System");
-            lines.Add("Imports Microsoft.VisualBasic");
-            lines.Add("Imports System.Convert");
-            lines.Add("Imports System.Math");
-            lines.Add("Imports Majorsilence.Reporting.Rdl");
-            lines.Add("Namespace Majorsilence.Reporting.vbgen");
-			_Classname = "MyClass" + unique;
-			lines.Add("Public Class " + _Classname);
-            lines.Add("Private Shared _report As CodeReport");
-			lines.Add("Sub New()");
-			lines.Add("End Sub");
-            lines.Add("Sub New(byVal def As Report)");
-            lines.Add(_Classname + "._report = New CodeReport(def)");
-            lines.Add("End Sub");
-            lines.Add("Public Shared ReadOnly Property Report As CodeReport");
-            lines.Add("Get");
-            lines.Add("Return " + _Classname + "._report");
-            lines.Add("End Get");
-            lines.Add("End Property");
-			// Read and write code as lines
-			int firstSourceLine = lines.Count + 1;		// the 1-based line the <Code> text starts on
-			StringReader tr = new StringReader(_Source);
-			while (tr.Peek() >= 0)
-			{
-				string line = tr.ReadLine();
-				lines.Add(line);
-			}
-			tr.Close();
-			lines.Add("End Class");
-			lines.Add("End Namespace");
-            foreach (string l in lines)
-            {
-                sb.Append(l);
-                sb.Append("\r\n");
-            }
-
-			string vbcode = sb.ToString();
+			_Classname = "MyClass" + Interlocked.Increment(ref Parser.Counter);
+			string vbcode = Generate(_Source, _Classname, out List<string> lines, out int firstSourceLine);
 
 			// debug code !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 //						StreamWriter tsw = File.CreateText(@"c:\temp\vbcode.txt");
@@ -208,6 +157,87 @@ namespace Majorsilence.Reporting.Rdl
 			//   or instantiation of object complains
 		}
 
+		// The VB file around the text of a Code element.
+		private static string Generate(string source, string className, out List<string> lines, out int firstSourceLine)
+		{
+			// Generate the proxy source code
+            lines = new List<string>();		// hold lines in array in case of error
+
+			StringBuilder sb = new StringBuilder();
+			//  Generate code with the following general form
+
+			//Imports System
+            //Imports Microsoft.VisualBasic
+            //Imports System.Convert
+            //Imports System.Math
+            //Namespace Majorsilence.Reporting.vbgen
+			//Public Class MyClassn	   // where n is a uniquely generated integer
+			//Sub New()
+			//End Sub
+			//  ' this is the code in the <Code> tag
+			//End Class
+			//End Namespace
+			lines.Add("Imports System");
+            lines.Add("Imports Microsoft.VisualBasic");
+            lines.Add("Imports System.Convert");
+            lines.Add("Imports System.Math");
+            lines.Add("Imports Majorsilence.Reporting.Rdl");
+            lines.Add("Namespace Majorsilence.Reporting.vbgen");
+			lines.Add("Public Class " + className);
+            lines.Add("Private Shared _report As CodeReport");
+			lines.Add("Sub New()");
+			lines.Add("End Sub");
+            lines.Add("Sub New(byVal def As Report)");
+            lines.Add(className + "._report = New CodeReport(def)");
+            lines.Add("End Sub");
+            lines.Add("Public Shared ReadOnly Property Report As CodeReport");
+            lines.Add("Get");
+            lines.Add("Return " + className + "._report");
+            lines.Add("End Get");
+            lines.Add("End Property");
+			// Read and write code as lines
+			firstSourceLine = lines.Count + 1;		// the 1-based line the <Code> text starts on
+			StringReader tr = new StringReader(source);
+			while (tr.Peek() >= 0)
+			{
+				string line = tr.ReadLine();
+				lines.Add(line);
+			}
+			tr.Close();
+			lines.Add("End Class");
+			lines.Add("End Namespace");
+            foreach (string l in lines)
+            {
+                sb.Append(l);
+                sb.Append("\r\n");
+            }
+
+			return sb.ToString();
+		}
+
+		// The class of a Code element compiled for another process, which has one of its own.
+		private const string ImageClass = "ReportCode";
+
+		/// <summary>Compiles the text of a Code element to an assembly for another process. See RdlEngineConfig.CompileCode.</summary>
+		internal static byte[] CompileImage(IRdlCodeImageCompiler compiler, string source, IList<string> errors)
+		{
+			string vbcode = Generate(source, ImageClass, out _, out int firstSourceLine);
+			var found = new List<string>();
+			byte[] image = compiler.CompileImage(vbcode, new List<Assembly> { typeof(Report).Assembly }, found);
+			foreach (string e in found)
+				errors.Add(RelativeError(e, firstSourceLine));
+			return image;
+		}
+
+		// An error of a compiler, "line: message", with the line as it is in the Code element.
+		private static string RelativeError(string error, int firstSourceLine)
+		{
+			int colon = error.IndexOf(':');
+			return colon > 0 && int.TryParse(error.Substring(0, colon), out int line)
+				? string.Format("Line {0}: {1}", line - firstSourceLine + 1, error.Substring(colon + 1).Trim())
+				: error;
+		}
+
 		[RequiresDynamicCode("Compiles and loads VB source at runtime; not AOT-compatible")]
 		[UnconditionalSuppressMessage("Trimming", "IL2026",
 			Justification = "Loads CodeModule assemblies by path; inherently dynamic and unavailable under Native AOT.")]
@@ -246,13 +276,7 @@ namespace Majorsilence.Reporting.Rdl
 			// Line numbers relative to the Code element, as the VBCodeProvider path reports them.
 			StringBuilder err = new StringBuilder(string.Format("Code element has {0} error(s).  Line numbers are relative to Code element.", Math.Max(1, errors.Count)));
 			foreach (string e in errors)
-			{
-				int colon = e.IndexOf(':');
-				if (colon > 0 && int.TryParse(e.Substring(0, colon), out int line))
-					err.AppendFormat("\r\nLine {0}: {1}", line - firstSourceLine + 1, e.Substring(colon + 1).Trim());
-				else
-					err.Append("\r\n").Append(e);
-			}
+				err.Append("\r\n").Append(RelativeError(e, firstSourceLine));
 			this.OwnerReport.rl.LogError(4, err.ToString());
 			return null;
 		}
