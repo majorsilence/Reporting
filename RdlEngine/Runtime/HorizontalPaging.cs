@@ -125,6 +125,7 @@ namespace Majorsilence.Reporting.Rdl
 				Put(n, n.Shift, result, false, copied);
 			foreach (Node n in frames)
 				PutFrame(n, result, copied);
+			page.SplitPageItemReferences(result);
 			ClearBlocks(root);
 			return result;
 		}

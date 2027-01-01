@@ -406,6 +406,7 @@ namespace Majorsilence.Reporting.Rdl
 			else
 				pt = new PageText(drawn);
             await SetPagePositionAndStyle(r, pt, row).ConfigureAwait(false);
+			pt.SourceTextbox = this;
 			if (_PlacedByStretch && !html)
 			{
 				pt.SI = (StyleInfo) pt.SI.Clone();		// the style may be shared with other items

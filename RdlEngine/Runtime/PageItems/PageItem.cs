@@ -78,6 +78,8 @@ namespace Majorsilence.Reporting.Rdl
 		// laid out, among everything in the report. Set as it is added to a page.
 		internal DrawingContainer Container { get; set; }
 		internal int DrawingOrder { get; set; }
+		// The textbox whose page header/footer ReportItems reference drew this item, if any.
+		internal Textbox SourceTextbox { get; set; }
 
 		public float H
 		{

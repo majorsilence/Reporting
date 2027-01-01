@@ -139,6 +139,7 @@ namespace ReportTests
             var pages = await Render(Rdl("700pt", Box("Stays", 0, 0, 100) + Box("Crosses", 351, 0, 100), header: header));
 
             Assert.That(pages, Has.Count.EqualTo(2));
+            Assert.That(pages[0].Keys, Does.Not.Contain("HeadCrosses"));
             Assert.That(pages[1].Keys, Does.Contain("HeadCrosses"));
         }
 

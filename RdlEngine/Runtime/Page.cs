@@ -221,10 +221,39 @@ namespace Majorsilence.Reporting.Rdl
 				Owner = Owner,
 				_needSort = _needSort,
 				_PageExprReferences = _PageExprReferences,
-				_PageItemReferences = _PageItemReferences,
 				_numberingEnds = _numberingEnds
 			};
 			return p;
+		}
+
+		// Give each page across only the textbox rows for page header/footer ReportItems that are
+		// actually on it. A textbox with no page item (hidden on the page) stays with the first.
+		internal void SplitPageItemReferences(IReadOnlyList<Page> pages)
+		{
+			Dictionary<(string Expression, Textbox Item), Rows> all = _PageItemReferences;
+			if (all == null)
+				return;
+			var present = new HashSet<Textbox>[pages.Count];
+			var presentAnywhere = new HashSet<Textbox>(ReferenceEqualityComparer.Instance);
+			for (int i = 0; i < pages.Count; i++)
+			{
+				foreach (PageItem pi in pages[i]._items)
+				{
+					if (pi.SourceTextbox == null)
+						continue;
+					(present[i] ??= new HashSet<Textbox>(ReferenceEqualityComparer.Instance)).Add(pi.SourceTextbox);
+					presentAnywhere.Add(pi.SourceTextbox);
+				}
+			}
+			for (int i = 0; i < pages.Count; i++)
+			{
+				var kept = new Dictionary<(string, Textbox), Rows>();
+				foreach (var kv in all)
+					if ((present[i] != null && present[i].Contains(kv.Key.Item)) ||
+						(i == 0 && !presentAnywhere.Contains(kv.Key.Item)))
+						kept.Add(kv.Key, kv.Value);
+				pages[i]._PageItemReferences = kept.Count == 0 ? null : kept;
+			}
 		}
 
 		internal void EndNumberingAfter(bool ends)
