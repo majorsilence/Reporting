@@ -41,6 +41,10 @@ It is asked for each report, subreport and query.
 
 - **The browser gets** the layout, expressions, filters and parameters of a report, and the rows its queries return. All rows: a
   filter or hidden column of the report does not keep anything from the user.
+- **Pictures** a report only names (`<Source>External</Source>`) come from the folder of the reports, for whoever may see the report. A
+  user can ask for any PNG, JPEG, GIF or BMP file in it. For other places, or to decide it yourself, set
+  `o.FindPicture = async (report, picture, context) => ...`, which gives the bytes, or null. The browser says which picture it wants, so
+  do not use the name as a path without checking it. A picture with a web address comes straight from there, if that site allows it.
 - **The browser does not get** the queries, the connection strings or a comment in the report. It asks for a data set by its name, and
   the server runs the query of its own copy.
 - **Report parameters** can be given any value, also one the report does not offer. Values are bound, never part of the SQL, unless
@@ -76,17 +80,17 @@ Each [release](https://github.com/majorsilence/Reporting/releases) has the same 
 | `await pageCount()` | How many pages it has. |
 | `requestHeaders` | Your function `async () => ({ Authorization: 'Bearer ' + token })`, when a cookie does not sign the user in. |
 | events `ready`, `error` | The viewer has started; a report could not be loaded, which the element also shows. |
+| event `drillthrough` | The user follows a link to another report: `event.detail` has its `name` and `parameters`. The viewer shows it with `loadReport`, unless you call `event.preventDefault()` to show it your own way, for example with a way back. |
 
 It works in Blazor, React and Angular as any custom element does. Moving the element to another place in the page starts it again.
 
 ## What it cannot do
 
 - **Run a report's `<Code>`,** unless it was compiled beforehand, or load its `<CodeModules>` assemblies.
-- **Follow a drill-through** to another report, or show pictures that are files on the server.
 - **Show Chinese, Japanese, Korean, Thai or Hindi text, or emoji:** it has no font for them and shows empty boxes.
 - **Sign PDFs, or encrypt them** with a certificate, or open encrypted reports.
 - **Save SVG with several pages, or HTML with pictures:** these are more than one file.
 - **Run from another site** than the page it is in.
 
-`MapRdlViewer` can still render reports that need the first two. The viewer needs a current browser; the first visit downloads about 10 MB
+`MapRdlViewer` can still render reports with `<Code>`. The viewer needs a current browser; the first visit downloads about 10 MB
 (compressed with Brotli), after that the browser has it.

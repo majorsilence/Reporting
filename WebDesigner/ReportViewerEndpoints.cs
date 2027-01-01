@@ -23,7 +23,14 @@ public sealed class ReportViewerOptions
     /// </summary>
     public Func<string, HttpContext, Task<string?>>? FindReport { get; set; }
 
-    /// <summary>The folder with the reports, <c>name.rdl</c>, and with what their data sources refer to.</summary>
+    /// <summary>
+    /// Finds a picture a report names (Source External), given the names of the report and the picture: null when there is
+    /// none or this user may not see it. The browser says which picture, so it can be any name. Without it, the pictures
+    /// are the PNG, JPEG, GIF and BMP files in <see cref="ReportsFolder"/>, for whoever may see the report.
+    /// </summary>
+    public Func<string, string, HttpContext, Task<byte[]?>>? FindPicture { get; set; }
+
+    /// <summary>The folder with the reports, <c>name.rdl</c>, and with what their data sources and pictures refer to.</summary>
     public string ReportsFolder { get; set; } = "Reports";
 
     /// <summary>A query with more rows is refused.</summary>
@@ -52,6 +59,7 @@ public static class ReportViewerEndpoints
     /// <list type="bullet">
     ///   <item><c>GET {pattern}/reports?name=</c>: a report and its subreports, without their queries and connection strings</item>
     ///   <item><c>POST {pattern}/data</c>: the rows of one of a report's data sets, for the parameters given</item>
+    ///   <item><c>GET {pattern}/pictures?report=&amp;name=</c>: a picture the report names</item>
     /// </list>
     /// </summary>
     /// <remarks>
@@ -71,6 +79,7 @@ public static class ReportViewerEndpoints
         group.MapGet("/reports", (string name, HttpContext context) => server.ReportAsync(name, context));
         // As a Delegate: a lambda with only an HttpContext is taken for a RequestDelegate, which has no result.
         group.MapPost("/data", (Delegate)((HttpContext context) => server.DataAsync(context))).WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes));
+        group.MapGet("/pictures", (string report, string name, HttpContext context) => server.PictureAsync(report, name, context));
         group.RequireAuthorization();
         return group;
     }
@@ -115,6 +124,46 @@ public static class ReportViewerEndpoints
             {
                 log.LogError(e, "{Report}, or a subreport of it, is not a report", name);
                 return Refuse(StatusCodes.Status500InternalServerError, $"'{name}' is not a report the viewer can read.");
+            }
+        }
+
+        internal async Task<IResult> PictureAsync(string report, string name, HttpContext context)
+        {
+            if (await FindAsync(report, context) == null)
+                return NotFound(report);
+            byte[]? picture = null;
+            if (options.FindPicture != null)
+                picture = await options.FindPicture(report, name, context);
+            else if (PictureFile(name) is { } file && File.Exists(file))
+                picture = await File.ReadAllBytesAsync(file, context.RequestAborted);
+            if (picture == null || PictureType(picture) is not { } type)
+                return Refuse(StatusCodes.Status404NotFound, $"There is no picture '{name}'.");
+            context.Response.Headers.CacheControl = "no-store";
+            context.Response.Headers.XContentTypeOptions = "nosniff";
+            return Results.Bytes(picture, type);
+        }
+
+        // By its first bytes: null for what is not a picture, whatever its name.
+        private static string? PictureType(ReadOnlySpan<byte> content) =>
+            content.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G']) ? "image/png"
+            : content.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) ? "image/jpeg"
+            : content.StartsWith("GIF8"u8) ? "image/gif"
+            : content.StartsWith("BM"u8) ? "image/bmp"
+            : null;
+
+        // Null for a place outside the folder of the reports.
+        private string? PictureFile(string name)
+        {
+            string folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.ReportsFolder)) + Path.DirectorySeparatorChar;
+            try
+            {
+                string file = Path.GetFullPath(Path.Combine(folder, name.Replace('\\', '/')));
+                bool named = Path.GetExtension(file).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".jpe" or ".gif" or ".bmp";
+                return named && file.StartsWith(folder, StringComparison.Ordinal) ? file : null;
+            }
+            catch (ArgumentException)       // a name no file can have
+            {
+                return null;
             }
         }
 

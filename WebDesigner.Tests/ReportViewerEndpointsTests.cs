@@ -25,6 +25,8 @@ public class ReportViewerEndpointsTests
     private string _url = null!;
     private HttpClient _anyone = null!, _ann = null!, _bob = null!;
     private readonly Dictionary<string, string> _reports = new();
+    private static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+    private string _folder = null!;       // has the folder of the reports, and a picture beside it
 
     [OneTimeSetUp]
     public async Task StartServer()
@@ -53,6 +55,12 @@ public class ReportViewerEndpointsTests
             _reports["Named " + connection] = Report("SELECT Region, Amount, Seller FROM Sales").Replace("ViewerSqlite", "Remote").Replace(ConnectionString, "connection=" + connection);
         _reports["Not a report"] = "<html/>";
 
+        _folder = Directory.CreateTempSubdirectory("report-viewer-").FullName;
+        Directory.CreateDirectory(Path.Combine(_folder, "Reports", "sub"));
+        foreach (string file in new[] { "outside.png", "Reports/logo.png", "Reports/logo.txt", "Reports/sub/logo.png" })
+            File.WriteAllBytes(Path.Combine(_folder, file), Png);
+        File.WriteAllText(Path.Combine(_folder, "Reports", "text.png"), "secret text");
+
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, HeaderSignIn>("Test", null);
@@ -66,6 +74,7 @@ public class ReportViewerEndpointsTests
         });
         builder.Services.AddReportViewer(o =>
         {
+            o.ReportsFolder = Path.Combine(_folder, "Reports");
             o.MaxRows = 100;
             o.Timeout = TimeSpan.FromSeconds(2);
             o.FindReport = (name, context) => Task.FromResult(
@@ -89,6 +98,7 @@ public class ReportViewerEndpointsTests
         await _app.StopAsync();
         await _app.DisposeAsync();
         _database.Dispose();
+        Directory.Delete(_folder, true);
     }
 
     private static HttpClient SignedIn(string user) => new() { DefaultRequestHeaders = { Authorization = new AuthenticationHeaderValue("Test", user) } };
@@ -222,6 +232,40 @@ public class ReportViewerEndpointsTests
         using JsonDocument sales = JsonDocument.Parse(await eve.GetStringAsync(_url + "/reports?name=Sales"));
         Assert.That(sales.RootElement.GetProperty("subreports").EnumerateObject(), Is.Empty);
     }
+
+    [TestCase("logo.png", HttpStatusCode.OK)]
+    [TestCase("sub\\logo.png", HttpStatusCode.OK)]
+    [TestCase("nothing.png", HttpStatusCode.NotFound)]
+    [TestCase("../outside.png", HttpStatusCode.NotFound)]
+    [TestCase("sub/../../outside.png", HttpStatusCode.NotFound)]
+    [TestCase("OUTSIDE", HttpStatusCode.NotFound)]
+    [TestCase("text.png", HttpStatusCode.NotFound)]
+    [TestCase("logo.txt", HttpStatusCode.NotFound)]
+    [TestCase("a\0b.png", HttpStatusCode.NotFound)]
+    [TestCase("", HttpStatusCode.NotFound)]
+    public async Task Only_pictures_in_the_folder_of_the_reports(string name, HttpStatusCode expected)
+    {
+        if (name == "OUTSIDE")
+            name = Path.Combine(_folder, "outside.png");
+        using var response = await _ann.GetAsync(Picture("Sales", name));
+        Assert.That(response.StatusCode, Is.EqualTo(expected));
+        if (expected == HttpStatusCode.OK)
+        {
+            Assert.That(response.Content.Headers.ContentType!.MediaType, Is.EqualTo("image/png"));
+            Assert.That(await response.Content.ReadAsByteArrayAsync(), Is.EqualTo(Png));
+        }
+    }
+
+    [Test]
+    public async Task A_picture_is_for_who_may_see_the_report()
+    {
+        using HttpClient eve = SignedIn("eve");
+        Assert.That((await _anyone.GetAsync(Picture("Mine", "logo.png"))).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        Assert.That((await eve.GetAsync(Picture("Mine", "logo.png"))).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        Assert.That((await _ann.GetAsync(Picture("Mine", "logo.png"))).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+    }
+
+    private string Picture(string report, string name) => $"{_url}/pictures?report={Uri.EscapeDataString(report)}&name={Uri.EscapeDataString(name)}";
 
     // What the designer in the browser makes.
     [TestCase("Shop", HttpStatusCode.OK, HttpStatusCode.OK)]

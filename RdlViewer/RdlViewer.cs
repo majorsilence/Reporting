@@ -57,6 +57,17 @@ namespace Majorsilence.Reporting.RdlViewer
         /// <summary>Who the report is for, which it shows and uses as <c>User!UserID</c>. The user of this computer when null.</summary>
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public string UserID { get; set; }
+
+        /// <summary>Gets the pictures a report only names (Source External), for a viewer that cannot read them itself. Null: it does.</summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public IExternalImageResolver ExternalImageResolver { get; set; }
+
+        /// <summary>
+        /// Shows the report a drill-through leads to, given its name (without ".rdl") and the values for its parameters.
+        /// Null: the viewer looks for it in the folder of this one.
+        /// </summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public Func<string, IReadOnlyDictionary<string, string>, Task> ShowDrillthrough { get; set; }
         /// <summary>
         /// File name to use
         /// </summary>
@@ -1667,6 +1678,8 @@ namespace Majorsilence.Reporting.RdlViewer
             _ReportAuthor = r.Author;
             if (UserID != null)
                 r.UserID = UserID;
+            if (ExternalImageResolver != null)
+                r.ExternalImageResolver = ExternalImageResolver;
             // A report given to SetReport can be loaded more than once; forward each request once.
             DetachSubreportHandler();
             r.SubreportDataRetrieval += r_SubreportDataRetrieval;
@@ -2261,11 +2274,6 @@ namespace Majorsilence.Reporting.RdlViewer
         {
             int query = link.IndexOf('?');
             string name = (query < 0 ? link : link.Substring(0, query)).Replace('\\', '/').TrimStart('/');
-            string folder = _SourceFileName != null ? Path.GetDirectoryName(_SourceFileName.LocalPath) : _Folder;
-            string file = Path.GetFullPath(Path.Combine(folder ?? "", name));
-            if (!File.Exists(file))
-                throw new FileNotFoundException(null, file);
-
             var parameters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (query >= 0)
             {
@@ -2276,6 +2284,17 @@ namespace Majorsilence.Reporting.RdlViewer
                         parameters[Uri.UnescapeDataString(pair.Substring(0, eq))] = Uri.UnescapeDataString(pair.Substring(eq + 1));
                 }
             }
+
+            if (ShowDrillthrough != null)
+            {
+                await ShowDrillthrough(name.EndsWith(".rdl", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name, parameters);
+                return;
+            }
+
+            string folder = _SourceFileName != null ? Path.GetDirectoryName(_SourceFileName.LocalPath) : _Folder;
+            string file = Path.GetFullPath(Path.Combine(folder ?? "", name));
+            if (!File.Exists(file))
+                throw new FileNotFoundException(null, file);
 
             SetReportParameters(parameters);
             await SetSourceFile(new Uri(file));
