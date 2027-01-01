@@ -222,7 +222,19 @@ namespace Majorsilence.Reporting.Rdl
 				else if (t == typeof(string))
 				{	// happens on page header/footer scope
 					if (row != null)
-						re = new RowEnumerable (0, row.R.Data.Count-1, row.R.Data, false);
+					{
+						List<Row> data = row.R.Data;
+						if (_Expr is FunctionTextbox ft && ft.Item != null)
+						{
+							data = new List<Row>();
+							foreach (Row r in row.R.Data)
+							{
+								if (r == null || r.PageSource == null || ReferenceEquals(r.PageSource, ft.Item))
+									data.Add(r);
+							}
+						}
+						re = new RowEnumerable (0, data.Count-1, data, false);
+					}
 					bSave = false;
 				}
                 else if (t == typeof(DataSetDefn))

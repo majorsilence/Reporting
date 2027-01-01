@@ -563,7 +563,6 @@ namespace Majorsilence.Reporting.Rdl
 					+ await FirstBlockHeight(pgs, wc, first).ConfigureAwait(false);
 				if (p.YOffset + needed > pgs.BottomOfPage)
 				{
-					await RunPageFooter(pgs, first, false).ConfigureAwait(false);
 					p = RunPageNew(pgs, p);
 				}
 			}
@@ -1806,6 +1805,7 @@ namespace Majorsilence.Reporting.Rdl
 			mark.Page.PageName = mark.PageName;
 			pgs.Report.PageName = mark.ReportPageName;
 			pgs.Report.RestoreDocumentMap(mark.DocumentMapDepth, mark.PendingDocumentMap);
+			pgs.Report.ResetTextboxValues();
 			RestoreBottomRows(mark.BottomRows);	// the bottom rows printed since were taken off too
 		}
 

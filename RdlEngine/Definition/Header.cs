@@ -179,6 +179,7 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			Table t = OwnerTable;
 			float footerHeight = await t.GetPageFooterHeight(pgs, row).ConfigureAwait(false);
+			bool printed = false;
 			for (int i = 0; i < _TableRows.Items.Count; i++)
 			{
 				TableRow tr = _TableRows.Items[i];
@@ -186,12 +187,16 @@ namespace Majorsilence.Reporting.Rdl
 				float h = await tr.HeightOfRow(pgs, row).ConfigureAwait(false);
 				if (i >= firstChecked && h > 0 && p.YOffset + h + footerHeight > pgs.BottomOfPage && !p.IsEmpty())
 				{
-					await t.RunPageFooter(pgs, row, false).ConfigureAwait(false);
+					if (printed)
+						await t.RunPageFooter(pgs, row, false).ConfigureAwait(false);
 					p = t.RunPageNew(pgs, p);
-					await t.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
+					await t.RunPageHeader(pgs, row, false, Parent as TableGroup).ConfigureAwait(false);
 					await tr.HeightOfRow(pgs, row).ConfigureAwait(false);
+					printed = false;
 				}
 				await _TableRows.RunPageRow(pgs, row, i, _TableRows.Items.Count).ConfigureAwait(false);
+				if (h > 0)
+					printed = true;
 			}
 		}
 

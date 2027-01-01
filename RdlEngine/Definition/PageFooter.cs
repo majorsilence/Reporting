@@ -101,7 +101,7 @@ namespace Majorsilence.Reporting.Rdl
                 pgs[i].XOffset = 0;
                 pgs.CurrentPage = pgs[i];
                 pgs.SetPageGlobals(pgs[i]);
-                if (pgs[i].PageNumber == 1 && pgs.Count > 1 && !_PrintOnFirstPage)
+                if (pgs[i].PageNumber == 1 && !_PrintOnFirstPage)
 					continue;		// Don't put footer on the first page
                 if (pgs[i].PageNumber == pgs.Count && pgs.Count > 1 && !_PrintOnLastPage)
 					continue;       // Don't put footer on the last page

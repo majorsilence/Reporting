@@ -98,7 +98,7 @@ namespace Majorsilence.Reporting.Rdl
 				p.XOffset = 0;
 				pgs.CurrentPage = p;
 				pgs.SetPageGlobals(p);
-				if (p.PageNumber == 1 && pgs.Count > 1 && !_PrintOnFirstPage)
+                if (p.PageNumber == 1 && !_PrintOnFirstPage)
 					continue;		// Don't put header on the first page
 				if (p.PageNumber == pgs.Count && pgs.Count > 1 && !_PrintOnLastPage)
 					continue;       // Don't put header on the last page

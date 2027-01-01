@@ -19,6 +19,8 @@ namespace Majorsilence.Reporting.Rdl
 		string _expressionName;	 // name of the page header/footer expression that references this textbox
 		readonly bool _isMe;		 // Me.Value of the enclosing textbox, not a ReportItems! lookup
 
+		internal Textbox Item => t;
+
 		/// <summary>
 		/// obtain value of Textbox
 		/// </summary>

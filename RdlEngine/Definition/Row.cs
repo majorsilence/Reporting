@@ -16,6 +16,7 @@ namespace Majorsilence.Reporting.Rdl
 		Rows _R;			// Owner of row collection
 		object[] _Data;		// Row of data
 		bool[] _DataPresent;	// Whether each column was supplied in the data (null is a value)
+		internal Textbox PageSource;	// the body textbox a page-header expression wrapper came from
 	
 		internal Row(Rows r, Row rd)			// Constructor that uses existing Row data
 		{

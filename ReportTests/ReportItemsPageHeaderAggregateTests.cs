@@ -31,7 +31,7 @@ namespace ReportTests
         {
             string title = standalone ? @"<Textbox Name=""Title""><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>TITLE</Value><Style><FontFamily>Arial</FontFamily><FontSize>10pt</FontSize></Style></TextRun></TextRuns></Paragraph></Paragraphs><Top>0cm</Top><Left>0cm</Left><Height>0.6cm</Height><Width>5cm</Width><Style /></Textbox>" : "";
             string extraHeader = standalone ? HeaderBox("HMix", "=&quot;M:&quot; &amp; ReportItems!Title.Value &amp; &quot;/&quot; &amp; First(ReportItems!N.Value)", "0cm", "1cm") + HeaderBox("HSum2", "=&quot;S2:&quot; &amp; Sum(ReportItems!Amt.Value)", "5cm", "1cm") : "";
-            string headerHeight = "2cm";
+            string headerHeight = "3cm";
             string tablixTop = standalone ? "2cm" : "0cm";
             return $@"<?xml version=""1.0"" encoding=""utf-8""?>
 <Report xmlns=""{Ns}"">
@@ -57,6 +57,7 @@ namespace ReportTests
     {HeaderBox("HLast", "=&quot;L:&quot; &amp; Last(ReportItems!N.Value)", "5cm")}
     {HeaderBox("HSum", "=&quot;S:&quot; &amp; Sum(ReportItems!Amt.Value)", "10cm")}
     {HeaderBox("HCombine", "=&quot;C:&quot; &amp; Last(ReportItems!N.Value) &amp; &quot;/&quot; &amp; First(ReportItems!Amt.Value)", "10cm", "1cm")}
+    {HeaderBox("HBoth", "=&quot;B:&quot; &amp; Sum(ReportItems!Amt.Value) &amp; &quot;/&quot; &amp; Count(ReportItems!N.Value)", "0cm", "2cm")}
     {extraHeader}
   </ReportItems></PageHeader>
   <PageFooter><Height>1cm</Height><PrintOnFirstPage>true</PrintOnFirstPage><PrintOnLastPage>true</PrintOnLastPage><ReportItems>
@@ -90,6 +91,7 @@ namespace ReportTests
             Assert.That(texts, Does.Contain("L:c"));
             Assert.That(texts, Does.Contain("S:6"));
             Assert.That(texts, Does.Contain("C:c/1"));
+            Assert.That(texts, Does.Contain("B:6/3"));
             Assert.That(texts, Does.Contain("FS:6"));
         }
 

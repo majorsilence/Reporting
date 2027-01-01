@@ -57,6 +57,23 @@ namespace ReportTests
 
             Assert.That(texts, Is.EqualTo(new[] { "HEAD", "BODY", "FOOT" }));
         }
+
+        [Test]
+        public async Task AOnePageReport_WithPrintOnFirstPageFalse_PrintsNoHeaderOrFooter()
+        {
+            string rdl = Report().Replace("<PrintOnFirstPage>true</PrintOnFirstPage>", "<PrintOnFirstPage>false</PrintOnFirstPage>");
+            var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true, NativeTablix = _native }.Parse();
+            Assert.That(report.ErrorMaxSeverity, Is.LessThanOrEqualTo(4),
+                string.Join(" | ", report.ErrorItems?.Cast<object>() ?? Enumerable.Empty<object>()));
+            await report.RunGetData(null);
+            using var _ = report;
+            var pages = await report.BuildPages();
+            var texts = pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageText>()
+                .OrderBy(t => t.Y).ThenBy(t => t.X)
+                .Select(t => t.Text).Where(t => !string.IsNullOrEmpty(t)).ToArray();
+
+            Assert.That(texts, Is.EqualTo(new[] { "BODY" }));
+        }
     }
 }
 #endif

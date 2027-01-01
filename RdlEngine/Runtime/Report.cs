@@ -976,6 +976,8 @@ namespace Majorsilence.Reporting.Rdl
 
 		internal void RestoreItemPlacements(List<(int Id, ReportItem.WorkClass WorkClass, Page Page, float Bottom)> placements)
 			=> _Cache.RestorePlacements(placements);
+
+		internal void ResetTextboxValues() => _Cache?.ResetTextboxValues();
 	}
 
     internal class RCache
@@ -1138,14 +1140,28 @@ namespace Majorsilence.Reporting.Rdl
         // What one render leaves for the next after a single RunGetData: the rows fetched, and
         // the report parameters' values, which every render reads again, and passes to each
         // subreport as it runs it. Without them every render after the first saw none.
-        internal void TransferRunDataTo(RCache target)
-        {
-            foreach (var kvp in _RunCache)
-            {
-                if (kvp.Value is Rows || kvp.Key.IsParameterValue)
-                    target._RunCache.TryAdd(kvp.Key, kvp.Value);
-            }
-        }
+		internal void TransferRunDataTo(RCache target)
+		{
+			foreach (var kvp in _RunCache)
+			{
+				if (kvp.Value is Rows || kvp.Key.IsParameterValue)
+					target._RunCache.TryAdd(kvp.Key, kvp.Value);
+			}
+		}
+
+		internal void ResetTextboxValues()
+		{
+			foreach (var kvp in _RunCache)
+			{
+				if (kvp.Value is TextboxRuntime tbr)
+				{
+					tbr.LastRow = null;
+					tbr.LastValue = null;
+					tbr.LastObject = null;
+					tbr.RunHeight = 0;
+				}
+			}
+		}
     }
 
 	// holder objects for value types

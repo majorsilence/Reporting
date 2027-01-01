@@ -1118,8 +1118,9 @@ namespace Majorsilence.Reporting.Rdl
             place.Page.XOffset = place.X;
             place.Page.YOffset = place.Y;
             place.Page.PageName = place.PageName;
-            pgs.Report.PageName = place.ReportPageName;
-            pgs.Report.RestoreDocumentMap(place.DocumentMapDepth, place.PendingDocumentMap);
+			pgs.Report.PageName = place.ReportPageName;
+			pgs.Report.RestoreDocumentMap(place.DocumentMapDepth, place.PendingDocumentMap);
+			pgs.Report.ResetTextboxValues();
         }
 
         // Whether an item that ran on a page starts its own next page at the top: taken back and

@@ -77,7 +77,7 @@ namespace Majorsilence.Reporting.Rdl
 			pi.DrawingOrder = order;
 			_items.Insert(0, pi);
 			if (Owner?.TrackBlocks == true)
-				(_itemBlocks ??= new List<LayoutBlock>(_items.Count)).Insert(0, Owner.CurrentBlock);
+				AlignBlocks(_items.Count - 1).Insert(0, Owner.CurrentBlock);
 		}
 
 		public void AddObject(PageItem pi)
@@ -85,7 +85,15 @@ namespace Majorsilence.Reporting.Rdl
 			AddObjectInternal(pi);
 			_items.Add(pi);
 			if (Owner?.TrackBlocks == true)
-				(_itemBlocks ??= new List<LayoutBlock>(_items.Count)).Add(Owner.CurrentBlock);
+				AlignBlocks(_items.Count - 1).Add(Owner.CurrentBlock);
+		}
+
+		private List<LayoutBlock> AlignBlocks(int existingItems)
+		{
+			_itemBlocks ??= new List<LayoutBlock>(existingItems + 1);
+			while (_itemBlocks.Count < existingItems)
+				_itemBlocks.Add(null);
+			return _itemBlocks;
 		}
 
 		internal void RemoveObject(PageItem pi)
@@ -142,7 +150,10 @@ namespace Majorsilence.Reporting.Rdl
 
 		public bool IsEmpty()
 		{
-			return _items.Count > _emptyItems ? false : true;
+			for (int i = _emptyItems; i < _items.Count; i++)
+				if (!(_items[i] is PageBodyFrame))
+					return false;
+			return true;
 		}
 
 		// Marks an item as drawn by a rectangle drawn beneath, which takes no room.
@@ -315,6 +326,7 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			pi.Page = this;
 			_items.Add(pi);
+			_itemBlocks?.Add(null);
 		}
 
 		/// <summary>Page numbering starts again at 1 on this page (PageBreak/ResetPageNumber).</summary>
@@ -364,6 +376,7 @@ namespace Majorsilence.Reporting.Rdl
 					_PageExprReferences.Add(exprname, rows);
 				}
 				wrapper = new Row(rows, r); // have to make a new copy
+				wrapper.PageSource = item;
 				wrapper.RowNumber = rows.Data.Count;
 				rows.Data.Add(wrapper);
 			}
@@ -412,7 +425,13 @@ namespace Majorsilence.Reporting.Rdl
 		internal sealed class Contents
 		{
 			internal int Items;
+			internal int EmptyItems;
+			internal bool NeedSort;
+			internal HashSet<PageItem> Beneath;
 			internal bool EnclosingBottomRowsRun;
+			internal float ColumnTop, EnclosingHeadersEnd, SubreportEnd;
+			internal bool ResetPageNumber;
+			internal string PageName;
 			internal Dictionary<string, int> ExpressionRows;
 			internal Dictionary<(string Expression, Textbox Item), int> ItemExpressionRows;
 			internal List<int> NumberingEnds;
@@ -423,7 +442,15 @@ namespace Majorsilence.Reporting.Rdl
 			Contents c = new Contents
 			{
 				Items = _items.Count,
+				EmptyItems = _emptyItems,
+				NeedSort = _needSort,
+				Beneath = _beneath == null ? null : new HashSet<PageItem>(_beneath, ReferenceEqualityComparer.Instance),
 				EnclosingBottomRowsRun = EnclosingBottomRowsRun,
+				ColumnTop = ColumnTop,
+				EnclosingHeadersEnd = EnclosingHeadersEnd,
+				SubreportEnd = SubreportEnd,
+				ResetPageNumber = ResetPageNumber,
+				PageName = PageName,
 				NumberingEnds = _numberingEnds == null ? null : new List<int>(_numberingEnds)
 			};
 			if (_PageExprReferences != null)
@@ -469,6 +496,14 @@ namespace Majorsilence.Reporting.Rdl
 			if (_itemBlocks != null && c.Items < _itemBlocks.Count)
 				_itemBlocks.RemoveRange(c.Items, _itemBlocks.Count - c.Items);
 			EnclosingBottomRowsRun = c.EnclosingBottomRowsRun;
+			_emptyItems = Math.Min(c.EmptyItems, _items.Count);
+			_needSort = c.NeedSort;
+			_beneath = c.Beneath == null ? null : new HashSet<PageItem>(c.Beneath, ReferenceEqualityComparer.Instance);
+			ColumnTop = c.ColumnTop;
+			EnclosingHeadersEnd = c.EnclosingHeadersEnd;
+			SubreportEnd = c.SubreportEnd;
+			ResetPageNumber = c.ResetPageNumber;
+			PageName = c.PageName;
 			_numberingEnds = c.NumberingEnds == null ? null : new List<int>(c.NumberingEnds);
 			if (_PageExprReferences != null)
 			{

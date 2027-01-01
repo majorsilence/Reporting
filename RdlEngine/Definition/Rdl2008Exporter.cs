@@ -759,9 +759,12 @@ namespace Majorsilence.Reporting.Rdl
                     return members;
                 var repeat = string.Equals (Child (section, "RepeatOnNewPage")?.InnerText, "true", StringComparison.OrdinalIgnoreCase);
                 StartSection ();
-                foreach (var tableRow in Kids (Child (section, "TableRows"), "TableRow"))
-                    members.Add (StaticMember (tableRow, keepWithGroup,
-                        repeat || string.Equals (tableRow.GetAttribute ("RepeatOnNewPage"), "true", StringComparison.OrdinalIgnoreCase)));
+				foreach (var tableRow in Kids (Child (section, "TableRows"), "TableRow"))
+				{
+					var rowKeep = tableRow.GetAttribute ("KeepWithGroup");
+					members.Add (StaticMember (tableRow, string.IsNullOrEmpty (rowKeep) ? keepWithGroup : rowKeep,
+						repeat || string.Equals (tableRow.GetAttribute ("RepeatOnNewPage"), "true", StringComparison.OrdinalIgnoreCase)));
+				}
                 return members;
             }
 
@@ -778,8 +781,12 @@ namespace Majorsilence.Reporting.Rdl
                         return result;
                     var rowMembers = new List<XmlElement> ();
                     StartSection ();
-                    foreach (var tableRow in Kids (Child (details, "TableRows"), "TableRow"))
-                        rowMembers.Add (StaticMember (tableRow, null, false));
+					foreach (var tableRow in Kids (Child (details, "TableRows"), "TableRow"))
+					{
+						var rowKeep = tableRow.GetAttribute ("KeepWithGroup");
+						rowMembers.Add (StaticMember (tableRow, string.IsNullOrEmpty (rowKeep) ? null : rowKeep,
+							string.Equals (tableRow.GetAttribute ("RepeatOnNewPage"), "true", StringComparison.OrdinalIgnoreCase)));
+					}
                     var member = El (doc, ns, "TablixMember");
                     var detailsGrouping = Child (details, "Grouping");
                     member.AppendChild (BuildGroup (doc, ns, detailsGrouping, prefix));
