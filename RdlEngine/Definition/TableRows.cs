@@ -245,7 +245,7 @@ namespace Majorsilence.Reporting.Rdl
 		// there only with all the rows after it (FootOfPage.RowsThatFit) stays where it is when they
 		// do not all fit below it or one of them breaks the page. Either, where it does not
 		// print, moves nothing. A row that goes there alone ends the page for the rows after it.
-		private async Task PlaceAtBottom(Pages pgs, Row row, int i, int end)
+		internal async Task PlaceAtBottom(Pages pgs, Row row, int i, int end)
 		{
 			FootOfPage foot = _Items[i].AtBottomOfPage;
 			if (foot == FootOfPage.No || foot == FootOfPage.Row && !GoesAlone(i))
