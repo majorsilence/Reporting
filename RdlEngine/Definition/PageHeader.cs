@@ -102,7 +102,9 @@ namespace Majorsilence.Reporting.Rdl
 					continue;		// Don't put header on the first page
 				if (p.PageNumber == pgs.Count && !_PrintOnLastPage)
 					continue;       // Don't put header on the last page
+				int before = p.Count;
                 await _ReportItems.RunPage(pgs, null, OwnerReport.LeftMargin.Points).ConfigureAwait(false);
+				p.RemoveItemsPast(OwnerReport.PageWidth.Points, before);
 			}
 		}
 

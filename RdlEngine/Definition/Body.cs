@@ -108,7 +108,7 @@ namespace Majorsilence.Reporting.Rdl
 			Page startPage = pgs.CurrentPage;
 			int pageIndex = Rectangle.IndexOf(pgs, startPage);
 
-			PageRectangle pr = new PageRectangle();
+			PageRectangle pr = new PageBodyFrame();
 			pr.X = OwnerReport.LeftMargin.Points;
 			pr.W = OwnerReport.Width.Points;
 			pr.Y = 0;

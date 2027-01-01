@@ -274,6 +274,7 @@ namespace Majorsilence.Reporting.Rdl
 						string expressionErrorText = CustomValue(_Customer, "ExpressionErrorText");
 						if (expressionErrorText != null)
 							_ExpressionErrorText = !string.Equals(expressionErrorText, "false", StringComparison.OrdinalIgnoreCase);
+						_HorizontalPaging = !string.Equals(CustomValue(_Customer, "HorizontalPaging"), "false", StringComparison.OrdinalIgnoreCase);
 						_DashPattern = DashPatternOf("DashPattern");
 						_HairlineDashPattern = DashPatternOf("HairlineDashPattern");
 						break;
@@ -295,7 +296,10 @@ namespace Majorsilence.Reporting.Rdl
 			}
 
 			if (_Width == null)
+			{
+				WidthAssumed = true;
 				rl.LogError(4, "Width not specified for report.  Assuming page width.");
+			}
 
 			if (rl.MaxSeverity <= 4)	// don't do final pass if already have serious errors
 			{
@@ -493,6 +497,89 @@ namespace Majorsilence.Reporting.Rdl
 			}
 		}
 
+		// Layout blocks are only needed when the report can be paged across. Fixed content that fits
+		// the page width is left alone, so it pays nothing for vertical layout.
+		private bool HorizontalPagingEnabled(Pages pgs)
+		{
+			float width = PageWidth.Points - LeftMargin.Points - RightMargin.Points;
+			if (width <= 0 || Body.Columns > 1 || ClipToMargins || !HorizontalPaging)
+				return false;
+			float edge = PageWidth.Points - LeftMargin.Points;
+			return MayExceedWidth(_Body.ReportItems?.Items, 0f, edge);
+		}
+
+		// Whether any item can be wider than the printable area: dynamic regions (a matrix, a
+		// tablix, a subreport) can grow, and fixed ones are measured from their design.
+		private static bool MayExceedWidth(System.Collections.Generic.IEnumerable<ReportItem> items, float left, float width)
+		{
+			if (items == null)
+				return false;
+			foreach (ReportItem ri in items)
+			{
+				float itemLeft = left + (ri.Left == null ? 0f : ri.Left.Points);
+				if (ri is Matrix || ri is Tablix || ri is Subreport)
+					return true;
+				if (ri is Table table)
+				{
+					float tableWidth = 0;
+					foreach (TableColumn tc in table.TableColumns)
+						tableWidth += tc.Width.Points;
+					if (itemLeft + tableWidth > width + global::Majorsilence.Reporting.Rdl.HorizontalPaging.Tolerance)
+						return true;
+					foreach (TableRow tr in TableRowsOf(table))
+						foreach (TableCell cell in tr.TableCells.Items)
+							if (cell.ReportItems != null && MayExceedWidth(cell.ReportItems.Items, itemLeft, width))
+								return true;
+					continue;
+				}
+				if (ri is Rectangle rect)
+				{
+					if (ri.Width != null && itemLeft + ri.Width.Points > width + global::Majorsilence.Reporting.Rdl.HorizontalPaging.Tolerance)
+						return true;
+					if (rect.ReportItems != null && MayExceedWidth(rect.ReportItems.Items, itemLeft, width))
+						return true;
+					continue;
+				}
+				if (ri is List list)
+				{
+					if (list.ReportItems != null && MayExceedWidth(list.ReportItems.Items, itemLeft, width))
+						return true;
+					continue;
+				}
+				if (ri is Chart || ri is CustomReportItem || ri is Map || ri is Textbox || ri is Line || ri is Image)
+				{
+					if (ri.Width != null && itemLeft + ri.Width.Points > width + global::Majorsilence.Reporting.Rdl.HorizontalPaging.Tolerance)
+						return true;
+					continue;
+				}
+				return true;	// unknown region: take no chances
+			}
+			return false;
+		}
+
+		private static System.Collections.Generic.IEnumerable<TableRow> TableRowsOf(Table table)
+		{
+			if (table.Header?.TableRows != null)
+				foreach (TableRow tr in table.Header.TableRows.Items)
+					yield return tr;
+			if (table.Details?.TableRows != null)
+				foreach (TableRow tr in table.Details.TableRows.Items)
+					yield return tr;
+			if (table.Footer?.TableRows != null)
+				foreach (TableRow tr in table.Footer.TableRows.Items)
+					yield return tr;
+			if (table.TableGroups != null)
+				foreach (TableGroup tg in table.TableGroups.Items)
+				{
+					if (tg.Header?.TableRows != null)
+						foreach (TableRow tr in tg.Header.TableRows.Items)
+							yield return tr;
+					if (tg.Footer?.TableRows != null)
+						foreach (TableRow tr in tg.Footer.TableRows.Items)
+							yield return tr;
+				}
+		}
+
 		/// <summary>Adds the first page, named by InitialPageName, and resets the page globals.</summary>
 		internal async Task StartPages(Pages pgs)
 		{
@@ -508,6 +595,7 @@ namespace Majorsilence.Reporting.Rdl
 		internal async Task RunPage(IPresent ip)
 		{
 			Pages pgs = new Pages(ip.Report());
+			pgs.TrackBlocks = HorizontalPagingEnabled(pgs);
 			try
 			{
 				await StartPages(pgs).ConfigureAwait(false);	// kick it off with a new page
@@ -518,6 +606,7 @@ namespace Majorsilence.Reporting.Rdl
 
  				if (pgs.LastPage.IsEmpty()&& pgs.PageCount > 1)	// get rid of extraneous pages which
 					pgs.RemoveLastPage();			//   can be caused by region page break at end
+				pgs.SplitAcross(this);
 				await pgs.RunHiddenByPage().ConfigureAwait(false);	// the page count is known now
 				await pgs.RunTotalPagesTexts().ConfigureAwait(false);
 
@@ -691,6 +780,14 @@ namespace Majorsilence.Reporting.Rdl
 		/// &lt;/ExpressionErrorText&gt;&lt;/Custom&gt;</c> restores the blank.
 		/// </summary>
 		internal bool ExpressionErrorText => _ExpressionErrorText;
+		bool _HorizontalPaging = true;
+
+		/// <summary>
+		/// The report's <c>&lt;Custom&gt;&lt;HorizontalPaging&gt;false&lt;/HorizontalPaging&gt;&lt;/Custom&gt;</c>:
+		/// content wider than the page is clipped at the right margin instead of being carried to
+		/// further pages across. On by default, as Reporting Services prints it.
+		/// </summary>
+		internal bool HorizontalPaging => _HorizontalPaging;
 
 		(float Dash, float Gap)? _DashPattern;
 		(float Dash, float Gap)? _HairlineDashPattern;
@@ -742,6 +839,9 @@ namespace Majorsilence.Reporting.Rdl
 			get { return _Name == null? null: _Name.Nm; }
 			set { _Name = new Name(value); }
 		}
+
+		/// <summary>The report gives no Width: the page's stands in, and says nothing of the design.</summary>
+		internal bool WidthAssumed { get; private set; }
 
 		internal RSize Width
 		{

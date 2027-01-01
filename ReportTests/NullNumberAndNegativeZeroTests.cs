@@ -35,7 +35,7 @@ namespace ReportTests
       {(detail.Length == 0 ? "" : $"<Details><TableRows>{Rows(detail, "L", format)}</TableRows></Details>")}
     </Table>
   </ReportItems></Body>
-  <PageHeight>800pt</PageHeight><PageWidth>500pt</PageWidth>
+  <PageHeight>800pt</PageHeight><PageWidth>1000pt</PageWidth>
 </Report>";
 
         private static string Rows(string[] values, string prefix, string format)

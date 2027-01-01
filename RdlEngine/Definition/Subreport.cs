@@ -1,4 +1,4 @@
-
+﻿
 
 using System;
 using System.Xml;
@@ -156,12 +156,14 @@ namespace Majorsilence.Reporting.Rdl
         {
         	int documentMap = await BeginDocumentMap(pgs.Report, row).ConfigureAwait(false);
         	DrawingContainer around = pgs.BeginContents(DrawnZIndex(pgs.Report), false);
+		LayoutBlock block = pgs.BeginBlock(LayoutBlock.BlockKind.Items);
         	try
         	{
         		await RunPageContents(pgs, row).ConfigureAwait(false);
         	}
         	finally
         	{
+			pgs.CurrentBlock = block;
         		pgs.Container = around;
         		EndDocumentMap(pgs.Report, documentMap);
         	}

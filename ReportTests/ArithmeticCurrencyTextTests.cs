@@ -48,6 +48,7 @@ namespace ReportTests
                 $@"<TablixCell><CellContents><Textbox Name=""T{i}""><CanGrow>true</CanGrow><Paragraphs><Paragraph><TextRuns><TextRun><Value>{e}</Value><Style><FontFamily>Arial</FontFamily><FontSize>10pt</FontSize></Style></TextRun></TextRuns></Paragraph></Paragraphs></Textbox></CellContents></TablixCell>"));
             return $@"<?xml version=""1.0"" encoding=""utf-8""?>
 <Report xmlns=""{Ns2008}"">
+  <Custom><HorizontalPaging>false</HorizontalPaging></Custom>
   <Width>500pt</Width><PageHeight>200pt</PageHeight><PageWidth>600pt</PageWidth>
   <TopMargin>0pt</TopMargin><BottomMargin>0pt</BottomMargin><LeftMargin>0pt</LeftMargin><RightMargin>0pt</RightMargin>
   <DataSources><DataSource Name=""D""><ConnectionProperties><DataProvider>SQL</DataProvider><ConnectString /></ConnectionProperties></DataSource></DataSources>

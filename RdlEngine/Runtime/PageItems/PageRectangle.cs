@@ -16,4 +16,12 @@ namespace Majorsilence.Reporting.Rdl
 
 		#endregion
 	}
+
+	/// <summary>
+	/// The background and border of a body (a report's or a subreport's), which is as wide as the
+	/// body, not content: horizontal paging leaves it out when measuring what overflows.
+	/// </summary>
+	internal sealed class PageBodyFrame : PageRectangle
+	{
+	}
 }
