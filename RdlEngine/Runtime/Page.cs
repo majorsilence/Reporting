@@ -264,7 +264,11 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			for (int i = _items.Count - 1; i >= from; i--)
 				if (_items[i].X >= right && !(_items[i] is PageLine pl && pl.X2 < right))
+				{
 					_items.RemoveAt(i);
+					if (_itemBlocks != null && i < _itemBlocks.Count)
+						_itemBlocks.RemoveAt(i);
+				}
 		}
 
 		internal void TakeItems()
@@ -432,6 +436,8 @@ namespace Majorsilence.Reporting.Rdl
 		internal void RemoveContentsAfter(Contents c)
 		{
 			_items.RemoveRange(c.Items, _items.Count - c.Items);
+			if (_itemBlocks != null && c.Items < _itemBlocks.Count)
+				_itemBlocks.RemoveRange(c.Items, _itemBlocks.Count - c.Items);
 			EnclosingBottomRowsRun = c.EnclosingBottomRowsRun;
 			_numberingEnds = c.NumberingEnds == null ? null : new List<int>(c.NumberingEnds);
 			if (_PageExprReferences != null)
@@ -466,6 +472,7 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			internal Page Page;
 			internal List<PageItem> Items;
+			internal List<LayoutBlock> ItemBlocks;
 			internal float XOffset, YOffset;
 			internal int EmptyItems;
 			internal bool NeedSort;
@@ -484,7 +491,7 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			var s = new PageSnapshot
 			{
-				Page = this, Items = new List<PageItem>(_items), XOffset = _xOffset, YOffset = _yOffset,
+				Page = this, Items = new List<PageItem>(_items), ItemBlocks = _itemBlocks == null ? null : new List<LayoutBlock>(_itemBlocks), XOffset = _xOffset, YOffset = _yOffset,
 				EmptyItems = _emptyItems, NeedSort = _needSort,
 				Beneath = _beneath == null ? null : new HashSet<PageItem>(_beneath, ReferenceEqualityComparer.Instance),
 				NumberingEnds = _numberingEnds == null ? null : new List<int>(_numberingEnds),
@@ -514,6 +521,7 @@ namespace Majorsilence.Reporting.Rdl
 		internal void Restore(PageSnapshot s)
 		{
 			_items = new List<PageItem>(s.Items);
+			_itemBlocks = s.ItemBlocks == null ? null : new List<LayoutBlock>(s.ItemBlocks);
 			_xOffset = s.XOffset;
 			_yOffset = s.YOffset;
 			_emptyItems = s.EmptyItems;
@@ -554,6 +562,7 @@ namespace Majorsilence.Reporting.Rdl
 				pageItems.Dispose();
 			}
 			_items.Clear();
+			_itemBlocks = null;
 			_PageExprReferences?.Clear();
 			_PageItemReferences?.Clear();
 		}
