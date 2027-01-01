@@ -58,6 +58,8 @@ class MajorsilenceReportViewer extends HTMLElement {
       },
       failed: error => { fail(error); this.#tell(error); },
       query: request => this.#query(request),
+      open: (name, parameters) => this.#drillThrough(name, parameters),
+      picture: (report, name) => this.#picture(report, name),
     };
     frame.src = new URL('./index.html', import.meta.url).href;
     this.shadowRoot.append(frame);
@@ -98,15 +100,34 @@ class MajorsilenceReportViewer extends HTMLElement {
     } catch (e) {
       throw new Error('The server was not reached: ' + (e?.message || e));
     }
+    if (response.ok) return response;
     const answer = await response.text();
-    if (response.ok) return answer;
     throw new Error(response.status === 401 ? 'You are not signed in.' : answer || `The server refused (${response.status}).`);
   }
 
   // The answer starts with "+", or with "-" when it is the reason there is none.
   async #query(request) {
-    try { return '+' + await this.#fetch('/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: request }); }
+    try { return '+' + await (await this.#fetch('/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: request })).text(); }
     catch (e) { return '-' + e.message; }
+  }
+
+  async #picture(report, name) {
+    try {
+      const picture = await (await this.#fetch(`/pictures?report=${encodeURIComponent(report)}&name=${encodeURIComponent(name)}`)).blob();
+      const url = await new Promise((done, fail) => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result);
+        reader.onerror = () => fail(reader.error);
+        reader.readAsDataURL(picture);
+      });
+      return '+' + url;
+    } catch (e) { return '-' + e.message; }
+  }
+
+  // The page can show the report its own way: it cancels the event.
+  #drillThrough(name, parameters) {
+    if (this.dispatchEvent(new CustomEvent('drillthrough', { detail: { name, parameters }, cancelable: true })))
+      this.loadReport(name, parameters).catch(() => { });     // told in the page and by the event
   }
 
   async #show(find, parameters) {
@@ -128,7 +149,7 @@ class MajorsilenceReportViewer extends HTMLElement {
 
   /** Shows a report the server has. Parameters that are not given have the report's defaults. */
   loadReport(name, parameters = {}) {
-    return this.#show(() => this.#fetch('/reports?name=' + encodeURIComponent(name)), parameters);
+    return this.#show(async () => (await this.#fetch('/reports?name=' + encodeURIComponent(name))).text(), parameters);
   }
 
   /** Shows a report of the page's own. */

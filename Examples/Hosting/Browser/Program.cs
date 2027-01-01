@@ -101,6 +101,16 @@ internal static partial class Page
     [JSExport]
     internal static int PageCount() => Viewer?.PageCount ?? 0;
 
+    /// <summary>Has the page show another report: the one a drill-through leads to.</summary>
+    /// <param name="parameters">JSON: the values of its parameters, as text.</param>
+    [JSImport("open", "embedder")]
+    internal static partial void Open(string name, string parameters);
+
+    /// <summary>A picture of the report, as a data URL ("data:image/png;base64,...") after a "+", or "-" and why there is none.</summary>
+    [JSImport("picture", "embedder")]
+    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+    internal static partial Task<string> Picture(string report, string name);
+
     [JSImport("started", "embedder")]
     internal static partial void Started();
 
@@ -119,10 +129,43 @@ internal sealed class EmbeddedViewerForm : Form
     {
         Text = "Report viewer";
         var viewer = new Viewer { Dock = DockStyle.Fill };
+        viewer.ExternalImageResolver = new Pictures(viewer);
+        viewer.ShowDrillthrough = (name, parameters) =>
+        {
+            Page.Open(name, JsonSerializer.Serialize(parameters.ToDictionary(p => p.Key, p => p.Value), TextValues.Default.DictionaryStringString));
+            return Task.CompletedTask;
+        };
         Controls.Add(viewer);
         Controls.Add(new Toolstrip(viewer) { Dock = DockStyle.Top });
         Page.Viewer = viewer;
         Shown += (sender, e) => Page.Started();
+    }
+}
+
+// The generated way to write JSON, which publishing does not trim.
+[System.Text.Json.Serialization.JsonSerializable(typeof(Dictionary<string, string>))]
+internal sealed partial class TextValues : System.Text.Json.Serialization.JsonSerializerContext;
+
+// The pictures a report names: those with a web address from there, others from the server the report is from.
+internal sealed class Pictures(Viewer viewer) : IExternalImageResolver
+{
+    private static readonly HttpClient Web = new();
+
+    public async Task<ExternalImageResult> Resolve(string value, int? widthPx, int? heightPx, CancellationToken cancellationToken)
+    {
+        if (value.StartsWith("http:", StringComparison.OrdinalIgnoreCase) || value.StartsWith("https:", StringComparison.OrdinalIgnoreCase))
+        {
+            using HttpResponseMessage response = await Web.GetAsync(value, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            return new ExternalImageResult { Content = await response.Content.ReadAsByteArrayAsync(cancellationToken), MimeType = response.Content.Headers.ContentType?.MediaType };
+        }
+        if (viewer.ReportName == null)
+            throw new InvalidOperationException($"'{value}' is not a web address, and this report is not from the server.");
+        string answer = await Page.Picture(viewer.ReportName, value);
+        if (!answer.StartsWith('+'))
+            throw new InvalidOperationException(answer[1..]);
+        int type = answer.IndexOf(':') + 1, content = answer.IndexOf(',') + 1;
+        return new ExternalImageResult { MimeType = answer[type..answer.IndexOf(';')], Content = Convert.FromBase64String(answer[content..]) };
     }
 }
 

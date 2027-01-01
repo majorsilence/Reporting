@@ -201,6 +201,8 @@ namespace Majorsilence.Reporting.RdlViewer.Tests
             "method public System.Threading.Tasks.Task SaveAs(System.IO.Stream, Majorsilence.Reporting.Rdl.OutputPresentationType, Majorsilence.Pdf.Security.PdfSecurity = null, Majorsilence.Pdf.Security.PdfSignatureOptions = null)",
             "method public Majorsilence.Reporting.RdlViewer.ViewerThemeResult UseTheme(System.String, System.String = null)",
             "method public Majorsilence.Reporting.RdlViewer.ViewerThemeResult UseThemeCss(System.String)",
+            "property Majorsilence.Reporting.Rdl.IExternalImageResolver ExternalImageResolver get:public set:public",
+            "property System.Func<System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Threading.Tasks.Task> ShowDrillthrough get:public set:public",
             "property System.Boolean ShowProgress get:public set:public",
             "property System.Boolean ShowThumbnails get:public set:public",
             "property System.Int32 ThumbnailsWidth get:public set:public",

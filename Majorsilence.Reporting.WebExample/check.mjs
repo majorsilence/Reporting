@@ -9,7 +9,7 @@
 // It needs Node 22+ and Chrome or Chromium; see ../Examples/Hosting/Shared/browser-page.mjs.
 
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { check, expect, sleep } from "../Examples/Hosting/Shared/browser-page.mjs";
@@ -21,9 +21,24 @@ const ownReport = `<Report xmlns="http://schemas.microsoft.com/sqlserver/reporti
 const folder = dirname(fileURLToPath(import.meta.url));
 const report = join(folder, "Reports", "browser-check.rdl");     // a copy: the example's own stays as it is
 
+
+// A report with a picture that is a file of the server's, and a blue box that leads to a second one: green when it gets its parameter.
+const box = (color, more = "") => `<Textbox Name="B"><Top>1.2in</Top><Width>2in</Width><Height>1in</Height><Value/><Style><BackgroundColor>${color}</BackgroundColor></Style>${more}</Textbox>`;
+const drillReport = (items, more = "") => `<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"><Width>5in</Width>${more}
+    <Body><Height>3in</Height><ReportItems>${items}</ReportItems></Body></Report>`;
+const drillFiles = {
+    "browser-check-list.rdl": drillReport(`<Image Name="I"><Width>2in</Width><Height>1in</Height><Source>External</Source><Value>browser-check.bmp</Value><Sizing>Fit</Sizing></Image>`
+        + box("Blue", `<Action><Drillthrough><ReportName>browser-check-detail</ReportName><Parameters><Parameter Name="Who"><Value>="Tom &amp; Jo"</Value></Parameter></Parameters></Drillthrough></Action>`)),
+    "browser-check-detail.rdl": drillReport(box(`=IIf(Parameters!Who.Value = "Tom &amp; Jo", "Lime", "Red")`),
+        `<ReportParameters><ReportParameter Name="Who"><DataType>String</DataType></ReportParameter></ReportParameters>`),
+    // One pixel of magenta.
+    "browser-check.bmp": Buffer.from("424d3a0000000000000036000000280000000100000001000000010018000000000004000000000000000000000000000000000000" + "00" + "ff00ff00", "hex"),
+};
+
 const app = spawn("dotnet", ["bin/Release/net10.0/Majorsilence.Reporting.WebExample.dll", "--urls", "http://127.0.0.1:0"],
     { cwd: folder, env: { ...process.env, ASPNETCORE_ENVIRONMENT: "Development" }, stdio: ["ignore", "pipe", "inherit"] });
-process.on("exit", () => { app.kill(); rmSync(report, { force: true }); });
+process.on("exit", () => { app.kill(); rmSync(report, { force: true });
+    for (const name of Object.keys(drillFiles)) rmSync(join(folder, "Reports", name), { force: true }); });
 const site = await new Promise((done, fail) => {
     let text = "";
     app.stdout.on("data", chunk => {
@@ -35,6 +50,7 @@ const site = await new Promise((done, fail) => {
     setTimeout(() => fail(new Error(`The web example did not start: ${text}`)), 30_000).unref();
 });
 copyFileSync(join(folder, "Reports", "SimpleSalesReport.rdl"), report);
+for (const [name, content] of Object.entries(drillFiles)) writeFileSync(join(folder, "Reports", name), content);
 
 await check("BROWSER-EXAMPLE-CHECK", null, async page => {
     const { send, evaluate, until, find, click, clickAt } = page;
@@ -124,6 +140,16 @@ await check("BROWSER-EXAMPLE-CHECK", null, async page => {
         expect(!/SELECT|Data Source=/.test(await evaluate(`JSON.stringify(window.requests)`)), "the browser gets a query or connection string");
         await sleep(1000);
         if (page.screenshotFile) await page.saveScreenshot(page.screenshotFile.replace(/(\.png)?$/, "-viewer.png"));
+
+        // The middle of what is drawn in a colour; null until there is much of it.
+        const middle = (what, [r, g, b]) => until(what, () => page.look(`let n = 0, sx = 0, sy = 0;
+            for (let i = 0; i < pixels.length; i += 4)
+                if (pixels[i] === ${r} && pixels[i + 1] === ${g} && pixels[i + 2] === ${b}) { n++; sx += i / 4 % width; sy += Math.floor(i / 4 / width); }
+            return n > 5000 ? [sx / n, sy / n] : null;`));
+        await evaluate(`${viewer}.loadReport("browser-check-list")`);
+        await middle("the server's picture", [255, 0, 255]);
+        await clickAt(...await middle("the box that leads to a report", [0, 0, 255]));
+        await middle("the report it leads to, with its parameter", [0, 255, 0]);
 
         const refused = await evaluate(`${viewer}.loadReport("Nothing").then(() => "", e => e.message)`);
         expect(/no report 'Nothing'/.test(refused), `a report that is not there: ${refused}`);

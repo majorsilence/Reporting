@@ -72,6 +72,19 @@ namespace Majorsilence.Reporting.RdlViewer.Tests
         }
 
         [Test]
+        public async Task AHostThatHasTheReports_IsAskedForTheOne()
+        {
+            using var viewer = await OpenSummary("sub/detail");
+            string asked = null;
+            viewer.ShowDrillthrough = (name, parameters) => { asked = name + " " + parameters["who"]; return Task.CompletedTask; };
+
+            await viewer.OpenDrillthrough("sub/detail.rdl?Who=Tom%20%26%20Jo");
+
+            Assert.That(asked, Is.EqualTo("sub/detail Tom & Jo"));
+            Assert.That(await viewer.Find("Summary"), Is.Not.Null);
+        }
+
+        [Test]
         public async Task AMissingReport_LeavesTheOneShown()
         {
             using var viewer = await OpenSummary("nothere");
