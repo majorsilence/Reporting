@@ -151,7 +151,7 @@ namespace Majorsilence.Reporting.Rdl
 				return;
 			foreach (GroupExpression ge in g.GroupExpressions.Items)
 			{
-				_SortBy.Add(new RowsSortExpression(ge.Expression));
+				_SortBy.Add(new RowsSortExpression(ge.Expression) { IsGroup = true });
 			}
 		}
 
@@ -218,7 +218,9 @@ namespace Majorsilence.Reporting.Rdl
 					{
 						for (int k = 0; k < keyCount; k++)
 						{
-							int rc = Filter.ApplyCompare(types[k], a.Keys[k], b.Keys[k]);
+							int rc = _SortBy[k].IsGroup
+								? Filter.CompareGroupValues(types[k], a.Keys[k], b.Keys[k])
+								: Filter.ApplyCompare(types[k], a.Keys[k], b.Keys[k]);
 							if (rc != 0)
 								return _SortBy[k].bAscending ? rc : -rc;
 						}
@@ -281,6 +283,7 @@ namespace Majorsilence.Reporting.Rdl
 	{
 		internal Expression expr;
 		internal bool bAscending;
+		internal bool IsGroup;			// a group's expression: the rows of an instance have to follow each other
 
 		internal RowsSortExpression(Expression e, bool asc)
 		{

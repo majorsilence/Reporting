@@ -88,7 +88,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (height > pgs.BottomOfPage
 				&& Parent is TableGroup && !RepeatOnNewPage && !OwnerTable.KeepsGroupHeaderRowsTogether)
 			{
-				await RunPageRowByRow(pgs, row).ConfigureAwait(false);
+				await RunPageRowByRow(pgs, row, 0).ConfigureAwait(false);
 				wc.OutputRow = row;
 				wc.OutputPage = pgs.CurrentPage;
 				wc.OutputXOffset = pgs.CurrentPage.XOffset;
@@ -104,7 +104,11 @@ namespace Majorsilence.Reporting.Rdl
 					return;		// should already be on the page
 			}
 
-            await _TableRows.RunPage(pgs, row).ConfigureAwait(false);
+			int firstChecked = _TableRows.FirstBelowRowAlone(_TableRows.Items.Count);
+			if (firstChecked < _TableRows.Items.Count)
+				await RunPageRowByRow(pgs, row, firstChecked).ConfigureAwait(false);
+			else
+				await _TableRows.RunPage(pgs, row).ConfigureAwait(false);
 			wc.OutputRow = row;
 			wc.OutputPage = pgs.CurrentPage;
 			wc.OutputXOffset = pgs.CurrentPage.XOffset;
@@ -113,8 +117,9 @@ namespace Majorsilence.Reporting.Rdl
 
 		// A group header whose rows are not kept together (Table.KeepsGroupHeaderRowsTogether):
 		// each row prints where it fits, and the first that does not fit starts the next page,
-		// with the rows after it.
-		private async Task RunPageRowByRow(Pages pgs, Row row)
+		// with the rows after it. So do the rows of any header below one that goes to the foot of the
+		// page alone: the rows before firstChecked fit.
+		private async Task RunPageRowByRow(Pages pgs, Row row, int firstChecked)
 		{
 			Table t = OwnerTable;
 			float footerHeight = await t.GetPageFooterHeight(pgs, row).ConfigureAwait(false);
@@ -123,7 +128,7 @@ namespace Majorsilence.Reporting.Rdl
 				TableRow tr = _TableRows.Items[i];
 				Page p = pgs.CurrentPage;
 				float h = await tr.HeightOfRow(pgs, row).ConfigureAwait(false);
-				if (h > 0 && p.YOffset + h + footerHeight > pgs.BottomOfPage && !p.IsEmpty())
+				if (i >= firstChecked && h > 0 && p.YOffset + h + footerHeight > pgs.BottomOfPage && !p.IsEmpty())
 				{
 					await t.RunPageFooter(pgs, row, false).ConfigureAwait(false);
 					p = t.RunPageNew(pgs, p);

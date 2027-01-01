@@ -69,37 +69,41 @@ namespace Majorsilence.Reporting.Rdl
 
 			Page p = pgs.CurrentPage;
 			float height = await HeightOfRows(pgs, row).ConfigureAwait(false);
-			if (TallerThanPage(pgs, height) || !OwnerTable.KeepsFooterRowsTogether)
+			// A footer that cannot fit on any one page is not moved as a whole, nor is one of a
+			// table that does not keep its footers' rows together: each row that does not fit
+			// what is left of the page starts the next one.
+			bool rowsApart = TallerThanPage(pgs, height) || !OwnerTable.KeepsFooterRowsTogether;
+			if (!rowsApart && p.YOffset + height > pgs.BottomOfPage && !p.IsEmpty())	// an empty page is kept (see Details.RunPage)
 			{
-				// A footer that cannot fit on any one page is not moved as a whole, nor is one of a
-				// table that does not keep its footers' rows together: each row that does not fit
-				// what is left of the page starts the next one.
-				for (int i = 0; i < _TableRows.Items.Count - _BottomRows; i++)
+                await OwnerTable.RunPageBottomRows(pgs, row, false).ConfigureAwait(false);
+				p = OwnerTable.RunPageNew(pgs, p);
+                await OwnerTable.RunPageHeader(pgs, row, false, OwnerTable.FirstGroupNotAround(this)).ConfigureAwait(false);
+			}
+			// Nor do rows kept together fit below one that goes to the foot of the page alone.
+			int end = _TableRows.Items.Count - _BottomRows;
+			int firstChecked = rowsApart ? 0 : _TableRows.FirstBelowRowAlone(end);
+			if (firstChecked < end)
+			{
+				for (int i = 0; i < end; i++)
 				{
 					TableRow tr = _TableRows.Items[i];
 					p = pgs.CurrentPage;
 					float h = await tr.HeightOfRow(pgs, row).ConfigureAwait(false);
-					if (h > 0 && p.YOffset + h > pgs.BottomOfPage && !p.IsEmpty())
+					if (i >= firstChecked && h > 0 && p.YOffset + h > pgs.BottomOfPage && !p.IsEmpty())
 					{
 						await OwnerTable.RunPageBottomRows(pgs, row, false).ConfigureAwait(false);
 						p = OwnerTable.RunPageNew(pgs, p);
 						await OwnerTable.RunPageHeader(pgs, row, false, OwnerTable.FirstGroupNotAround(this)).ConfigureAwait(false);
 						await tr.HeightOfRow(pgs, row).ConfigureAwait(false);
 					}
-					await _TableRows.RunPageRow(pgs, row, i, _TableRows.Items.Count - _BottomRows).ConfigureAwait(false);
+					await _TableRows.RunPageRow(pgs, row, i, end).ConfigureAwait(false);
 				}
 				return;
-			}
-			if (p.YOffset + height > pgs.BottomOfPage && !p.IsEmpty())	// an empty page is kept (see Details.RunPage)
-			{
-                await OwnerTable.RunPageBottomRows(pgs, row, false).ConfigureAwait(false);
-				p = OwnerTable.RunPageNew(pgs, p);
-                await OwnerTable.RunPageHeader(pgs, row, false, OwnerTable.FirstGroupNotAround(this)).ConfigureAwait(false);
 			}
 			if (_BottomRows == 0)
                 await _TableRows.RunPage(pgs, row).ConfigureAwait(false);
 			else
-                await RunPageRows(pgs, row, 0, _TableRows.Items.Count - _BottomRows).ConfigureAwait(false);
+                await RunPageRows(pgs, row, 0, end).ConfigureAwait(false);
 
 			return;
 		}

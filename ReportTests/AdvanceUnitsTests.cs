@@ -74,6 +74,46 @@ namespace ReportTests
             Assert.That(font.GetWidthPoint("oo", 8.95f, false, null, 1440) * 20, Is.EqualTo(180).Within(0.001));
         }
 
+        // In a font of 1000 units an em, 340 of them at 8.75pt, 175 twips, are 59.5 twips, which a product of
+        // doubles is a little under. Every half goes up.
+        [Test]
+        public void GetWidthPoint_InTwips_IsExact()
+        {
+            var font = new TrueTypeFont(Path.Combine(AppContext.BaseDirectory, "Fonts", "NotoSansDevanagari-Regular.ttf"));
+            var glyphs = Enumerable.Range(0x20, 0x5F).Concat(Enumerable.Range(0x904, 0x6C)).Where(c => font.GetGlyphId(c) != 0).ToList();
+            Assume.That(font.UnitsPerEm, Is.EqualTo(1000));
+            var wrong = new List<string>();
+            for (int twips = 120; twips <= 480; twips += 5)
+                foreach (int c in glyphs)
+                {
+                    decimal exact = Math.Floor(font.GetAdvanceWidth(font.GetGlyphId(c)) * twips / 1000m + 0.5m);
+                    if (Math.Abs(font.GetWidthPoint(((char)c).ToString(), twips / 20f, false, null, 1440) * 20 - (float)exact) > 0.01f)
+                        wrong.Add($"U+{c:X4} at {twips / 20m}pt");
+                }
+            Assert.That(wrong, Is.Empty);
+        }
+
+        // A line that is placed by less than the box's width and drawn wider than it is cut at its sides still.
+        [TestCase(44.6f, true)]
+        [TestCase(45.6f, false)]
+        public async Task ALineDrawnWiderThanItsBox_IsCut(float width, bool cut)
+        {
+            const string text = "ssssssssss";       // each 4.5pt, placed by 4.4pt
+            Assume.That(Drawn(text), Is.EqualTo(45f).Within(0.05f));
+            Assume.That(Placed(text), Is.EqualTo(44f).Within(0.05f));
+            string rdl = Rdl(text, "", Units).Replace($"<Width>{BoxWidth}pt</Width><Height>40pt</Height>", $"<Width>{width}pt</Width><Height>11pt</Height>")
+                .Replace("<CanGrow>true</CanGrow>", "<CanGrow>false</CanGrow>");
+            using var report = await new RDLParser(rdl) { Folder = _folder }.Parse();
+            await report.RunGetData(null);
+            using var sg = new MemoryStreamGen();
+            await report.RunRender(sg, OutputPresentationType.PDF);
+            using var pdf = PdfPigDocument.Open(((MemoryStream)sg.GetStream()).ToArray());
+            var page = pdf.GetPage(1);
+            Assert.That(string.Concat(page.Letters.Select(l => l.Value)), Is.EqualTo(text));
+            Assert.That(page.Operations.OfType<UglyToad.PdfPig.Graphics.Operations.PathConstruction.AppendRectangle>()
+                .Any(r => Math.Abs((double)r.LowerLeftX - BoxLeft) < 0.05 && Math.Abs((double)r.Width - width) < 0.05), Is.EqualTo(cut));
+        }
+
         // Every space takes as many whole units as the others, and the last ones the odd units.
         [TestCase(930, 17, 4, 216)]
         [TestCase(930, 17, 5, 270)]
@@ -181,7 +221,7 @@ namespace ReportTests
             string whole = "";      // the words the line holds, with their spaces
             foreach (string word in value.Split(' '))
                 if (whole.Replace(" ", "").Length < onLine.Length) whole += (whole.Length > 0 ? " " : "") + word;
-            Assume.That(whole.Replace(" ", ""), Is.EqualTo(onLine));
+            Assert.That(whole.Replace(" ", ""), Is.EqualTo(onLine), "the line's words, whole and in order");
 
             int spaces = whole.Count(c => c == ' ');
             int spare = (int)Math.Round((BoxWidth - Placed(whole)) * Units / 72);

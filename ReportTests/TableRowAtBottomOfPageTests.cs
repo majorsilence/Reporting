@@ -143,6 +143,114 @@ namespace ReportTests
             Assert.That(Top(pages[1], "END"), Is.EqualTo(20f).Within(0.5f));
         }
 
+        // The same where the footer's rows are kept together, and all fit on the page before the first is moved.
+        [TestCase("")]
+        [TestCase("<Custom><FooterRowsAtBottomOfPage>1</FooterRowsAtBottomOfPage></Custom>")]
+        public async Task ARowThatGoesThereAlone_InAFooterKeptTogether_LeavesTheRestToTheNextPage(string tableCustom)
+        {
+            var pages = await Printed(Rdl(Alone, "").Replace("<Table Name=\"T\">", "<Table Name=\"T\">" + tableCustom), "A");
+
+            float bottom = tableCustom == "" ? 200f : 180f;     // END is at the foot of each page then
+            Assert.That(pages, Has.Count.EqualTo(2));
+            Assert.That(Top(pages[0], "TOTAL"), Is.EqualTo(bottom - 30f).Within(0.5f));
+            Assert.That(Top(pages[1], "REMIT"), Is.EqualTo(0f).Within(0.5f));
+            Assert.That(Top(pages[1], "END"), Is.EqualTo(tableCustom == "" ? 20f : 180f).Within(0.5f));
+        }
+
+        // The table's own footer, kept together, of the rows given and a closing one.
+        private static string TableFooter(params (int Height, string Text, string Custom)[] rows) => Rdl("", "").Replace(
+            $"<TableRow><Height>20pt</Height><TableCells>{Band("TF", "END", "")}</TableCells></TableRow>",
+            string.Concat(rows.Select((r, i) => $"<TableRow><Height>{r.Height}pt</Height><TableCells>{Band("X" + i, r.Text, r.Custom)}</TableCells></TableRow>")));
+
+        // The group's footer ends at 90. Of the rows of the table's, the last is not on the first page.
+        [Test]
+        public async Task ARowThatGoesThereAlone_InATablesFooter_LeavesTheRestToTheNextPage()
+        {
+            var pages = await Printed(TableFooter((20, "ONE", ""), (30, "SUM", Alone), (20, "LAST", ""), (20, "END", "")), "A");
+
+            Assert.That(pages, Has.Count.EqualTo(2));
+            Assert.That(Top(pages[0], "ONE"), Is.EqualTo(90f).Within(0.5f));
+            Assert.That(Top(pages[0], "SUM"), Is.EqualTo(170f).Within(0.5f));
+            Assert.That(Top(pages[1], "LAST"), Is.EqualTo(0f).Within(0.5f));
+            Assert.That(Top(pages[1], "END"), Is.EqualTo(20f).Within(0.5f));
+        }
+
+        // Two rows, the first of which goes to the foot alone, in the details and in a group's header.
+        private static string InPlaceOf(string rdl, string where) => where == "details"
+            ? rdl.Replace("<Details><TableRows>", $"<Details><TableRows><TableRow><Height>30pt</Height><TableCells>{Band("A1", "=\"UP \" + Fields!Name.Value", Alone)}</TableCells></TableRow>")
+            : rdl.Replace("</Grouping>", $"</Grouping><Header><TableRows><TableRow><Height>30pt</Height><TableCells>{Band("A1", "HEAD", Alone)}</TableCells></TableRow>"
+                + $"<TableRow><Height>20pt</Height><TableCells>{Band("A2", "UNDER", "")}</TableCells></TableRow></TableRows>{(where == "repeated" ? "<RepeatOnNewPage>true</RepeatOnNewPage>" : "")}</Header>");
+
+        [Test]
+        public async Task ARowThatGoesThereAlone_InTheDetails_LeavesTheRestOfTheRecordToTheNextPage()
+        {
+            var pages = await Printed(InPlaceOf(Rdl("", ""), "details"), "A");
+
+            Assert.That(Top(pages[0], "UP A-0"), Is.EqualTo(170f).Within(0.5f));
+            Assert.That(Top(pages[1], "A-0"), Is.EqualTo(0f).Within(0.5f));
+            Assert.That(Top(pages[1], "UP A-1"), Is.EqualTo(170f).Within(0.5f));
+            Assert.That(Top(pages[2], "A-1"), Is.EqualTo(0f).Within(0.5f));
+        }
+
+        [Test]
+        public async Task ARowThatGoesThereAlone_InAGroupsHeader_LeavesTheRestToTheNextPage()
+        {
+            var pages = await Printed(InPlaceOf(Rdl("", ""), "header"), "A");
+
+            Assert.That(pages, Has.Count.EqualTo(2));
+            Assert.That(Top(pages[0], "HEAD"), Is.EqualTo(170f).Within(0.5f));
+            Assert.That(Top(pages[1], "UNDER"), Is.EqualTo(0f).Within(0.5f));
+            Assert.That(Top(pages[1], "A-0"), Is.EqualTo(20f).Within(0.5f));
+        }
+
+        // A header repeated on each page would go to the foot of every one, and leave no room for the rest.
+        [Test, CancelAfter(20000)]
+        public async Task ARowOfARepeatedHeader_DoesNotGoThereAlone()
+        {
+            var pages = await Printed(InPlaceOf(Rdl("", ""), "repeated"), "A");
+
+            Assert.That(pages, Has.Count.EqualTo(1));
+            Assert.That(Top(pages[0], "HEAD"), Is.EqualTo(0f).Within(0.5f));
+            Assert.That(Top(pages[0], "UNDER"), Is.EqualTo(30f).Within(0.5f));
+        }
+
+        // A row of no height breaks the page as any does, unless it is hidden.
+        [TestCase("", 90f, 180f, 1)]
+        [TestCase("<Visibility><Hidden>true</Hidden></Visibility>", 150f, 180f, 0)]
+        public async Task ARowOfNoHeightWithAPageBreak_EndsThePage(string visibility, float sum, float end, int endPage)
+        {
+            string rdl = TableFooter((30, "SUM", IfAllFit), (0, "", Break), (20, "END", IfAllFit))
+                .Replace("<TableRow><Height>0pt</Height>", "<TableRow><Height>0pt</Height>" + visibility);
+            var pages = await Printed(RowsApart(rdl), "A");
+
+            Assert.That(Top(pages[0], "SUM"), Is.EqualTo(sum).Within(0.5f));
+            Assert.That(Top(pages[endPage], "END"), Is.EqualTo(end).Within(0.5f));
+        }
+
+        // SUM can't have all the rows after it on its page where MID goes to the foot alone, unless MID is the last.
+        [TestCase(20, 90f)]
+        [TestCase(0, 150f)]
+        public async Task RowsThatFit_StayWhereALaterRowGoesThereAlone(int lastHeight, float sum)
+        {
+            var pages = await Printed(RowsApart(TableFooter((30, "SUM", IfAllFit), (20, "MID", Alone), (lastHeight, lastHeight == 0 ? "" : "LAST", IfAllFit))), "A");
+
+            Assert.That(Top(pages[0], "SUM"), Is.EqualTo(sum).Within(0.5f));
+            Assert.That(Top(pages[0], "MID"), Is.EqualTo(180f).Within(0.5f));
+            if (lastHeight > 0)
+                Assert.That(Top(pages[1], "LAST"), Is.EqualTo(180f).Within(0.5f));
+        }
+
+        // With true, the rows counted end at one that goes there alone.
+        [Test]
+        public async Task ARowWithTheRowsAfterIt_CountsUpToOneThatGoesThereAlone()
+        {
+            var pages = await Printed(RowsApart(TableFooter((30, "SUM", AtBottom), (20, "MID", Alone), (20, "LAST", ""))), "A");
+
+            Assert.That(Top(pages[0], "SUM"), Is.EqualTo(150f).Within(0.5f));
+            Assert.That(Top(pages[0], "MID"), Is.EqualTo(180f).Within(0.5f));
+            Assert.That(Top(pages[1], "LAST"), Is.EqualTo(0f).Within(0.5f));
+        }
+
         [Test]
         public async Task AHiddenRowThatGoesThereAlone_MovesNothing()
         {

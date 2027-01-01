@@ -39,6 +39,14 @@ namespace ReportTests
 <TablixRowHierarchy><TablixMembers><TablixMember><Group Name=""G"">{(group == "" ? "" : $"<GroupExpressions><GroupExpression>{group}</GroupExpression></GroupExpressions>")}</Group>{(sort == "" ? "" : $"<SortExpressions><SortExpression><Value>{sort}</Value><Direction>{(descending ? "Descending" : "Ascending")}</Direction></SortExpression></SortExpressions>")}</TablixMember></TablixMembers></TablixRowHierarchy>
 <DataSetName>D</DataSetName>{filter}<Height>0.25in</Height><Width>5in</Width></Tablix>";
 
+        // The instances of the group down the side, each with a heading that prints nothing, by one column group
+        private static string Matrix(string value, string group) =>
+            $@"<Tablix Name=""T""><TablixBody><TablixColumns><TablixColumn><Width>3in</Width></TablixColumn></TablixColumns>
+<TablixRows><TablixRow><Height>0.25in</Height><TablixCells><TablixCell><CellContents>{Textbox("Line", value)}</CellContents></TablixCell></TablixCells></TablixRow></TablixRows></TablixBody>
+<TablixColumnHierarchy><TablixMembers><TablixMember><Group Name=""C""><GroupExpressions><GroupExpression>=1</GroupExpression></GroupExpressions></Group><TablixHeader><Size>0.25in</Size><CellContents>{Textbox("Top", "")}</CellContents></TablixHeader></TablixMember></TablixMembers></TablixColumnHierarchy>
+<TablixRowHierarchy><TablixMembers><TablixMember><Group Name=""G""><GroupExpressions><GroupExpression>{group}</GroupExpression></GroupExpressions></Group><TablixHeader><Size>1in</Size><CellContents>{Textbox("Side", "")}</CellContents></TablixHeader></TablixMember></TablixMembers></TablixRowHierarchy>
+<DataSetName>D</DataSetName><Height>0.5in</Height><Width>4in</Width></Tablix>";
+
         private static string Filter(string left, string op, params string[] values) =>
             $@"<Filters><Filter><FilterExpression>{left}</FilterExpression><Operator>{op}</Operator><FilterValues>{string.Concat(values.Select(v => $"<FilterValue>{v}</FilterValue>"))}</FilterValues></Filter></Filters>";
 
@@ -122,6 +130,9 @@ namespace ReportTests
             yield return Case(16777217, 16777216f, Greater);
             yield return Case(16777216.5, 16777216f, Greater);
             yield return Case(16777216.5m, 16777216f, Greater);
+            yield return Case(100000000.000000001m, 100000000f, Greater);
+            yield return Case(-100000000.000000001m, -100000000f, Less);
+            yield return Case(100000000m, 100000000f, Equal);
 
             // Numbers a Decimal does not hold
             yield return Case(1m, 1e30, Less);
@@ -215,6 +226,29 @@ namespace ReportTests
 
             Assert.That(await Print(Table(line, group: N, sort: N), Column(10, 10.4, 11, 10.6, 10.0, 11m), type),
                 Is.EqualTo(new[] { "10:2", "10.4:1", "10.6:1", "11:2" }));
+        }
+
+        // Rows of N and the instances of a group on it. 0.1 + 0.2 is equal to the Single 0.3, but not to the Double 0.3
+        // that the Single is equal to as well: rows are together by the digits of their numbers.
+        private static IEnumerable<TestCaseData> Grouped()
+        {
+            TestCaseData Case(string name, object[] values, params string[] instances) => new TestCaseData(values, instances).SetArgDisplayNames(name);
+
+            yield return Case("a Double and a Single", new object[] { 0.1 + 0.2, 0.3f }, "0.3:1", "0.30000000000000004:1");
+            yield return Case("interleaved", new object[] { 0.3f, 0.1 + 0.2, 0.3, 0.1 + 0.2, 0.3m, 0.3f }, "0.3:4", "0.30000000000000004:2");
+            yield return Case("fractions of three types", new object[] { 0.1f, 0.2, 0.1m, 0.1, 0.2f }, "0.1:3", "0.2:2");
+            yield return Case("decimals of any scale", new object[] { 11, 11.00m, 11.0, 11L, 10.50m, 10.5 }, "10.50:2", "11:4");
+            yield return Case("whole numbers beyond a Double's digits", new object[] { 9007199254740993L, 9007199254740992d, 9007199254740992L }, "9007199254740992:2", "9007199254740993:1");
+            yield return Case("a number no Decimal holds", new object[] { 1, 1e-40, 0m, 1e-40 }, "0:1", "1E-40:2", "1:1");
+            yield return Case("Nothing among them", new object[] { 2, null, 2.0, null }, ":2", "2:2");
+        }
+
+        [TestCaseSource(nameof(Grouped))]
+        public async Task ATableAndAMatrix_HaveTheSameGroups(object[] values, string[] instances)
+        {
+            string line = "=Fields!N.Value & \":\" & CountRows()";
+            Assert.That(await Print(Table(line, group: N), Column(values), "System.Object"), Is.EqualTo(instances), "table");
+            Assert.That(await Print(Matrix(line, N), Column(values), "System.Object"), Is.EqualTo(instances), "matrix");
         }
 
         [Test]

@@ -488,7 +488,7 @@ namespace Majorsilence.Pdf
         {
             if (unitsPerInch <= 0) return GetWidthPoint(text, fontSize, kerning, unkerned);
             if (_unitsPerEm == 0 || _advanceWidths == null || text == null) return 0f;
-            double perFontUnit = PerFontUnit(fontSize, unitsPerInch);
+            long size = Thousandths(fontSize, unitsPerInch);
             long total = 0;
             kerning = kerning && HasKerning;
             ushort previous = 0;
@@ -499,9 +499,12 @@ namespace Majorsilence.Pdf
                 if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
                     cp = char.ConvertToUtf32(text[i], text[++i]);
                 ushort gid = GetGlyphId(cp);
-                total += (long)Math.Floor(TabledAdvance(gid) * perFontUnit + 0.5);
+                total += WholeAdvance(gid, size);
                 if (kerning && previous != 0 && !IsUnkerned(unkerned, previousCp, cp))
-                    total += (long)Math.Round(GetKerning(previous, gid) * perFontUnit, MidpointRounding.AwayFromZero);
+                {
+                    int pair = GetKerning(previous, gid);
+                    total += Math.Sign(pair) * RoundHalfUp(Math.Abs(pair) * size, 1000L * _unitsPerEm);
+                }
                 previous = gid;
                 previousCp = cp;
             }
@@ -516,7 +519,8 @@ namespace Majorsilence.Pdf
         public float GetStretchWidthPoint(string text, float fontSize, int kerningUnitsPerInch, bool wholeAdvances)
         {
             if (_unitsPerEm == 0 || _advanceWidths == null || text == null) return 0f;
-            double perFontUnit = PerFontUnit(fontSize, kerningUnitsPerInch);
+            long size = Thousandths(fontSize, kerningUnitsPerInch);
+            double perFontUnit = size / 1000.0 / _unitsPerEm;
             double total = 0;
             for (int i = 0; i < text.Length; i++)
             {
@@ -524,7 +528,7 @@ namespace Majorsilence.Pdf
                 if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
                     cp = char.ConvertToUtf32(text[i], text[++i]);
                 ushort gid = GetGlyphId(cp);
-                total += wholeAdvances ? Math.Floor(TabledAdvance(gid) * perFontUnit + 0.5) : GetAdvanceWidth(gid) * perFontUnit;
+                total += wholeAdvances ? WholeAdvance(gid, size) : GetAdvanceWidth(gid) * perFontUnit;
             }
             if (StretchKerning(text, fontSize, kerningUnitsPerInch) is { } kerning)
                 foreach (int units in kerning)
@@ -532,14 +536,25 @@ namespace Majorsilence.Pdf
             return (float)(total * 72.0 / kerningUnitsPerInch);
         }
 
-        // The glyph's advance in font units, from a whole number of thousandths of the em: Calibri's "n",
-        // 1076/2048, is 525 of them, so 103.4 twips at 9.85pt and not 103.502, which would count as 104.
-        private double TabledAdvance(ushort glyphId) =>
-            Math.Round(GetAdvanceWidth(glyphId) * 1000.0 / _unitsPerEm) * _unitsPerEm / 1000;
+        // The glyph's advance in whole thousandths of the em: Calibri's "n", 1076/2048, is 525 of them, so
+        // 103.4 twips at 9.85pt and not 103.502, which would count as 104.
+        private long TabledAdvance(ushort glyphId) =>
+            (long)Math.Round(GetAdvanceWidth(glyphId) * 1000.0 / _unitsPerEm);
 
-        // A size such as 8.95 is not a whole number of units as a float; it is taken as the one it is nearest.
-        private double PerFontUnit(float fontSize, int unitsPerInch) =>
-            Math.Round(fontSize * (double)unitsPerInch / 72, 3) / _unitsPerEm;
+        // The font size in thousandths of a unit. One such as 8.95 is not a whole number of units as a float; it is
+        // taken as the one it is nearest. What follows is worked out in whole numbers, so that a half is one: as
+        // doubles, 340 thousandths of 8.75pt, 59.5 twips, are a little under it.
+        private static long Thousandths(float fontSize, int unitsPerInch) =>
+            (long)Math.Round(fontSize * 1000.0 * unitsPerInch / 72);
+
+        private long WholeAdvance(ushort glyphId, long size) => RoundHalfUp(TabledAdvance(glyphId) * size, 1000000);
+
+        // value / divisor as a whole number, a half up
+        private static long RoundHalfUp(long value, long divisor)
+        {
+            long twice = 2 * value + divisor;
+            return twice >= 0 ? twice / (2 * divisor) : -((-twice + 2 * divisor - 1) / (2 * divisor));
+        }
 
         /// <summary>
         /// The kerning before each character of <paramref name="text"/> in units of 1/<paramref name="unitsPerInch"/>
@@ -550,7 +565,7 @@ namespace Majorsilence.Pdf
         public int[]? StretchKerning(string text, float fontSize, int unitsPerInch)
         {
             if (string.IsNullOrEmpty(text) || !HasKerning || unitsPerInch <= 0 || _unitsPerEm == 0) return null;
-            double perFontUnit = PerFontUnit(fontSize, unitsPerInch);
+            long size = Thousandths(fontSize, unitsPerInch);
             int[]? kerning = null;
             foreach (var (start, length, kerned) in Stretches(text))
             {
@@ -565,9 +580,9 @@ namespace Majorsilence.Pdf
                     int pair = at > start ? GetKerning(previous, gid) : 0;
                     if (pair != 0)
                     {
-                        double advance = TabledAdvance(previous) * perFontUnit;
-                        (kerning ??= new int[text.Length])[at] =
-                            (int)(Math.Floor(advance + pair * perFontUnit + 0.5) - Math.Floor(advance + 0.5));
+                        long advance = TabledAdvance(previous);
+                        (kerning ??= new int[text.Length])[at] = (int)(
+                            RoundHalfUp((advance * _unitsPerEm + 1000L * pair) * size, 1000000L * _unitsPerEm) - RoundHalfUp(advance * size, 1000000));
                     }
                     previous = gid;
                 }
