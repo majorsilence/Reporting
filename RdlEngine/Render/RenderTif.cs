@@ -1,4 +1,4 @@
-/* ====================================================================
+﻿/* ====================================================================
    Copyright (C) 2008  samuelchoi - donated to RDL Project
    Copyright (C) 2004-2008  fyiReporting Software, LLC
    Copyright (C) 2011  Peter Gill <peter@majorsilence.com>  -- most of the drawing originally came from Viewer
@@ -129,80 +129,99 @@ namespace Majorsilence.Reporting.Rdl
             return;
         }
 
-        private async Task ProcessPage(Draw2.Graphics g, IEnumerable p)
+        private async Task ProcessPage(Draw2.Graphics g, IEnumerable p, bool insideClip = false)
         {
             foreach (PageItem pi in p)
             {
-                if (pi is PageTextHtml)
-                {   // PageTextHtml is actually a composite object (just like a page)
-                    await ProcessHtml(pi as PageTextHtml, g).ConfigureAwait(false);
+                if (!insideClip && pi.Page?.ClipAcrossOf(pi) is var clip && clip != null)
+                {
+                    var state = g.Save();
+                    g.IntersectClip(new System.Drawing.RectangleF(PixelsX(clip.Value.X), 0, PixelsX(clip.Value.Width), PixelsY(r.PageHeightPoints)));
+                    try
+                    {
+                        await ProcessItem(g, pi, true).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        g.Restore(state);
+                    }
                     continue;
                 }
-
-                if (pi is PageLine)
-                {
-                    PageLine pl = pi as PageLine;
-                    DrawLine(
-                        pl.SI.BColorLeft, pl.SI.BStyleLeft, pl.SI.BWidthLeft,
-                        g, PixelsX(pl.X), PixelsY(pl.Y), PixelsX(pl.X2), PixelsY(pl.Y2)
-                    );
-                    continue;
-                }
-
-                System.Drawing.RectangleF rect = new System.Drawing.RectangleF(PixelsX(pi.X), PixelsY(pi.Y), PixelsX(pi.W), PixelsY(pi.H));
-
-                if (pi.SI.BackgroundImage != null)
-                {   // put out any background image, over the color
-                    if (pi is PageText || pi is PageRectangle)
-                        DrawBackground(g, rect, pi.SI);
-                    DrawBackgroundImage(pi.SI, g, rect);
-                }
-
-                if (pi is PageText)
-                {
-                    PageText pt = pi as PageText;
-                    DrawString(pt, g, rect);
-                }
-                else if (pi is PageImage)
-                {
-                    PageImage i = pi as PageImage;
-                    DrawImage(i, g, rect);
-                }
-                else if (pi is PageRectangle)
-                {
-                    if (pi.SI.BackgroundImage == null)      // otherwise painted already, under the image
-                        this.DrawBackground(g, rect, pi.SI);
-                }
-                else if (pi is PageEllipse)
-                {
-                    PageEllipse pe = pi as PageEllipse;
-                    DrawEllipse(pe, g, rect);
-                }
-                else if (pi is PagePie)
-                {
-                    PagePie pp = pi as PagePie;
-                    DrawPie(pp, g, rect);
-                }
-                else if (pi is PagePolygon)
-                {
-                    PagePolygon ppo = pi as PagePolygon;
-                    FillPolygon(ppo, g, rect);
-                }
-                else if (pi is PageCurve)
-                {
-                    PageCurve pc = pi as PageCurve;
-                    DrawCurve(pc.SI.BColorLeft, pc.SI.BStyleLeft, pc.SI.BWidthLeft,
-                        g, pc.Points, pc.Offset, pc.Tension);
-                }
-
-                DrawBorder(pi, g, rect);
+                await ProcessItem(g, pi, insideClip).ConfigureAwait(false);
             }
         }
 
-        private async Task ProcessHtml(PageTextHtml pth, Draw2.Graphics g)
+        private async Task ProcessItem(Draw2.Graphics g, PageItem pi, bool insideClip = false)
+        {
+            if (pi is PageTextHtml)
+            {   // PageTextHtml is actually a composite object (just like a page)
+                await ProcessHtml(pi as PageTextHtml, g, insideClip).ConfigureAwait(false);
+                return;
+            }
+
+            if (pi is PageLine)
+            {
+                PageLine pl = pi as PageLine;
+                DrawLine(
+                    pl.SI.BColorLeft, pl.SI.BStyleLeft, pl.SI.BWidthLeft,
+                    g, PixelsX(pl.X), PixelsY(pl.Y), PixelsX(pl.X2), PixelsY(pl.Y2)
+                );
+                return;
+            }
+
+            System.Drawing.RectangleF rect = new System.Drawing.RectangleF(PixelsX(pi.X), PixelsY(pi.Y), PixelsX(pi.W), PixelsY(pi.H));
+
+            if (pi.SI.BackgroundImage != null)
+            {   // put out any background image, over the color
+                if (pi is PageText || pi is PageRectangle)
+                    DrawBackground(g, rect, pi.SI);
+                DrawBackgroundImage(pi.SI, g, rect);
+            }
+
+            if (pi is PageText)
+            {
+                PageText pt = pi as PageText;
+                DrawString(pt, g, rect);
+            }
+            else if (pi is PageImage)
+            {
+                PageImage i = pi as PageImage;
+                DrawImage(i, g, rect);
+            }
+            else if (pi is PageRectangle)
+            {
+                if (pi.SI.BackgroundImage == null)      // otherwise painted already, under the image
+                    this.DrawBackground(g, rect, pi.SI);
+            }
+            else if (pi is PageEllipse)
+            {
+                PageEllipse pe = pi as PageEllipse;
+                DrawEllipse(pe, g, rect);
+            }
+            else if (pi is PagePie)
+            {
+                PagePie pp = pi as PagePie;
+                DrawPie(pp, g, rect);
+            }
+            else if (pi is PagePolygon)
+            {
+                PagePolygon ppo = pi as PagePolygon;
+                FillPolygon(ppo, g, rect);
+            }
+            else if (pi is PageCurve)
+            {
+                PageCurve pc = pi as PageCurve;
+                DrawCurve(pc.SI.BColorLeft, pc.SI.BStyleLeft, pc.SI.BWidthLeft,
+                    g, pc.Points, pc.Offset, pc.Tension);
+            }
+
+            DrawBorder(pi, g, rect);
+        }
+
+        private async Task ProcessHtml(PageTextHtml pth, Draw2.Graphics g, bool insideClip)
         {
             await pth.Build(g).ConfigureAwait(false);            // Builds the subobjects that make up the html
-            await ProcessPage(g, pth).ConfigureAwait(false);
+            await ProcessPage(g, pth, insideClip).ConfigureAwait(false);
         }
 
         private void DrawLine(System.Drawing.Color c, BorderStyleEnum bs, float w, Draw2.Graphics g, float x, float y, float x2, float y2)

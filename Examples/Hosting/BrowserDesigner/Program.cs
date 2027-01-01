@@ -20,6 +20,7 @@ internal static class Program
         try
         {
             RdlEngineConfig.RdlEngineConfigInit();
+            CustomReportItems.Register();
             if (args.Contains("--embedded") && Page.CanQuery())
                 RdlEngineConfig.RegisterDataProvider("Remote", connectionString => new RemoteConnection(connectionString, QueryAsync), RemoteConnection.ListTables);
             await Application.RunBrowserAsync(() => args.Contains("--embedded") ? new EmbeddedDesignerForm() : new DesignerForm(args.FirstOrDefault()));

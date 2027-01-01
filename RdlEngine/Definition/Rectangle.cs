@@ -18,7 +18,7 @@ namespace Majorsilence.Reporting.Rdl
 		PageBreakDefn _PageBreak;	// RDL 2008+ PageBreak: Disabled and ResetPageNumber besides the location
 		bool _SubreportStartsPage;	// See SubreportStartsPageOf.
 		bool _KeepTogether;			// Indicates the rectangle should be kept on one page if it can be.
-		bool _AtBottomOfPage;		// its table row prints at the foot of the page; see AtBottomOfPageOf
+		FootOfPage _AtBottomOfPage;	// its table row prints at the foot of the page; see AtBottomOfPageOf
 		bool _DrawBeneath;			// drawn beneath what follows it, taking no room; see DrawBeneathOf
 		bool _ResetPageNumberAfter;	// the page numbering starts again on the next page; see ResetPageNumberAfterOf
 
@@ -232,16 +232,26 @@ namespace Majorsilence.Reporting.Rdl
 		// not straight under the row before it: it is moved down so that it and the rows after
 		// it in its header, footer or details end at the bottom of the page (above the table's
 		// FooterRowsAtBottomOfPage, where it has those). See TableRows.PlaceAtBottom.
-		private static bool AtBottomOfPageOf(Custom custom)
+		// Row moves the row alone to the foot of the page, whatever is after it: the rows after it
+		// start the next page. RowsThatFit moves it with the rows after it, but only where all of
+		// them fit on the page and none starts a new one; elsewhere it prints straight under the
+		// row before it.
+		private static FootOfPage AtBottomOfPageOf(Custom custom)
 		{
 			if (custom == null)
-				return false;
+				return FootOfPage.No;
 			foreach (XmlNode xNode in custom.CustomXmlNode.ChildNodes)
 			{
 				if (xNode.Name == "PrintAtBottomOfPage")
-					return string.Equals(xNode.InnerText.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+					return xNode.InnerText.Trim().ToLowerInvariant() switch
+					{
+						"true" => FootOfPage.WithRowsAfter,
+						"row" => FootOfPage.Row,
+						"rowsthatfit" => FootOfPage.RowsThatFit,
+						_ => FootOfPage.No,
+					};
 			}
-			return false;
+			return FootOfPage.No;
 		}
 
 		async override internal Task FinalPass()
@@ -273,12 +283,14 @@ namespace Majorsilence.Reporting.Rdl
 		async override internal Task RunPage(Pages pgs, Row row)
 		{
 			int documentMap = await BeginDocumentMap(pgs.Report, row).ConfigureAwait(false);
+			LayoutBlock around = pgs.BeginBlock(LayoutBlock.BlockKind.Items, _KeepTogether);
 			try
 			{
 				await RunPageContents(pgs, row).ConfigureAwait(false);
 			}
 			finally
 			{
+				pgs.CurrentBlock = around;
 				EndDocumentMap(pgs.Report, documentMap);
 			}
 		}
@@ -532,7 +544,7 @@ namespace Majorsilence.Reporting.Rdl
 			set {  _KeepTogether = value; }
 		}
 
-		internal bool AtBottomOfPage
+		internal FootOfPage AtBottomOfPage
 		{
 			get { return  _AtBottomOfPage; }
 		}

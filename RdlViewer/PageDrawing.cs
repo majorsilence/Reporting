@@ -765,11 +765,27 @@ namespace Majorsilence.Reporting.RdlViewer
         }
 
         // render all the objects in a page (or any composite object
-        private async Task ProcessPage(Graphics g, IEnumerable p, RectangleF clipRect, bool bHitList)
+        private async Task ProcessPage(Graphics g, IEnumerable p, RectangleF clipRect, bool bHitList, bool insideClip = false)
         {
             // TODO: (Peter) Support can grow and can shrink
             foreach (PageItem pi in p)
             {
+                if (!insideClip && pi.Page != null && pi.Page.TryGetClipAcross(pi, out float clipX, out float clipWidth))
+                {
+                    var state = g.Save();
+                    g.IntersectClip(new RectangleF(PixelsX(clipX + _left - _hScroll), PixelsY(_top - _vScroll),
+                        PixelsX(clipWidth), PixelsY(_pgs.PageHeight)));
+                    try
+                    {
+                        await ProcessPage(g, new[] { pi }, clipRect, bHitList, true);
+                    }
+                    finally
+                    {
+                        g.Restore(state);
+                    }
+                    continue;
+                }
+
                 if (pi is PageTextHtml)
                 {	// PageTextHtml is actually a composite object (just like a page)
                     if (SelectTool && bHitList)
@@ -778,7 +794,7 @@ namespace Majorsilence.Reporting.RdlViewer
                                                                             PixelsX(pi.W), PixelsY(pi.H));
                         _HitList.Add(new HitListEntry(hr, pi));
                     }
-                    await ProcessHtml(pi as PageTextHtml, g, clipRect, bHitList);
+                    await ProcessHtml(pi as PageTextHtml, g, clipRect, bHitList, insideClip);
                     continue;
                 }
 
@@ -1354,7 +1370,7 @@ namespace Majorsilence.Reporting.RdlViewer
         }
 
 
-        private async Task ProcessHtml(PageTextHtml pth, Graphics g, RectangleF clipRect, bool bHitList)
+        private async Task ProcessHtml(PageTextHtml pth, Graphics g, RectangleF clipRect, bool bHitList, bool insideClip = false)
         {
             // PageTextHtml.Build wants Majorsilence.Forms.Drawing.Graphics (RdlEngine's own
             // DRAWINGCOMPAT type, used elsewhere in the engine for HTML layout/measurement), not
@@ -1366,7 +1382,7 @@ namespace Majorsilence.Reporting.RdlViewer
             {
                 await pth.Build(measureGraphics); // Builds the subobjects that make up the html
             }
-            await this.ProcessPage(g, pth, clipRect, bHitList);
+            await this.ProcessPage(g, pth, clipRect, bHitList, insideClip);
         }
 
         private void DrawEllipse(PageEllipse pe, Graphics g, RectangleF r)

@@ -86,6 +86,10 @@ namespace Majorsilence.Reporting.Rdl
         internal abstract protected void AfterProcessPage();
         internal abstract protected void AddBookmark(PageText pt);
 
+        /// <summary>Cuts what is drawn until EndClipAcross to a band down the page.</summary>
+        internal virtual protected void BeginClipAcross(float x, float width) { }
+        internal virtual protected void EndClipAcross() { }
+
         /// <summary>
         /// A document-map entry on the current page, in report order: label, nesting level (0 at
         /// the top; at most one below the entry before) and the top of the item it points at.
@@ -264,15 +268,24 @@ namespace Majorsilence.Reporting.Rdl
             return;
         }
         // render all the objects in a page in PDF
-        private async Task ProcessPage(Pages pgs, IEnumerable items)
+        private async Task ProcessPage(Pages pgs, IEnumerable items, bool insideClip = false)
         {
             foreach (PageItem pi in items)
             {
+                // An item on more than one page across is cut at the margins of each.
+                if (!insideClip && pi.Page?.ClipAcrossOf(pi) is var clip && clip != null)
+                {
+                    BeginClipAcross(clip.Value.X, clip.Value.Width);
+                    await ProcessPage(pgs, new[] { pi }, true).ConfigureAwait(false);
+                    EndClipAcross();
+                    continue;
+                }
+
                 if (pi is PageTextHtml)
                 {   // its first piece is the box itself, with its background and borders
                     PageTextHtml pth = pi as PageTextHtml;
                     await pth.Build(pgs.G).ConfigureAwait(false);
-                    await ProcessPage(pgs, pth).ConfigureAwait(false);
+                    await ProcessPage(pgs, pth, insideClip).ConfigureAwait(false);
                     continue;
                 }
 

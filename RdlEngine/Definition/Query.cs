@@ -15,6 +15,7 @@ using System.Runtime.CompilerServices;
 using Majorsilence.Reporting.RdlEngine.Resources;
 using System.Threading.Tasks;
 using System.Data.Common;
+using System.Data.Odbc;
 using Majorsilence.Reporting.Data;
 
 namespace Majorsilence.Reporting.Rdl
@@ -537,6 +538,15 @@ namespace Majorsilence.Reporting.Rdl
             SetMyUserData(rpt, rows);
         }
 
+        private void FallBackToPosition(Report rpt, IDataReader dr, Field fld, int[] ordinals)
+        {
+            // Earlier releases copied the reader's columns by position, so a host reader whose
+            // column names differ from DataField still supplied the right values. Keep that.
+            if (fld.ColumnNumber < dr.FieldCount)
+                ordinals[fld.ColumnNumber] = fld.ColumnNumber;
+            rpt.rl.LogError(4, "DataField '" + fld.DataField + "' not returned by query of DataSet '" + DataSetName + "'.");
+        }
+
         internal async Task SetData(Report rpt, IDataReader dr, Fields flds, Filters f)
         {
             if (dr == null)         // Does user want to remove user data?
@@ -553,16 +563,46 @@ namespace Majorsilence.Reporting.Rdl
             int maxRows = _RowLimit > 0 ? _RowLimit : int.MaxValue;
             
             var asyncReader = dr as IAsyncDataReader;
+            int fieldCount = flds?.Items.Count ?? 0;
+            var ordinals = new int[flds?.Items.Count ?? 0];
+            if (flds != null)
+            {
+                for (int i = 0; i < ordinals.Length; i++)
+                    ordinals[i] = -1;
+                foreach (Field fld in flds.Items.Values)
+                {
+                    if (fld.Value != null || fld.DataField == null || fld.ColumnNumber < 0 || fld.ColumnNumber >= ordinals.Length)
+                        continue;
+                    try { ordinals[fld.ColumnNumber] = dr.GetOrdinal(fld.DataField); }
+                    catch (IndexOutOfRangeException) { FallBackToPosition(rpt, dr, fld, ordinals); }
+                    catch (ArgumentException) { FallBackToPosition(rpt, dr, fld, ordinals); }
+                }
+            }
             while (asyncReader != null ? await asyncReader.ReadAsync().ConfigureAwait(false) : dr.Read())
             {
-                Row or = new Row(rows, dr.FieldCount);
-                dr.GetValues(or.Data);
-                for (int i = 0; i < dr.FieldCount; i++)
-                    or.SetColumnPresent(i);
-                // Filtered when the report gets its data (FilterUserData)
-                or.RowNumber = rowCount;
-                rowCount++;
-                ar.Add(or);
+                if (fieldCount > 0)
+                {
+                    Row or = new Row(rows, fieldCount);
+                    for (int i = 0; i < ordinals.Length; i++)
+                        if (ordinals[i] >= 0)
+                        {
+                            or.Data[i] = dr.GetValue(ordinals[i]);
+                            or.SetColumnPresent(i);
+                        }
+                    or.RowNumber = rowCount;
+                    rowCount++;
+                    ar.Add(or);
+                }
+                else
+                {
+                    Row or = new Row(rows, dr.FieldCount);
+                    dr.GetValues(or.Data);
+                    for (int i = 0; i < dr.FieldCount; i++)
+                        or.SetColumnPresent(i);
+                    or.RowNumber = rowCount;
+                    rowCount++;
+                    ar.Add(or);
+                }
                 if (--maxRows <= 0)             // don't retrieve more than max
                     break;
             }
@@ -1011,6 +1051,7 @@ namespace Majorsilence.Reporting.Rdl
                     return sql;
             }
 
+            bool backslashEscapes = bValue && BackslashEscapes(Provider, cn);
             var literals = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (QueryParameter qp in _QueryParameters.Items)
             {
@@ -1018,7 +1059,7 @@ namespace Majorsilence.Reporting.Rdl
                 string svalue;
                 if (bValue)
                 {	// use the value provided
-                    svalue = await ParameterValue(rpt, qp).ConfigureAwait(false);
+                    svalue = await ParameterValue(rpt, qp, backslashEscapes).ConfigureAwait(false);
                 }
                 else
                 {   // just need a place holder value that will pass parsing
@@ -1050,7 +1091,22 @@ namespace Majorsilence.Reporting.Rdl
             return ReplaceMarks(sql, literals.Keys, name => literals[name]);
         }
 
-        private async Task<string> ParameterValue(Report rpt, QueryParameter qp)
+        // MySQL and MariaDB read \' in a string as a quote, so with only its quotes doubled a value could end the string.
+        private static bool BackslashEscapes(string provider, IDbConnection cn) =>
+            IsMySql(provider) || IsMySql(cn is OdbcConnection odbc ? odbc.Driver : cn?.GetType().FullName);
+
+        /// <summary>Whether a provider, connection class or ODBC driver file ("myodbc9w.dll", "libmaodbc.so") is one for MySQL or MariaDB.</summary>
+        internal static bool IsMySql(string name) =>
+            name != null && Regex.IsMatch(name, "mysql|mariadb|myodbc|maodbc", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static string Quote(string value, bool backslashEscapes)
+        {
+            if (backslashEscapes)
+                value = value.Replace("\\", "\\\\");
+            return "'" + value.Replace("'", "''") + "'";
+        }
+
+        private async Task<string> ParameterValue(Report rpt, QueryParameter qp, bool backslashEscapes)
         {
             if (!qp.IsArray)
             {
@@ -1063,9 +1119,7 @@ namespace Majorsilence.Reporting.Rdl
                         case TypeCode.Char:
                         case TypeCode.DateTime:
                         case TypeCode.String:
-                            // need to double up on "'" and then surround by '
-                            svalue = svalue.Replace("'", "''");
-                            svalue = "'" + svalue + "'";
+                            svalue = Quote(svalue, backslashEscapes);
                             break;
                     }
                 return svalue;
@@ -1090,13 +1144,7 @@ namespace Majorsilence.Reporting.Rdl
                 {
                     string sv = v.ToString();
                     if (v is string || v is char || v is DateTime)
-                    {
-                        // need to double up on "'" and then surround by '
-                        sv = sv.Replace("'", "''");
-                        sb.Append("'");
-                        sb.Append(sv);
-                        sb.Append("'");
-                    }
+                        sb.Append(Quote(sv, backslashEscapes));
                     else
                         sb.Append(sv);
                 }

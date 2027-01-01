@@ -31,6 +31,8 @@ namespace Majorsilence.Pdf
         private short _xMin, _yMin, _xMax, _yMax;
         private int _kernOffset = -1;   // the legacy 'kern' table, read on first use (see GetKerning)
         private Dictionary<uint, short>? _kernPairs;
+        private int _gsubOffset = -1, _gsubLength;     // read on first use (see Ligatures)
+        private Dictionary<ushort, List<ushort[]>>? _ligatures;
 
         // Color bitmap (CBDT/CBLC) fields — populated only when no outline glyf table is present.
         private bool _isColorBitmapOnly;
@@ -140,6 +142,7 @@ namespace Majorsilence.Pdf
             ParseName(tables);
             ParseItalic(tables);
             if (tables.TryGetValue("kern", out var kern) && kern.length >= 4) _kernOffset = kern.offset;
+            if (tables.TryGetValue("GSUB", out var gsub) && gsub.length >= 10) (_gsubOffset, _gsubLength) = gsub;
             _isCff = tables.ContainsKey("CFF ") && !tables.ContainsKey("glyf");
             if (!tables.ContainsKey("glyf") && tables.ContainsKey("CBDT") && tables.ContainsKey("CBLC"))
             {
@@ -473,6 +476,250 @@ namespace Majorsilence.Pdf
                 }
             }
             return total / _unitsPerEm * fontSize;
+        }
+
+        /// <summary>
+        /// <see cref="GetWidthPoint(string, float, bool, string)"/> with the font size, each glyph's
+        /// advance and each pair's kerning rounded to whole units of 1/<paramref name="unitsPerInch"/>
+        /// inch, a half up: the width a print layout kept in such units gives the text. An advance is
+        /// taken in whole thousandths of the em, as a PDF's width tables give it, before it is one in units.
+        /// </summary>
+        public float GetWidthPoint(string text, float fontSize, bool kerning, string? unkerned, int unitsPerInch)
+        {
+            if (unitsPerInch <= 0) return GetWidthPoint(text, fontSize, kerning, unkerned);
+            if (_unitsPerEm == 0 || _advanceWidths == null || text == null) return 0f;
+            double perFontUnit = PerFontUnit(fontSize, unitsPerInch);
+            long total = 0;
+            kerning = kerning && HasKerning;
+            ushort previous = 0;
+            int previousCp = 0;
+            for (int i = 0; i < text.Length; i++)
+            {
+                int cp = text[i];
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                    cp = char.ConvertToUtf32(text[i], text[++i]);
+                ushort gid = GetGlyphId(cp);
+                total += (long)Math.Floor(TabledAdvance(gid) * perFontUnit + 0.5);
+                if (kerning && previous != 0 && !IsUnkerned(unkerned, previousCp, cp))
+                    total += (long)Math.Round(GetKerning(previous, gid) * perFontUnit, MidpointRounding.AwayFromZero);
+                previous = gid;
+                previousCp = cp;
+            }
+            return (float)(total * 72.0 / unitsPerInch);
+        }
+
+        /// <summary>
+        /// The width of <paramref name="text"/> kerned a stretch at a time (<see cref="KerningStretches"/>), each
+        /// pair by whole units of 1/<paramref name="kerningUnitsPerInch"/> inch (<see cref="StretchKerning"/>).
+        /// The advances are the font's own, or whole units with <paramref name="wholeAdvances"/>.
+        /// </summary>
+        public float GetStretchWidthPoint(string text, float fontSize, int kerningUnitsPerInch, bool wholeAdvances)
+        {
+            if (_unitsPerEm == 0 || _advanceWidths == null || text == null) return 0f;
+            double perFontUnit = PerFontUnit(fontSize, kerningUnitsPerInch);
+            double total = 0;
+            for (int i = 0; i < text.Length; i++)
+            {
+                int cp = text[i];
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                    cp = char.ConvertToUtf32(text[i], text[++i]);
+                ushort gid = GetGlyphId(cp);
+                total += wholeAdvances ? Math.Floor(TabledAdvance(gid) * perFontUnit + 0.5) : GetAdvanceWidth(gid) * perFontUnit;
+            }
+            if (StretchKerning(text, fontSize, kerningUnitsPerInch) is { } kerning)
+                foreach (int units in kerning)
+                    total += units;
+            return (float)(total * 72.0 / kerningUnitsPerInch);
+        }
+
+        // The glyph's advance in font units, from a whole number of thousandths of the em: Calibri's "n",
+        // 1076/2048, is 525 of them, so 103.4 twips at 9.85pt and not 103.502, which would count as 104.
+        private double TabledAdvance(ushort glyphId) =>
+            Math.Round(GetAdvanceWidth(glyphId) * 1000.0 / _unitsPerEm) * _unitsPerEm / 1000;
+
+        // A size such as 8.95 is not a whole number of units as a float; it is taken as the one it is nearest.
+        private double PerFontUnit(float fontSize, int unitsPerInch) =>
+            Math.Round(fontSize * (double)unitsPerInch / 72, 3) / _unitsPerEm;
+
+        /// <summary>
+        /// The kerning before each character of <paramref name="text"/> in units of 1/<paramref name="unitsPerInch"/>
+        /// inch, or null where there is none. Pairs are kerned within the stretches <see cref="KerningStretches"/>
+        /// says are, never across the end of one. A pair takes what its kerning changes the first glyph's advance
+        /// by, both rounded to a whole unit, a half up: an advance of 94.4 units kerned by 1.8 is 93, one less than 94.
+        /// </summary>
+        public int[]? StretchKerning(string text, float fontSize, int unitsPerInch)
+        {
+            if (string.IsNullOrEmpty(text) || !HasKerning || unitsPerInch <= 0 || _unitsPerEm == 0) return null;
+            double perFontUnit = PerFontUnit(fontSize, unitsPerInch);
+            int[]? kerning = null;
+            foreach (var (start, length, kerned) in Stretches(text))
+            {
+                if (!kerned) continue;
+                ushort previous = 0;
+                for (int i = start; i < start + length; i++)
+                {
+                    int at = i, cp = text[i];
+                    if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                        cp = char.ConvertToUtf32(text[i], text[++i]);
+                    ushort gid = GetGlyphId(cp);
+                    int pair = at > start ? GetKerning(previous, gid) : 0;
+                    if (pair != 0)
+                    {
+                        double advance = TabledAdvance(previous) * perFontUnit;
+                        (kerning ??= new int[text.Length])[at] =
+                            (int)(Math.Floor(advance + pair * perFontUnit + 0.5) - Math.Floor(advance + 0.5));
+                    }
+                    previous = gid;
+                }
+            }
+            return kerning;
+        }
+
+        /// <summary>
+        /// The parts of <paramref name="text"/> a print layout that kerns a stretch at a time sets one after
+        /// the other: those it kerns and those it does not, by turns. A stretch is letters, digits or ASCII
+        /// punctuation with the spaces after them; characters outside ASCII count as letters. None is kerned
+        /// that holds a ligature of the font's (its standard, <c>liga</c>, ones for Latin), which such a
+        /// layout does not draw but gives up kerning for: in Calibri, the whole of "utility service".
+        /// </summary>
+        public IReadOnlyList<(int Start, int Length, bool Kerned)> KerningStretches(string text)
+        {
+            var parts = new List<(int Start, int Length, bool Kerned)>();
+            if (string.IsNullOrEmpty(text)) return parts;
+            foreach (var stretch in Stretches(text))
+            {
+                if (parts.Count > 0 && parts[parts.Count - 1].Kerned == stretch.Kerned)
+                    parts[parts.Count - 1] = (parts[parts.Count - 1].Start, parts[parts.Count - 1].Length + stretch.Length, stretch.Kerned);
+                else
+                    parts.Add(stretch);
+            }
+            return parts;
+        }
+
+        private IEnumerable<(int Start, int Length, bool Kerned)> Stretches(string text)
+        {
+            int start = 0, kind = 0;
+            for (int i = 0; i <= text.Length; i++)
+            {
+                int next = i == text.Length ? -1 : StretchKind(text[i]);
+                if (next == 0 || next == kind) continue;
+                if (kind != 0 || next == -1)
+                {
+                    if (i > start) yield return (start, i - start, IsKernedStretch(text, start, i));
+                    start = i;
+                }
+                kind = next;
+            }
+        }
+
+        // 0 for a space, which goes with what is before it.
+        private static int StretchKind(char c) =>
+            c == ' ' ? 0 : c >= '0' && c <= '9' ? 2 : c > ' ' && c < 0x7F && !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z') ? 3 : 1;
+
+        // Whether some pair of the stretch is one the font kerns, and no run of its glyphs is a ligature.
+        private bool IsKernedStretch(string text, int start, int end)
+        {
+            if (!HasKerning) return false;
+            var glyphs = new List<ushort>(end - start);
+            for (int i = start; i < end; i++)
+            {
+                int cp = text[i];
+                if (char.IsHighSurrogate(text[i]) && i + 1 < end && char.IsLowSurrogate(text[i + 1]))
+                    cp = char.ConvertToUtf32(text[i], text[++i]);
+                glyphs.Add(GetGlyphId(cp));
+            }
+            bool kerned = false;
+            for (int i = 0; i < glyphs.Count; i++)
+            {
+                if (Ligatures.TryGetValue(glyphs[i], out var ligatures))
+                    foreach (ushort[] rest in ligatures)
+                    {
+                        int k = 0;
+                        while (k < rest.Length && i + 1 + k < glyphs.Count && glyphs[i + 1 + k] == rest[k]) k++;
+                        if (k == rest.Length) return false;
+                    }
+                kerned |= i > 0 && GetKerning(glyphs[i - 1], glyphs[i]) != 0;
+            }
+            return kerned;
+        }
+
+        // The glyph sequences the font's GSUB table joins in Latin text by its standard ligatures: the
+        // glyphs after the first, by the first. Read once, on first use, as KernPairs is.
+        private Dictionary<ushort, List<ushort[]>> Ligatures
+        {
+            get
+            {
+                var ligatures = _ligatures;
+                if (ligatures != null) return ligatures;
+                ligatures = new Dictionary<ushort, List<ushort[]>>();
+                if (_gsubOffset >= 0)
+                {
+                    try { ReadLigatures(_gsubOffset, ligatures); }
+                    catch (Exception e) when (e is IndexOutOfRangeException or ArgumentOutOfRangeException)
+                    { ligatures.Clear(); }   // a damaged table: the font has none
+                }
+                _ligatures = ligatures;
+                return ligatures;
+            }
+        }
+
+        private void ReadLigatures(int gsub, Dictionary<ushort, List<ushort[]>> ligatures)
+        {
+            int scripts = gsub + U16(_data, gsub + 4), features = gsub + U16(_data, gsub + 6), lookups = gsub + U16(_data, gsub + 8);
+            int script = -1;
+            for (int i = 0; i < U16(_data, scripts); i++)
+            {
+                string tag = Encoding.ASCII.GetString(_data, scripts + 2 + i * 6, 4);
+                if (tag == "latn" || tag == "DFLT" && script < 0) script = scripts + U16(_data, scripts + 6 + i * 6);
+            }
+            if (script < 0 || U16(_data, script) == 0) return;
+            int language = script + U16(_data, script);
+            for (int i = 0; i < U16(_data, language + 4); i++)
+            {
+                int record = features + 2 + U16(_data, language + 6 + i * 2) * 6;
+                if (Encoding.ASCII.GetString(_data, record, 4) != "liga") continue;
+                int feature = features + U16(_data, record + 4);
+                for (int k = 0; k < U16(_data, feature + 2); k++)
+                {
+                    int lookup = lookups + U16(_data, lookups + 2 + U16(_data, feature + 4 + k * 2) * 2);
+                    for (int s = 0; s < U16(_data, lookup + 4); s++)
+                    {
+                        int type = U16(_data, lookup), sub = lookup + U16(_data, lookup + 6 + s * 2);
+                        if (type == 7) { type = U16(_data, sub + 2); sub += S32(_data, sub + 4); }    // an extension subtable
+                        if (type == 4 && sub < gsub + _gsubLength) ReadLigatureSubtable(sub, ligatures);
+                    }
+                }
+            }
+        }
+
+        private void ReadLigatureSubtable(int sub, Dictionary<ushort, List<ushort[]>> ligatures)
+        {
+            int coverage = sub + U16(_data, sub + 2), format = U16(_data, coverage), count = U16(_data, coverage + 2);
+            for (int i = 0; i < count; i++)
+            {
+                if (format == 1)
+                    ReadLigatureSet(U16(_data, coverage + 4 + i * 2), i);
+                else
+                {
+                    int range = coverage + 4 + i * 6, first = U16(_data, range);
+                    for (int g = first; g <= U16(_data, range + 2); g++)
+                        ReadLigatureSet((ushort)g, U16(_data, range + 4) + g - first);
+                }
+            }
+
+            void ReadLigatureSet(ushort glyph, int index)
+            {
+                if (index >= U16(_data, sub + 4)) return;
+                int set = sub + U16(_data, sub + 6 + index * 2);
+                if (!ligatures.TryGetValue(glyph, out var ofGlyph)) ligatures[glyph] = ofGlyph = new List<ushort[]>();
+                for (int l = 0; l < U16(_data, set); l++)
+                {
+                    int ligature = set + U16(_data, set + 2 + l * 2);
+                    var rest = new ushort[Math.Max(0, U16(_data, ligature + 2) - 1)];
+                    for (int c = 0; c < rest.Length; c++) rest[c] = U16(_data, ligature + 4 + c * 2);
+                    if (rest.Length > 0) ofGlyph.Add(rest);
+                }
+            }
         }
 
         /// <summary>Whether the pair of <paramref name="first"/> and <paramref name="second"/> is left unkerned: either is one of <paramref name="unkerned"/>.</summary>

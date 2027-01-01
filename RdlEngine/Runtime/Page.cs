@@ -39,9 +39,15 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			if (index < _items.Count)
 				_items.RemoveRange(index, _items.Count - index);
+			if (_itemBlocks != null && index < _itemBlocks.Count)
+				_itemBlocks.RemoveRange(index, _itemBlocks.Count - index);
 			_emptyItems = Math.Min(_emptyItems, _items.Count);
 			_numberingEnds?.RemoveAll(at => at > index);
 		}
+
+		// Layout blocks of _items, aligned with it, for the reports that can page across; null
+		// otherwise.
+		List<LayoutBlock> _itemBlocks;
 
 		// The item counts at which something that ends the page numbering finished on this page;
 		// one taken off the page again, with the items it drew, ends nothing.
@@ -69,17 +75,26 @@ namespace Majorsilence.Reporting.Rdl
 			pi.Container = container;
 			pi.DrawingOrder = order;
 			_items.Insert(0, pi);
+			if (Owner?.TrackBlocks == true)
+				(_itemBlocks ??= new List<LayoutBlock>(_items.Count)).Insert(0, Owner.CurrentBlock);
 		}
 
 		public void AddObject(PageItem pi)
 		{
 			AddObjectInternal(pi);
 			_items.Add(pi);
+			if (Owner?.TrackBlocks == true)
+				(_itemBlocks ??= new List<LayoutBlock>(_items.Count)).Add(Owner.CurrentBlock);
 		}
 
 		internal void RemoveObject(PageItem pi)
 		{
-			_items.Remove(pi);
+			int index = _items.IndexOf(pi);
+			if (index < 0)
+				return;
+			_items.RemoveAt(index);
+			if (_itemBlocks != null && index < _itemBlocks.Count)
+				_itemBlocks.RemoveAt(index);
 		}
 
 		private void AddObjectInternal(PageItem pi)
@@ -191,6 +206,80 @@ namespace Majorsilence.Reporting.Rdl
 		public int PageNumber
 		{
 			get { return _pageno; }
+			internal set { _pageno = value; }	// Pages.SplitAcross puts pages in between
+		}
+
+		// Another page across, for what does not fit the width of this one (HorizontalPaging). It has
+		// this page's name and rows for page header and footer expressions, and the numbering ends
+		// after the last of them.
+		internal Page NewPageAcross()
+		{
+			Page p = new Page(_pageno)
+			{
+				PageName = PageName,
+				Owner = Owner,
+				_needSort = _needSort,
+				_PageExprReferences = _PageExprReferences,
+				_numberingEnds = _numberingEnds
+			};
+			return p;
+		}
+
+		internal void EndNumberingAfter(bool ends)
+		{
+			if (!ends)
+				_numberingEnds = null;
+		}
+
+		Dictionary<PageItem, (float X, float Width)> _clipAcross;
+
+		internal (float X, float Width)? ClipAcrossOf(PageItem pi) =>
+			_clipAcross != null && _clipAcross.TryGetValue(pi, out var clip) ? clip : null;
+
+		/// <summary>
+		/// Whether the item is cut to a band down the page because it spans more than one page across:
+		/// returns its left edge and width, in points on the page.
+		/// </summary>
+		public bool TryGetClipAcross(PageItem pi, out float x, out float width)
+		{
+			if (_clipAcross != null && _clipAcross.TryGetValue(pi, out var clip))
+			{
+				x = clip.X;
+				width = clip.Width;
+				return true;
+			}
+			x = width = 0;
+			return false;
+		}
+
+		internal void SetClipAcross(PageItem pi, float x, float width)
+		{
+			_clipAcross ??= new Dictionary<PageItem, (float, float)>(ReferenceEqualityComparer.Instance);
+			_clipAcross[pi] = (x, width);
+		}
+
+		// Takes off what the page header or footer put past the right edge of the paper, as SSRS does.
+		internal void RemoveItemsPast(float right, int from)
+		{
+			for (int i = _items.Count - 1; i >= from; i--)
+				if (_items[i].X >= right && !(_items[i] is PageLine pl && pl.X2 < right))
+					_items.RemoveAt(i);
+		}
+
+		internal void TakeItems()
+		{
+			_items.Clear();
+			_itemBlocks = null;
+		}
+
+		internal LayoutBlock BlockAt(int index) =>
+			_itemBlocks != null && index < _itemBlocks.Count ? _itemBlocks[index] : null;
+
+		// Adds an item that is already where it goes on the page.
+		internal void Place(PageItem pi)
+		{
+			pi.Page = this;
+			_items.Add(pi);
 		}
 
 		/// <summary>Page numbering starts again at 1 on this page (PageBreak/ResetPageNumber).</summary>

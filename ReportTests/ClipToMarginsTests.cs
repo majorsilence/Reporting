@@ -97,7 +97,7 @@ namespace ReportTests
             }
         }
 
-        [TestCase("", "36pt", TestName = "WithoutIt_NothingIsCut")]
+        [TestCase("<Custom><HorizontalPaging>false</HorizontalPaging></Custom>", "36pt", TestName = "WithoutClipToMargins_NothingIsCut")]
         [TestCase("<Custom><ClipToMargins>true</ClipToMargins></Custom>", "600pt", TestName = "MarginsThatLeaveNoPage_AreIgnored")]
         public async Task NothingIsCut(string custom, string leftMargin)
         {

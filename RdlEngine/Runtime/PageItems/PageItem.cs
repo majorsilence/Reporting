@@ -290,6 +290,29 @@ namespace Majorsilence.Reporting.Rdl
 			}
 		}
 
+		// A copy for another page across. Links to the item go to the first page it is on.
+		internal PageItem CopyForPageAcross()
+		{
+			PageItem copy = (PageItem)MemberwiseClone();
+			copy.documentMap = null;
+			copy.bookmark = null;
+			if (copy is PagePolygon pp)
+				pp.Points = (System.Drawing.PointF[])pp.Points.Clone();
+			else if (copy is PageCurve pc)
+				pc.Points = (System.Drawing.PointF[])pc.Points.Clone();
+			return copy;
+		}
+
+		internal void MoveAcross(float dx)
+		{
+			x += dx;
+			if (this is PageLine pl)
+				pl.X2 += dx;
+			System.Drawing.PointF[] points = this is PagePolygon pp ? pp.Points : this is PageCurve pc ? pc.Points : null;
+			for (int i = 0; points != null && i < points.Length; i++)
+				points[i].X += dx;
+		}
+
 		#region ICloneable Members
 
 		public object Clone()

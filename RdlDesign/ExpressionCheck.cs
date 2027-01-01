@@ -63,9 +63,12 @@ namespace Majorsilence.Reporting.RdlDesign
                         continue;
                     found = true;
                     // "<item> expression '<source>' failed to parse: <reason>"
+                    // or "<item> expression: Field ... is not in the dataset..."
                     const string reason = "failed to parse: ";
                     int from = error.LastIndexOf(reason, StringComparison.Ordinal);
-                    return (Result.Invalid, from < 0 ? error.Substring(at) : error.Substring(from + reason.Length).Trim());
+                    if (from < 0 && error.StartsWith(start + ": ", StringComparison.Ordinal))
+                        from = error.IndexOf(": ", start.Length, StringComparison.Ordinal);
+                    return (Result.Invalid, from < 0 ? error.Substring(at) : error.Substring(from + (error.StartsWith(start + ": ", StringComparison.Ordinal) ? 2 : reason.Length)).Trim());
                 }
                 return (found ? Result.Invalid : Result.Valid, null);
             }

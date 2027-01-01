@@ -76,7 +76,27 @@ namespace Majorsilence.Reporting.Rdl
 			}
 			if (_Cls == "System.Convert" && _Func == "ToString" && EmptyNumber.Is(argResults[0]))
 				return "";
-
+			if (argResults.Length == 1 &&
+			    string.Equals(_Cls, typeof(VBFunctions).FullName, StringComparison.Ordinal) &&
+			    string.Equals(_Func, "CStr", StringComparison.OrdinalIgnoreCase))
+				return ValueText.ToString(argResults[0], await ValueText.GetCulture(rpt, row).ConfigureAwait(false));
+			if (_Cls == "System.Convert" && _Func == "ToString" && argResults.Length == 1
+				&& (argResults[0] is double || argResults[0] is decimal))
+				return Convert.ToString(argResults[0], await ValueText.GetCulture(rpt, row).ConfigureAwait(false));
+			if (string.Equals(_Cls, typeof(VBFunctions).FullName, StringComparison.Ordinal)
+				&& (string.Equals(_Func, "FormatNumber", StringComparison.OrdinalIgnoreCase)
+					|| string.Equals(_Func, "FormatPercent", StringComparison.OrdinalIgnoreCase)
+					|| string.Equals(_Func, "FormatCurrency", StringComparison.OrdinalIgnoreCase))
+				&& argResults.Length is 1 or 2)
+			{
+				var culture = await ValueText.GetCulture(rpt, row).ConfigureAwait(false);
+				object digitsArg = argResults.Length > 1 ? argResults[1] : (object)(-1);
+				if (string.Equals(_Func, "FormatNumber", StringComparison.OrdinalIgnoreCase))
+					return VBFunctions.FormatNumber(argResults[0], digitsArg, culture);
+				if (string.Equals(_Func, "FormatPercent", StringComparison.OrdinalIgnoreCase))
+					return VBFunctions.FormatPercent(argResults[0], digitsArg, culture);
+				return VBFunctions.FormatCurrency(argResults[0], digitsArg, culture);
+			}
 			Type[] argTypes;
             if (bNull)
             {
@@ -153,22 +173,31 @@ namespace Majorsilence.Reporting.Rdl
 
 		public async Task<double> EvaluateDouble(Report rpt, Row row)
 		{
-			return Convert.ToDouble(await Evaluate(rpt, row).ConfigureAwait(false));
+			object result = await Evaluate(rpt, row).ConfigureAwait(false);
+			if (result is string text)
+				return NumericText.ParseDouble(text, await NumericText.GetCulture(rpt, row).ConfigureAwait(false));
+			return Convert.ToDouble(result);
 		}
 		
 		public async Task<decimal> EvaluateDecimal(Report rpt, Row row)
 		{
-			return Convert.ToDecimal(await Evaluate(rpt, row).ConfigureAwait(false));
+			object result = await Evaluate(rpt, row).ConfigureAwait(false);
+			if (result is string text)
+				return NumericText.ParseDecimal(text, await NumericText.GetCulture(rpt, row).ConfigureAwait(false));
+			return Convert.ToDecimal(result);
 		}
 
         public async Task<int> EvaluateInt32(Report rpt, Row row)
         {
-            return Convert.ToInt32(await Evaluate(rpt, row).ConfigureAwait(false));
+            object result = await Evaluate(rpt, row).ConfigureAwait(false);
+            if (result is string text)
+                return NumericText.ParseInt32(text, await NumericText.GetCulture(rpt, row).ConfigureAwait(false));
+            return Convert.ToInt32(result);
         }
 
 		public async Task<string> EvaluateString(Report rpt, Row row)
 		{
-			return Convert.ToString(await Evaluate(rpt, row).ConfigureAwait(false));
+			return await ValueText.ToString(await Evaluate(rpt, row).ConfigureAwait(false), rpt, row).ConfigureAwait(false);
 		}
 
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row)

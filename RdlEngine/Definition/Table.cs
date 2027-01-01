@@ -411,12 +411,14 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			int documentMap = await BeginDocumentMap(pgs.Report, row).ConfigureAwait(false);
 			DrawingContainer around = pgs.BeginContents(DrawnZIndex(pgs.Report), false);
+			LayoutBlock block = pgs.BeginBlock(LayoutBlock.BlockKind.Grid, KeepTogether);
 			try
 			{
 				await RunPageContents(pgs, row).ConfigureAwait(false);
 			}
 			finally
 			{
+				pgs.CurrentBlock = block;
 				pgs.Container = around;
 				EndDocumentMap(pgs.Report, documentMap);
 			}
@@ -566,7 +568,7 @@ namespace Majorsilence.Reporting.Rdl
             if (_Footer != null)
             {
                 float height = await _Footer.HeightOfRows(pgs, null).ConfigureAwait(false);
-                if (pgs.CurrentPage.YOffset + height > pgs.BottomOfPage && FooterMovesWhole(pgs, height))
+                if (pgs.CurrentPage.YOffset + height > pgs.BottomOfPage && KeepsFooterRowsTogether)
                 {
                     await RunPageBottomRows(pgs, null, false).ConfigureAwait(false);
                     RunPageNew(pgs, pgs.CurrentPage);
@@ -589,21 +591,16 @@ namespace Majorsilence.Reporting.Rdl
             EndBeneath(pgs, false);
         }
 
-        // Whether a Footer that does not fit starts the next page before any of it prints. One whose
-        // rows are not kept together does not: Footer.RunPage prints each row where it fits. One
-        // taller than a page always does, and its rows then run on from there.
-        private bool FooterMovesWhole(Pages pgs, float height)
-        {
-            return KeepsFooterRowsTogether || _Footer.TallerThanPage(pgs, height);
-        }
-
+        // A Footer that does not fit starts the next page before any of it prints, also one taller
+        // than a page. One whose rows are not kept together does not: Footer.RunPage prints each
+        // row where it fits.
         private async Task RunPageFooterRows(Pages pgs, Row row, bool bLast)
         {
             if (_Footer != null && (_Footer.RepeatOnNewPage || bLast))
             {
                 Page p = pgs.CurrentPage;
                 float height = await _Footer.HeightOfRows(pgs, row).ConfigureAwait(false);
-                if (p.YOffset + height > pgs.BottomOfPage && !p.IsEmpty() && FooterMovesWhole(pgs, height))
+                if (p.YOffset + height > pgs.BottomOfPage && !p.IsEmpty() && KeepsFooterRowsTogether)
                 {
                     await RunPageBottomRows(pgs, row, false).ConfigureAwait(false);
                     p = RunPageNew(pgs, p);
@@ -767,6 +764,7 @@ namespace Majorsilence.Reporting.Rdl
 			List<Pages.EnclosingRow> saved = rows.GetRange(0, rows.Count);
 			var definition = pgs.Report.SaveReportDefinition();
 			DrawingContainer container = pgs.Container;
+			LayoutBlock block = pgs.CurrentBlock;
 			float x = page.XOffset;
 			rows.Clear();			// the headers' own rows are not inside these
 			try
@@ -777,6 +775,7 @@ namespace Majorsilence.Reporting.Rdl
 						continue;
 					pgs.Report.SetReportDefinition(outer.Definition);
 					pgs.Container = outer.Container;
+					pgs.CurrentBlock = outer.Block;
 					page.XOffset = 0;
 					await outer.Table.RunPageHeader(pgs, outer.Row, false, outer.TableRow.FirstGroupNotAround()).ConfigureAwait(false);
 				}
@@ -787,6 +786,7 @@ namespace Majorsilence.Reporting.Rdl
 				rows.AddRange(saved);
 				pgs.Report.RestoreReportDefinition(definition);
 				pgs.Container = container;
+				pgs.CurrentBlock = block;
 				page.XOffset = x;
 			}
 			page.EnclosingHeadersEnd = page.YOffset;
@@ -830,6 +830,7 @@ namespace Majorsilence.Reporting.Rdl
 			List<Pages.EnclosingRow> saved = rows.GetRange(0, rows.Count);
 			var definition = pgs.Report.SaveReportDefinition();
 			DrawingContainer container = pgs.Container;
+			LayoutBlock block = pgs.CurrentBlock;
 			float x = page.XOffset, y = page.YOffset;
 			rows.Clear();
 			try
@@ -838,6 +839,7 @@ namespace Majorsilence.Reporting.Rdl
 				{
 					pgs.Report.SetReportDefinition(outer.Definition);
 					pgs.Container = outer.Container;
+					pgs.CurrentBlock = outer.Block;
 					page.XOffset = 0;
 					await outer.Table.RunPageBottomRows(pgs, outer.Row, false).ConfigureAwait(false);
 				}
@@ -848,6 +850,7 @@ namespace Majorsilence.Reporting.Rdl
 				rows.AddRange(saved);
 				pgs.Report.RestoreReportDefinition(definition);
 				pgs.Container = container;
+				pgs.CurrentBlock = block;
 				page.XOffset = x;
 				page.YOffset = y;
 			}

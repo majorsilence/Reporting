@@ -21,6 +21,7 @@ internal static class Program
         try
         {
             RdlEngineConfig.RdlEngineConfigInit();
+            CustomReportItems.Register();
             bool embedded = args.Contains("--embedded");
             if (embedded)
                 RdlEngineConfig.RegisterDataProvider("Remote", connectionString => new RemoteConnection(connectionString, QueryAsync), RemoteConnection.ListTables);

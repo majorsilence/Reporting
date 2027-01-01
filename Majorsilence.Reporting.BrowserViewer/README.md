@@ -87,6 +87,7 @@ It works in Blazor, React and Angular as any custom element does. Moving the ele
 ## What it cannot do
 
 - **Run a report's `<Code>`,** unless it was compiled beforehand, or load its `<CodeModules>` assemblies.
+- **Show Chinese, Japanese, Korean, Thai or Hindi text, or emoji:** it has no font for them and shows empty boxes.
 - **Sign PDFs, or encrypt them** with a certificate, or open encrypted reports.
 - **Save SVG with several pages, or HTML with pictures:** these are more than one file.
 - **Run from another site** than the page it is in.

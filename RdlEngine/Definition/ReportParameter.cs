@@ -358,13 +358,8 @@ namespace Majorsilence.Reporting.Rdl
 
 		private object ConvertStringToNumber(string newv)
 		{
-			// remove any commas, currency symbols (internationalized)
-			NumberFormatInfo nfi = NumberFormatInfo.CurrentInfo;
-			if(!String.IsNullOrEmpty(nfi.NumberGroupSeparator))
-				newv = newv.Replace(nfi.NumberGroupSeparator, "");
-			if (!String.IsNullOrEmpty(nfi.CurrencySymbol))
-				newv = newv.Replace(nfi.CurrencySymbol, "");
-			return newv;
+			// remove parentheses, commas and currency symbols (internationalized)
+			return NumericText.RemoveFormatting(newv, NumberFormatInfo.CurrentInfo);
 		}
 
 		internal TypeCode dt

@@ -27,6 +27,7 @@ namespace Majorsilence.Reporting.Rdl
 		float _textWidth;				// the width inside the padding, which each line is aligned in
 		float _blockLeft, _blockRight;	// the margins of the division being laid out, inside that width
 		float _textLeft;				// where that width starts
+		int _firstLineEnd;				// where the first line's items end in _items; 0 until it is laid out
 		public PageTextHtml(string t) : base(t)
 		{
 		}
@@ -43,6 +44,12 @@ namespace Majorsilence.Reporting.Rdl
 
 		/// <summary>The characters no pair is kerned beside (ReportDefn.UnkernedCharacters); null kerns every pair.</summary>
 		internal string UnkernedCharacters { get; set; }
+
+		/// <summary>The units an inch has that its runs are placed in (ReportDefn.AdvanceUnitsPerInch); 0 places them by their drawn widths.</summary>
+		internal int AdvanceUnitsPerInch { get; set; }
+
+		/// <summary>The units its runs are kerned in a stretch at a time (ReportDefn.StretchKerningUnits); 0 kerns them pair by pair.</summary>
+		internal int StretchKerningUnits { get; set; }
 
 		/// <summary>How its lines break by the report's own widths, where the box asks for that; null otherwise.</summary>
 		internal HtmlLineBreaks LineBreaks { get; set; }
@@ -112,7 +119,8 @@ namespace Majorsilence.Reporting.Rdl
 			// Now we create multiple items that represent what is in the box
 			PageTextHtmlLexer hl = new PageTextHtmlLexer(this.Text);
 			List<string> tokens = hl.Lex();
-			List<string> broken = this.LineBreaks?.Break(tokens, this.TabStopInterval);
+			List<string> broken = this.NoWrap ? null : this.LineBreaks?.Break(tokens, this.TabStopInterval);
+			_firstLineEnd = 0;
 
 			// The text sits inside the box's own padding, as plain text does. The first item's
 			// padding is zeroed above, so measuring against it put the text against the border.
@@ -129,6 +137,10 @@ namespace Majorsilence.Reporting.Rdl
 				tokens = broken;
 				textWidth = float.MaxValue;
 			}
+			// A box asked not to wrap ends its lines at the text's own line breaks alone, as it does
+			// with plain text, and is cut at its sides below.
+			else if (this.NoWrap)
+				textWidth = float.MaxValue;
 			// Now set the default style for the rest of the members
 			StyleInfo si = this.SI.Clone() as StyleInfo;
 			si.BStyleBottom = si.BStyleLeft = si.BStyleRight = si.BStyleTop = BorderStyleEnum.None;
@@ -200,11 +212,11 @@ namespace Majorsilence.Reporting.Rdl
 						lineItems.Add(pt);
 						ms = this.MeasureString(pt.Text, pt.SI, g, out descent);
 						maxDescent = Math.Max(maxDescent, descent);
-						pt.W = ms.Width;
+						pt.W = AdvanceUnitsPerInch > 0 ? this.MeasureString(pt.Text, pt.SI, g, out _, AdvanceUnitsPerInch).Width : ms.Width;
 						pt.H = ms.Height;
 						pt.Descent = descent;
 						maxLineHeight = Math.Max(maxLineHeight, ms.Height);
-						lineXPos = xPos;
+						lineXPos = AdvanceUnitsPerInch > 0 ? lineXPos + pt.W : xPos;
 					}
 					// Now reset the styleinfo
 					runStyle = null;
@@ -525,7 +537,7 @@ namespace Majorsilence.Reporting.Rdl
 				pt.X = this.X + padLeft + lineXPos;
 				pt.Y = this.Y + padTop + yPos;
 				pt.H = ms.Height;
-				pt.W = ms.Width; 
+				pt.W = AdvanceUnitsPerInch > 0 ? this.MeasureString(pt.Text, pt.SI, g, out _, AdvanceUnitsPerInch).Width : ms.Width;
 				pt.Descent = descent;
 				pt.CanGrow = false;
 				_items.Add(pt);
@@ -545,7 +557,8 @@ namespace Majorsilence.Reporting.Rdl
 		
 			// A box that may not grow shows the lines that fit in it and no more, as plain text
 			// does (RenderPdf_Raw.MaxLines): its runs are drawn unclipped, so the lines past its
-			// bottom printed over whatever was below. The first line always shows. A line fits
+			// bottom printed over whatever was below. The first line always shows, with those of its
+			// runs that are smaller than the rest and so start lower. A line fits
 			// when its letters do, its ascent and descent: the space a line keeps below them
 			// belongs to the line after it. Asking a run's whole measured height dropped the last
 			// line of a box exactly four 13.5pt lines tall, which plain text prints.
@@ -553,12 +566,70 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				PageItem box = _items[0];
 				float firstLine = this.Y + padTop + 0.01f, bottom = this.Y + this.H - this.SI.PaddingBottom + 0.01f;
-				_items.RemoveAll(pi => pi != box && pi is PageText run && run.Y > firstLine && run.Y + LetterHeight(run) > bottom);
+				var first = new HashSet<PageItem>(_items.GetRange(0, _firstLineEnd));
+				_items.RemoveAll(pi => pi != box && pi is PageText run && !first.Contains(run)
+					&& run.Y > firstLine && run.Y + LetterHeight(run) > bottom);
 			}
+			if (this.NoWrap)
+				CutAtSides(g);
 
 			_TotalHeight = yPos;		// set the calculated height of the result
 			_StyleStack = null;
 			return;
+		}
+
+		// Cuts the lines of a box asked not to wrap at its sides, inside its padding, as those of
+		// plain text are (RenderPdf_Raw.AddText, bClipSides): a run past them is left out, and one
+		// that reaches past a side is given the part of the box it is in and cut there.
+		private void CutAtSides(Draw.Graphics g)
+		{
+			float left = _textLeft, right = _textLeft + _textWidth;
+			if (right <= left)
+				return;
+			const float hair = 0.01f;
+			for (int i = 1; i < _items.Count; i++)
+			{
+				if (_items[i] is not PageText run || string.IsNullOrEmpty(run.Text))
+					continue;
+				float end = run.X + run.W;
+				if (run.X >= right - hair || end <= left + hair)
+				{
+					_items.RemoveAt(i--);
+					continue;
+				}
+				bool pastLeft = run.X < left - hair, pastRight = end > right + hair;
+				if (pastLeft && pastRight && run.Text.Length > 1)
+				{
+					// Cut at one side only: the run is made two, at the first letter that ends in the box.
+					int at = 1;
+					float width;
+					while ((width = this.MeasureString(run.Text.Substring(0, at), run.SI, g, out _).Width) + run.X <= left + hair
+						&& at < run.Text.Length - 1)
+						at++;
+					var rest = (PageText) run.Clone();
+					rest.Text = run.Text.Substring(at);
+					rest.X = run.X + width;
+					rest.W = end - rest.X;
+					run.Text = run.Text.Substring(0, at);
+					run.W = width;
+					_items.Insert(i + 1, rest);
+					i--;		// each of the two is looked at again
+					continue;
+				}
+				if (!pastLeft && !pastRight)
+					continue;
+				if (pastLeft && run.Text.TrimEnd(' ') is { Length: > 0 } drawn && drawn.Length < run.Text.Length)
+				{	// it is drawn back from its end, where the space after it is not counted
+					end -= this.MeasureString(run.Text, run.SI, g, out _).Width - this.MeasureString(drawn, run.SI, g, out _).Width;
+					run.Text = drawn;
+				}
+				run.SI = (StyleInfo) run.SI.Clone();		// its other runs may share the style
+				run.SI.TextAlign = pastLeft ? TextAlignEnum.Right : TextAlignEnum.Left;
+				run.X = Math.Max(run.X, left);
+				run.W = Math.Min(end, right) - run.X;
+				run.NoClip = false;
+				run.NoWrap = run.ClipSides = true;
+			}
 		}
 
 		private void BuildAnchor(string token, StyleInfo oldsi, PageText model)
@@ -992,6 +1063,8 @@ namespace Majorsilence.Reporting.Rdl
 				}
 			if (align == TextAlignEnum.Justified && spreadIn != null)
 				SpreadLine(lineItems, spreadIn);
+			else if (StretchKerningUnits > 0)
+				PlaceParts(lineItems);
 			float shift = 0;
 			if (align == TextAlignEnum.Center || align == TextAlignEnum.Right)
 			{
@@ -1023,8 +1096,64 @@ namespace Majorsilence.Reporting.Rdl
 						pt.Y -= (maxDescent - pt.Descent);
 				}
 			}
+			if (_firstLineEnd == 0 && lineItems.Count > 0)
+				_firstLineEnd = _items.Count;
 			lineItems.Clear();
 		}
+
+		// Each run cut into the parts of it that are kerned and those that are not, each of them set
+		// where the width the ones before it are placed by ends (ReportDefn.StretchKerningUnits).
+		private void PlaceParts(List<PageItem> lineItems)
+		{
+			for (int i = 0; i < lineItems.Count; i++)
+			{
+				if (lineItems[i] is not PageText run || StretchFont(run) is not { } font)
+					continue;
+				string text = run.Text;
+				var parts = font.KerningStretches(text);
+				if (parts.Count == 1)
+					SetKerned(run, parts[0].Kerned);
+				if (parts.Count < 2)
+					continue;
+				int at = _items.LastIndexOf(run);
+				float x = run.X;
+				for (int p = 0; p < parts.Count; p++)
+				{
+					PageText part = p == 0 ? run : (PageText) run.Clone();
+					part.Text = text.Substring(parts[p].Start, parts[p].Length);
+					SetKerned(part, parts[p].Kerned);
+					part.X = x;
+					part.W = PartWidth(font, part.Text, part.SI, wholeAdvances: true);
+					x += part.W;
+					if (p == 0)
+						continue;
+					_items.Insert(++at, part);
+					lineItems.Insert(++i, part);
+				}
+			}
+		}
+
+		private static void SetKerned(PageText part, bool kerned)
+		{
+			if (part.SI.Unkerned != kerned)
+				return;
+			part.SI = (StyleInfo) part.SI.Clone();
+			part.SI.Unkerned = !kerned;
+		}
+
+		// The font a run is kerned by the stretch in; null where the report does not ask for that, or
+		// the font does not have all of its characters.
+		private Majorsilence.Pdf.TrueTypeFont StretchFont(PageText run)
+		{
+			if (StretchKerningUnits <= 0 || string.IsNullOrEmpty(run.Text))
+				return null;
+			var font = RenderPdf_Raw.DrawnFont(run.SI.FontFamily, run.SI.IsFontBold(), run.SI.FontStyle == FontStyleEnum.Italic);
+			return font != null && Style.HasEveryCharacter(font, run.Text) ? font : null;
+		}
+
+		private float PartWidth(Majorsilence.Pdf.TrueTypeFont font, string text, StyleInfo si, bool wholeAdvances) =>
+			si.Unkerned ? font.GetWidthPoint(text, si.FontSize, false, null, wholeAdvances ? StretchKerningUnits : 0)
+				: font.GetStretchWidthPoint(text, si.FontSize, StretchKerningUnits, wholeAdvances);
 
 		// A justified line spread to the full width, as plain text spreads every line of a
 		// justified paragraph but its last: each run is cut into its words, a word keeping the
@@ -1034,6 +1163,7 @@ namespace Majorsilence.Reporting.Rdl
 		private void SpreadLine(List<PageItem> lineItems, Draw.Graphics g)
 		{
 			var words = new List<(PageText word, int spacesBefore)>();
+			float placedRight = 0;	// where the line's text ends as it is placed (AdvanceUnitsPerInch)
 			bool anyWord = false;	// a word set before
 			int spaces = 0;			// and the spaces since it
 			for (int i = 0; i < lineItems.Count; i++)
@@ -1043,15 +1173,37 @@ namespace Majorsilence.Reporting.Rdl
 				string text = run.Text;
 				int at = _items.LastIndexOf(run);
 				int start = 0;
+				// The words of a run stand by its drawn width, whatever width it is placed by.
+				float drawn = AdvanceUnitsPerInch > 0 ? this.MeasureString(text, run.SI, g, out _).Width : run.W;
+				if (AdvanceUnitsPerInch > 0 && text.Trim().Length > 0)
+					placedRight = run.X + this.MeasureString(text.TrimEnd(), run.SI, g, out _, AdvanceUnitsPerInch).Width;
+				// Kerned by the stretch, a word is cut where its line stops or starts being kerned.
+				var font = StretchFont(run);
+				var parts = font?.KerningStretches(text);
+				int part = 0;
+				float runX = run.X, partX = run.X;	// partX: where the part starts
 				for (int k = 1; k <= text.Length; k++)
 				{
 					// a word starts after a space; spaces the run starts with go with its first word
-					if (k < text.Length && !(text[k] != ' ' && text[k - 1] == ' ' && text.AsSpan(start, k - start).Trim(' ').Length > 0))
+					bool partEnds = parts != null && k < text.Length && k == parts[part].Start + parts[part].Length;
+					if (k < text.Length && !partEnds && !(text[k] != ' ' && text[k - 1] == ' ' && text.AsSpan(start, k - start).Trim(' ').Length > 0))
 						continue;
 					PageText word = start == 0 ? run : (PageText) run.Clone();
 					// where the word starts, from the run's end, so the run's own spacing is kept
-					if (start > 0)
-						word.X = run.X + run.W - this.MeasureString(text.Substring(start), run.SI, g, out _).Width;
+					if (parts != null)
+					{
+						SetKerned(word, parts[part].Kerned);
+						string whole = text.Substring(parts[part].Start, parts[part].Length);
+						float width = PartWidth(font, whole, word.SI, false);
+						word.X = partX + width - PartWidth(font, whole.Substring(start - parts[part].Start), word.SI, false);
+						if (partEnds)
+						{
+							partX += width;
+							part++;
+						}
+					}
+					else if (start > 0)
+						word.X = runX + drawn - this.MeasureString(text.Substring(start), run.SI, g, out _).Width;
 					word.Text = text.Substring(start, k - start);
 					if (word != run)
 						_items.Insert(++at, word);
@@ -1078,6 +1230,19 @@ namespace Majorsilence.Reporting.Rdl
 			int gaps = 0;
 			for (int i = 0; i <= last; i++)
 				gaps += words[i].spacesBefore;
+			if (AdvanceUnitsPerInch > 0)
+			{	// what is left goes to the spaces in whole units
+				int spare = (int) Math.Round((_textLeft + _textWidth - _blockRight - placedRight) * AdvanceUnitsPerInch / 72.0);
+				if (gaps == 0 || spare <= 0)
+					return;
+				int before = 0;
+				foreach (var w in words)
+				{
+					before += w.spacesBefore;
+					w.word.X += RenderPdf_Raw.SpreadUnits(spare, gaps, Math.Min(before, gaps)) * 72f / AdvanceUnitsPerInch;
+				}
+				return;
+			}
 			PageText end = words[last].word;
 			float right = end.X + this.MeasureString(end.Text.TrimEnd(), end.SI, g, out _).Width;
 			float extra = gaps == 0 ? 0 : (_textLeft + _textWidth - _blockRight - right) / gaps;
@@ -1124,7 +1289,7 @@ namespace Majorsilence.Reporting.Rdl
 			return ht;
 		}
 
-		private System.Drawing.SizeF MeasureString(string s, StyleInfo si, Draw.Graphics g, out float descent)
+		private System.Drawing.SizeF MeasureString(string s, StyleInfo si, Draw.Graphics g, out float descent, int unitsPerInch = 0)
 		{
 			Draw.StringFormat drawFormat=null;
 			System.Drawing.SizeF ms = System.Drawing.SizeF.Empty;
@@ -1159,7 +1324,7 @@ namespace Majorsilence.Reporting.Rdl
 				var cached = cache.GetFont(key, si, g, CreateMeasureFont);
 				descent = cached.descent;
 
-				var sizeKey = (key.Item1, key.Item2, key.Item3, this.Kerning, this.UnkernedCharacters, s);
+				var sizeKey = (key.Item1, key.Item2, key.Item3, this.Kerning && !si.Unkerned, this.UnkernedCharacters, unitsPerInch, StretchKerningUnits, s);
 				if (cache.TryGetSize(sizeKey, out var known))
 					return known;
 
@@ -1171,7 +1336,8 @@ namespace Majorsilence.Reporting.Rdl
 				// library can give each glyph whole pixels, as it does on Linux: a 9pt Arial line
 				// measured 2% wide there, and lost its last word to the next line.
 				ms.Width = cached.drawn != null && Style.HasEveryCharacter(cached.drawn, s)
-					? cached.drawn.GetWidthPoint(s, si.FontSize, this.Kerning, this.UnkernedCharacters)
+					? StretchKerningUnits > 0 ? PartWidth(cached.drawn, s, si, unitsPerInch > 0)
+						: cached.drawn.GetWidthPoint(s, si.FontSize, this.Kerning, this.UnkernedCharacters, unitsPerInch)
 					: RSize.PointsFromPixels(g, run.Width);		// convert to points from pixels
 				cache.SetSize(sizeKey, ms);
 				return ms;
@@ -1232,8 +1398,8 @@ namespace Majorsilence.Reporting.Rdl
 			const int MaxKeptWordSizes = 50000;
 			readonly Dictionary<(string, float, Draw.FontStyle), (Draw.Font font, float descent, Majorsilence.Pdf.TrueTypeFont drawn)> _fonts =
 				new Dictionary<(string, float, Draw.FontStyle), (Draw.Font, float, Majorsilence.Pdf.TrueTypeFont)>();
-			readonly Dictionary<(string, float, Draw.FontStyle, bool, string, string), System.Drawing.SizeF> _sizes =
-				new Dictionary<(string, float, Draw.FontStyle, bool, string, string), System.Drawing.SizeF>();
+			readonly Dictionary<(string, float, Draw.FontStyle, bool, string, int, int, string), System.Drawing.SizeF> _sizes =
+				new Dictionary<(string, float, Draw.FontStyle, bool, string, int, int, string), System.Drawing.SizeF>();
 
 			public (Draw.Font font, float descent, Majorsilence.Pdf.TrueTypeFont drawn) GetFont((string, float, Draw.FontStyle) key, StyleInfo si, Draw.Graphics g,
 				Func<(string, float, Draw.FontStyle), StyleInfo, Draw.Graphics, (Draw.Font, float, Majorsilence.Pdf.TrueTypeFont)> create)
@@ -1246,13 +1412,13 @@ namespace Majorsilence.Reporting.Rdl
 				}
 			}
 
-			public bool TryGetSize((string, float, Draw.FontStyle, bool, string, string) key, out System.Drawing.SizeF size)
+			public bool TryGetSize((string, float, Draw.FontStyle, bool, string, int, int, string) key, out System.Drawing.SizeF size)
 			{
 				lock (this)
 					return _sizes.TryGetValue(key, out size);
 			}
 
-			public void SetSize((string, float, Draw.FontStyle, bool, string, string) key, System.Drawing.SizeF size)
+			public void SetSize((string, float, Draw.FontStyle, bool, string, int, int, string) key, System.Drawing.SizeF size)
 			{
 				lock (this)
 				{

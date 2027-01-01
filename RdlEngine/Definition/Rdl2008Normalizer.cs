@@ -1762,6 +1762,11 @@ namespace Majorsilence.Reporting.Rdl
             if (!string.IsNullOrEmpty (name))
                 matrix.SetAttribute ("Name", name);
 
+            // A 2005 Matrix always repeats its row headers on the pages across; a Tablix only when asked.
+            var repeatRowHeaders = doc.CreateElement ("RepeatRowHeaders", ns);
+            repeatRowHeaders.InnerText = FindChild (tablix, "RepeatRowHeaders")?.InnerText ?? "false";
+            matrix.AppendChild (repeatRowHeaders);
+
             foreach (var child in Children (tablix)) {
                 switch (child.LocalName) {
                     case "TablixBody":

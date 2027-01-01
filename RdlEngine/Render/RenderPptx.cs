@@ -73,8 +73,43 @@ namespace Majorsilence.Reporting.Rdl
             foreach (Page p in pgs)
             {
                 var slide = _package.AddSlide();
-                await ProcessItems(pgs, slide, p).ConfigureAwait(false);
+                if (HasClipAcross(p))
+                    await AddClippedPage(pgs, slide, p).ConfigureAwait(false);
+                else
+                    await ProcessItems(pgs, slide, p).ConfigureAwait(false);
             }
+        }
+
+        // DrawingML has no general clip for shapes, so a page with an item cut at the margins is
+        // drawn as one picture with the same page drawing PDF and TIFF use.
+        private static bool HasClipAcross(Page p)
+        {
+            foreach (PageItem pi in p)
+                if (p.ClipAcrossOf(pi) != null)
+                    return true;
+            return false;
+        }
+
+        private async Task AddClippedPage(Pages pgs, PptxSlide slide, Page p)
+        {
+            const float dpi = 144f;
+            int w = Math.Max(1, Convert.ToInt32(_report.ReportDefinition.PageWidth.Size / 2540F * dpi));
+            int h = Math.Max(1, Convert.ToInt32(_report.ReportDefinition.PageHeight.Size / 2540F * dpi));
+            using var skBitmap = new SkiaSharp.SKBitmap(w, h);
+            Majorsilence.Forms.Drawing.Image bm = skBitmap;
+            using (var g = Majorsilence.Forms.Drawing.Graphics.FromImage(bm))
+            {
+                g.PageUnit = Majorsilence.Forms.Drawing.GraphicsUnit.Pixel;
+                g.FillRectangle(Majorsilence.Forms.Drawing.Brushes.White, 0F, 0F, w, h);
+                await new RenderTif(_report, dpi).DrawPage(g, p).ConfigureAwait(false);
+            }
+            using var image = SkiaSharp.SKImage.FromBitmap(skBitmap);
+            using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+            if (data == null)
+                return;
+            AddPicture(slide, data.ToArray(), ImageFormat.Png, 0f, 0f,
+                _report.ReportDefinition.PageWidth.Points, _report.ReportDefinition.PageHeight.Points,
+                0, 0, null, null, "Clipped Page");
         }
 
         private async Task ProcessItems(Pages pgs, PptxSlide slide, IEnumerable items)

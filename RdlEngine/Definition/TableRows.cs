@@ -192,19 +192,30 @@ namespace Majorsilence.Reporting.Rdl
 						p = OwnerTable.RunPageNew(pgs, p);
                         await OwnerTable.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
 					}
-					await PlaceAtBottom(pgs, row, i, _Items.Count).ConfigureAwait(false);
-                    await t.RunPage(pgs, row).ConfigureAwait(false);
+                    await RunPageRow(pgs, row, i, _Items.Count).ConfigureAwait(false);
 				}
 			}
 			else
 			{	// all rows will fit on the page
 				for (int i = 0; i < _Items.Count; i++)
 				{
-					await PlaceAtBottom(pgs, row, i, _Items.Count).ConfigureAwait(false);
-                    await _Items[i].RunPage(pgs, row).ConfigureAwait(false);
+                    await RunPageRow(pgs, row, i, _Items.Count).ConfigureAwait(false);
 				}
 			}
 			return;
+		}
+
+		// Runs row i, at the foot of the page where it asks for that. A row that breaks the page
+		// before it goes to the foot of the page it starts, not of the one it leaves.
+		internal async Task RunPageRow(Pages pgs, Row row, int i, int end)
+		{
+			if (_Items[i].AtBottomOfPage != FootOfPage.No && await _Items[i].BreaksPage(pgs, row, true).ConfigureAwait(false))
+			{
+				await _Items[i].RunPage(pgs, row, () => PlaceAtBottom(pgs, row, i, end)).ConfigureAwait(false);
+				return;
+			}
+			await PlaceAtBottom(pgs, row, i, end).ConfigureAwait(false);
+			await _Items[i].RunPage(pgs, row).ConfigureAwait(false);
 		}
 
 		// A row that prints at the foot of the page (TableRow.AtBottomOfPage) is moved down, before
@@ -213,10 +224,24 @@ namespace Majorsilence.Reporting.Rdl
 		// one that breaks the page before it, or after one that breaks it after, print on a later
 		// page, so they are not counted: a grand total above a summary that starts a page of its
 		// own prints at the very foot of the page.
-		internal async Task PlaceAtBottom(Pages pgs, Row row, int i, int end)
+		// One that goes there alone (FootOfPage.Row) counts no row but itself, and one that goes
+		// there only with all the rows after it (FootOfPage.RowsThatFit) stays where it is when they
+		// do not all fit below it or one of them breaks the page. Either, where it does not
+		// print, moves nothing.
+		private async Task PlaceAtBottom(Pages pgs, Row row, int i, int end)
 		{
-			if (!_Items[i].AtBottomOfPage)
+			FootOfPage foot = _Items[i].AtBottomOfPage;
+			if (foot == FootOfPage.No)
 				return;
+			if (foot != FootOfPage.WithRowsAfter && await _Items[i].HeightOfRow(pgs, row).ConfigureAwait(false) <= 0)
+				return;
+			if (foot == FootOfPage.Row)
+				end = i + 1;
+			else if (foot == FootOfPage.RowsThatFit && await BreaksPageBetween(pgs, row, i, end).ConfigureAwait(false))
+			{
+				await _Items[i].HeightOfRow(pgs, row).ConfigureAwait(false);	// the height this row is drawn at
+				return;
+			}
 			float height = 0;
 			for (int j = i; j < end; j++)
 			{
@@ -231,6 +256,21 @@ namespace Majorsilence.Reporting.Rdl
 			float top = pgs.BottomOfPage - height;
 			if (p.YOffset < top)
 				p.YOffset = top;
+		}
+
+		// Whether a page break falls between two of the rows from first up to end that print.
+		private async Task<bool> BreaksPageBetween(Pages pgs, Row row, int first, int end)
+		{
+			bool ended = false;		// a row above ends the page: the next that prints is on another
+			for (int j = first; j < end; j++)
+			{
+				if (await _Items[j].HeightOfRow(pgs, row).ConfigureAwait(false) <= 0)
+					continue;
+				if (ended || j > first && await _Items[j].BreaksPage(pgs, row, true).ConfigureAwait(false))
+					return true;
+				ended = await _Items[j].BreaksPage(pgs, row, false).ConfigureAwait(false);
+			}
+			return false;
 		}
 
 		// The last row that a cell starting in row i spans; with overlapping, also the last that a

@@ -125,6 +125,147 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task AFailingReportVariable_DoesNotCacheErrorSentinel()
+        {
+            var texts = await Texts(Report(
+                share: "ok",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable></Variables>",
+                bodyExtras: $@"{Tb("BadValue", "=Variables!Bad.Value", "<Top>2in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")}
+                    {Tb("Shown", "SHOWN", "<Visibility><Hidden>=IsNothing(Variables!Bad.Value)</Hidden></Visibility><Top>3in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")}"));
+
+            Assert.That(texts, Does.Contain("#Error"));
+            Assert.That(texts, Does.Not.Contain("SHOWN"));
+        }
+
+        [Test]
+        public async Task AFailingReportVariable_ReadFirstByHidden_StillErrorsInValue()
+        {
+            var texts = await Texts(Report(
+                share: "ok",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable></Variables>",
+                bodyExtras: Tb("BadValue", "=Variables!Bad.Value",
+                    "<Visibility><Hidden>=Not IsNothing(Variables!Bad.Value)</Hidden></Visibility><Top>2in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")));
+
+            Assert.That(texts, Does.Contain("#Error"));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task NestedVariableFailure_UsesOrdinaryFallbackButDirectTextboxErrors(bool aReadsFirst)
+        {
+            string directTop = aReadsFirst ? "4in" : "1in";
+            string direct = Tb("Direct", "DIRECT", $"<Visibility><Hidden>=IsNothing(Variables!Bad.Value)</Hidden></Visibility><Top>{directTop}</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>");
+            string dependent = Tb("Dependent", "DEPENDENT", "<Visibility><Hidden>=Variables!A.Value</Hidden></Visibility><Top>5in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>");
+            string aValue = Tb("AValue", "=Variables!A.Value", "<Top>2in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>");
+            string badValue = Tb("BadValue", "=Variables!Bad.Value", "<Top>3in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>");
+            string body = aReadsFirst ? aValue + direct + dependent + badValue : direct + aValue + dependent + badValue;
+            var texts = await Texts(Report(
+                share: "ok",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable><Variable Name=""A""><Value>=IsNothing(Variables!Bad.Value)</Value></Variable></Variables>",
+                bodyExtras: body));
+
+            Assert.That(texts, Does.Contain("True"));
+            Assert.That(texts, Does.Contain("#Error"));
+            Assert.That(texts, Does.Not.Contain("DIRECT"));
+            Assert.That(texts, Does.Not.Contain("DEPENDENT"));
+        }
+
+        [Test]
+        public async Task AStringConsumerOfAFailedVariable_PrintsError()
+        {
+            var texts = await Texts(Report(
+                share: "ok",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable></Variables>",
+                bodyExtras: Tb("Concat", "=\"prefix\" &amp; Variables!Bad.Value", "<Top>2in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")));
+
+            Assert.That(texts, Does.Contain("#Error"));
+            Assert.That(texts, Does.Not.Contain("prefixSystem.Object"));
+        }
+
+        [Test]
+        public async Task ACStrConsumerOfAFailedVariable_PrintsError()
+        {
+            var texts = await Texts(Report(
+                share: "ok",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable></Variables>",
+                bodyExtras: Tb("CStrValue", "=CStr(Variables!Bad.Value)", "<Top>2in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")));
+
+            Assert.That(texts, Does.Contain("#Error"));
+            Assert.That(texts, Does.Not.Contain("System.Object"));
+        }
+
+        [Test]
+        public async Task GroupVariableNullConsumer_UsesOrdinaryFallbackForFailedReportVariable()
+        {
+            var texts = await Texts(Report(
+                share: "=Variables!A.Value",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable></Variables>",
+                groupExtras: @"<Variables><Variable Name=""A""><Value>=IsNothing(Variables!Bad.Value)</Value></Variable></Variables>"));
+
+            Assert.That(texts, Does.Contain("True"));
+        }
+
+        [Test]
+        public async Task GroupVariableFailureForwarder_StillPrintsError()
+        {
+            var texts = await Texts(Report(
+                share: "=Variables!G.Value",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable></Variables>",
+                groupExtras: @"<Variables><Variable Name=""G""><Value>=Variables!Bad.Value</Value></Variable></Variables>"));
+
+            Assert.That(texts, Does.Contain("#Error"));
+        }
+
+        [Test]
+        public async Task ReportVariable_HandledFailureCanStillReturnNothing()
+        {
+            var texts = await Texts(Report(
+                share: "=Variables!A.Value",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable><Variable Name=""A""><Value>=IIf(IsNothing(Variables!Bad.Value), Nothing, 1)</Value></Variable></Variables>"));
+
+            Assert.That(texts, Does.Not.Contain("#Error"));
+        }
+
+        [Test]
+        public async Task GroupVariableDirectConversionFailure_PrintsError()
+        {
+            var texts = await Texts(Report(
+                share: "=CStr(Variables!G.Value)",
+                groupExtras: @"<Variables><Variable Name=""G""><Value>=CInt(""bad"")</Value></Variable></Variables>"));
+
+            Assert.That(texts, Does.Contain("#Error"));
+            Assert.That(texts, Does.Not.Contain("System.Object"));
+        }
+
+        [Test]
+        public async Task TextFunctionsOfFailedNestedVariable_TreatItAsEmpty()
+        {
+            var texts = await Texts(Report(
+                share: "ok",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CInt(""bad"")</Value></Variable><Variable Name=""LenVar""><Value>=Len(Variables!Bad.Value)</Value></Variable><Variable Name=""FmtVar""><Value>=Format(Variables!Bad.Value, ""0"")</Value></Variable></Variables>",
+                bodyExtras: Tb("Len", "=Variables!LenVar.Value", "<Top>2in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>") +
+                    Tb("Fmt", "=Variables!FmtVar.Value", "<Top>3in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")));
+
+            Assert.That(texts, Does.Contain("0"));
+            Assert.That(texts, Does.Not.Contain("13"));
+            Assert.That(texts, Does.Not.Contain("System.Object"));
+        }
+
+        [Test]
+        public async Task AFailedVariableInNot_HiddenStillHidesAndValueStillErrors()
+        {
+            var texts = await Texts(Report(
+                share: "ok",
+                reportExtras: @"<Variables><Variable Name=""Bad""><Value>=CBool(""bad"")</Value></Variable><Variable Name=""A""><Value>=Not Variables!Bad.Value</Value></Variable></Variables>",
+                bodyExtras: Tb("HiddenBox", "VISIBLE", "<Visibility><Hidden>=Variables!A.Value</Hidden></Visibility><Top>2in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>") +
+                    Tb("Err", "=Variables!Bad.Value + 1", "<Top>3in</Top><Left>0in</Left><Height>0.25in</Height><Width>2in</Width>")));
+
+            Assert.That(texts, Does.Not.Contain("VISIBLE"));
+            Assert.That(texts, Does.Contain("#Error"));
+            Assert.That(texts, Does.Not.Contain("NaN"));
+        }
+
+        [Test]
         public async Task AnUnknownVariable_IsAnError()
         {
             using var report = await Parse(Report(share: "=Variables!Missing.Value"));

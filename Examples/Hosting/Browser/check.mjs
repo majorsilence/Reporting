@@ -92,6 +92,41 @@ await check("BROWSER-VIEWER-CHECK", join(dirname(fileURLToPath(import.meta.url))
             await until("the opened report", async () => /Opened from a file/.test((await exported("html")).toString()));
         });
 
+        await step("barcodes and gauges", async () => {
+            const kinds = {
+                "QR Code": { QrCode: "hello" }, "QRCode": { QrCode: "hello" }, "AztecCode": { AztecCode: "hello" }, "Pdf417": { Code: "hello" },
+                "BarCode39": { Code: "HELLO" }, "BarCode128": { Code: "hello" }, "BarCodeEAN8": { Code: "1234567" }, "ITF-14": { ITF14: "12345678901231" },
+                "BarCode EAN-13": { NumberSystem: "00", ManufacturerCode: "12345", ProductCode: "12345" }, "BarCode Bookland": { ISBN: "0-15-602732-1" },
+                "Gauge Radial": { Value: "50" }, "Gauge Linear": { Value: "50" },
+            };
+            // In rows of four, each in a square of 1.5 inches, below a red one that shows where an inch is on the screen.
+            const items = Object.entries(kinds).map(([type, properties], i) => `<CustomReportItem Name="C${i}"><Type>${type}</Type>
+                <Top>${0.6 + Math.floor(i / 4) * 1.5}in</Top><Left>${i % 4 * 1.5}in</Left><Width>1.4in</Width><Height>1.4in</Height><CustomProperties>${
+                Object.entries(properties).map(([name, value]) => `<CustomProperty><Name>${name}</Name><Value>${value}</Value></CustomProperty>`).join("")
+                }</CustomProperties></CustomReportItem>`).join("");
+            const file = join(profile, "opened.rdl");
+            writeFileSync(file, `<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"><Width>6in</Width><Body><Height>5.2in</Height><ReportItems>
+                <Rectangle Name="Inch"><Top>0in</Top><Left>0in</Left><Width>1in</Width><Height>.5in</Height><Style><BackgroundColor>Red</BackgroundColor></Style></Rectangle>${items}</ReportItems></Body></Report>`);
+            await click("Viewer.Open");
+            await page.chooseFile(file);
+            const ink = await until("the red square", () => page.look(`let left = width, right = 0, top = height;
+                const at = (x, y) => (y * width + x) * 4;
+                for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+                    const i = at(x, y);
+                    if (pixels[i] > 250 && pixels[i + 1] < 5 && pixels[i + 2] < 5) { left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); }
+                }
+                const inch = right - left + 1;
+                if (inch < 20) return null;
+                return Array.from({ length: ${Object.keys(kinds).length} }, (_, n) => {
+                    let ink = 0;
+                    const x0 = Math.round(left + n % 4 * 1.5 * inch), y0 = Math.round(top + (0.6 + Math.floor(n / 4) * 1.5) * inch);
+                    for (let y = y0; y < Math.min(height, y0 + 1.4 * inch); y++) for (let x = x0; x < x0 + 1.4 * inch; x++) if (Math.min(...pixels.subarray(at(x, y), at(x, y) + 3)) < 128) ink++;
+                    return ink / (inch * inch);
+                });`));
+            const missing = Object.keys(kinds).filter((_, i) => ink[i] < 0.02);
+            expect(missing.length === 0, `not drawn: ${missing.join(", ")}`);
+        });
+
         await step("report with a parameter", async () => {
             shown = null;
             await send("Page.navigate", { url: url + "?sample=parameters" });

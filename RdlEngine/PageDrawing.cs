@@ -87,11 +87,26 @@ namespace fyiReporting.RdlPrint
         }
 
         // render all the objects in a page (or any composite object
-        private void ProcessPage(Graphics g, IEnumerable p, RectangleF clipRect, bool bHitList)
+        private void ProcessPage(Graphics g, IEnumerable p, RectangleF clipRect, bool bHitList, bool insideClip = false)
         {
             // TODO: (Peter) Support can grow and can shrink
             foreach (PageItem pi in p)
             {
+                if (!insideClip && pi.Page != null && pi.Page.TryGetClipAcross(pi, out float clipX, out float clipWidth))
+                {
+                    var state = g.Save();
+                    g.IntersectClip(new RectangleF(PixelsX(clipX + _left - _hScroll), PixelsY(_top - _vScroll),
+                        PixelsX(clipWidth), PixelsY(_pgs.PageHeight)));
+                    try
+                    {
+                        ProcessPage(g, new[] { pi }, clipRect, bHitList, true);
+                    }
+                    finally
+                    {
+                        g.Restore(state);
+                    }
+                    continue;
+                }
                 //if (pi is PageTextHtml)
                 //{	// PageTextHtml is actually a composite object (just like a page)
                 //    if (SelectTool && bHitList)
