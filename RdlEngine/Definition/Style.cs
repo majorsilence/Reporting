@@ -771,7 +771,7 @@ namespace Majorsilence.Reporting.Rdl
 				m.OneLineNoWrap = g.MeasureString("Xg", m.Font, int.MaxValue, m.NoWrap).Height;
 				m.OneLineG = g;
 			}
-			return WrappedHeight(g, m.Font, m.DrawnFont, s, wrapPoints, m.LineHeight, m.OneLineWrap, Kerned(rpt), Unkerned(rpt));
+			return WrappedHeight(g, m.Font, m.DrawnFont, s, wrapPoints, m.LineHeight, m.OneLineWrap, Kerned(rpt), Unkerned(rpt), StretchUnits(rpt));
 		}
 
 		/// <summary>
@@ -791,7 +791,7 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				var drawnFont = RenderPdf_Raw.DrawnFont(await EvalFontFamily(rpt, r).ConfigureAwait(false), drawFont.Bold, drawFont.Italic);
 				return WrappedHeight(g, drawFont, drawnFont, s, wrapPoints, await EvalLineHeight(rpt, r).ConfigureAwait(false),
-					g.MeasureString("Xg", drawFont, int.MaxValue, drawFormat).Height, Kerned(rpt), Unkerned(rpt));
+					g.MeasureString("Xg", drawFont, int.MaxValue, drawFormat).Height, Kerned(rpt), Unkerned(rpt), StretchUnits(rpt));
 			}
 		}
 
@@ -804,7 +804,7 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				drawFormat.Alignment = Draw2.StringAlignment.Near;
 				return WrappedHeight(g, drawFont, RenderPdf_Raw.DrawnFont("Arial", false, false), s, wrapPoints, 0,
-					g.MeasureString("Xg", drawFont, int.MaxValue, drawFormat).Height, Kerned(rpt), Unkerned(rpt));
+					g.MeasureString("Xg", drawFont, int.MaxValue, drawFormat).Height, Kerned(rpt), Unkerned(rpt), StretchUnits(rpt));
 			}
 		}
 
@@ -819,12 +819,13 @@ namespace Majorsilence.Reporting.Rdl
 		// has its lines measured kerned, as the PDF draws them, but for the pairs it leaves unkerned
 		// (ReportDefn.UnkernedCharacters).
 		private static float WrappedHeight(Draw2.Graphics g, Draw2.Font font, Majorsilence.Pdf.TrueTypeFont drawnFont, string s,
-			float wrapPoints, float lineHeight, float oneLinePx, bool kerning, string unkerned)
+			float wrapPoints, float lineHeight, float oneLinePx, bool kerning, string unkerned, int stretchUnits)
 		{
 			float pointsPerPixel = 72f / g.DpiX;
 			float size = font.SizeInPoints;
 			Func<string, float> width = drawnFont != null && HasEveryCharacter(drawnFont, s)
-				? line => drawnFont.GetWidthPoint(line, size, kerning, unkerned)
+				? line => stretchUnits > 0 ? drawnFont.GetStretchWidthPoint(line, size, stretchUnits, false)
+					: drawnFont.GetWidthPoint(line, size, kerning, unkerned)
 				: line => g.MeasureRunWidth(line, font) * pointsPerPixel;
 			int lines = TextWrap.LineCount(s, Math.Max(wrapPoints, 1), width);
 			// With a line height the box is its lines at that height, to the point: taken up to a whole
@@ -838,6 +839,8 @@ namespace Majorsilence.Reporting.Rdl
 		private static bool Kerned(Report rpt) => rpt?.ReportDefinition?.Kerning ?? false;
 
 		private static string Unkerned(Report rpt) => rpt?.ReportDefinition?.UnkernedCharacters;
+
+		private static int StretchUnits(Report rpt) => rpt?.ReportDefinition?.StretchKerningUnits ?? 0;
 
 		internal static bool HasEveryCharacter(Majorsilence.Pdf.TrueTypeFont font, string s)
 		{
@@ -1462,10 +1465,10 @@ namespace Majorsilence.Reporting.Rdl
 				case TypeCode.Single when o is float single:
 					return UnsignedZero(single.ToString(format, ci), float.IsNegative(single), format, ci);
 				case TypeCode.Double when o is double dbl:
-					return UnsignedZero(dbl.ToString(format, ci), double.IsNegative(dbl), format, ci);
+					return FormatDouble(dbl, format, ci);
 				default:
 					if (o is double d)
-						return UnsignedZero(d.ToString(format, ci), double.IsNegative(d), format, ci);
+						return FormatDouble(d, format, ci);
 					if (o is float f)
 						return UnsignedZero(f.ToString(format, ci), float.IsNegative(f), format, ci);
 					return (o is IFormattable fmt)
@@ -1475,6 +1478,59 @@ namespace Majorsilence.Reporting.Rdl
 		}
 
 		private static readonly char[] Digits = "0123456789".ToCharArray();
+
+		// .NET Framework and Reporting Services round a double's halves away from zero, while
+		// modern .NET's double formatting rounds to even. Formatting through decimal for the
+		// numeric formats (and custom numeric formats) keeps the Reports Services result.
+		internal static string FormatDouble(double value, string format, CultureInfo ci)
+		{
+			if (UseDecimalRounding(format, value))
+			{
+					try
+					{
+						decimal dec = Convert.ToDecimal(value);
+						if ((double)dec == value)
+							return UnsignedZero(dec.ToString(format, ci), double.IsNegative(value), format, ci);
+					}
+					catch (OverflowException)
+					{
+					}
+			}
+			return UnsignedZero(value.ToString(format, ci), double.IsNegative(value), format, ci);
+		}
+
+		private static bool UseDecimalRounding(string format, double value)
+		{
+			if (string.IsNullOrEmpty(format) || double.IsNaN(value) || double.IsInfinity(value))
+				return false;
+			string trimmed = format.Trim();
+			if (trimmed.Length == 0)
+				return false;
+			char spec = char.ToUpperInvariant(trimmed[0]);
+			switch (spec)
+			{
+				case 'E':
+				case 'G':
+				case 'R':
+				case 'X':
+				case 'B':
+				case 'D':
+					return false;
+				case 'N':
+				case 'F':
+				case 'C':
+				case 'P':
+					if (trimmed.Length > 1 && int.TryParse(trimmed.Substring(1), out int precision) && precision > 15)
+						return false;
+					return true;
+				default:
+					int placeholders = 0;
+					foreach (char c in trimmed)
+						if (c == '0' || c == '#')
+							placeholders++;
+					return placeholders <= 15;
+			}
+		}
 
 		// A negative double that is zero at the format's precision (-0.0, or a remainder like -1E-13)
 		// keeps its minus sign in .NET ("-0.00", "-$0.00"); it prints as the format's zero, as Excel and

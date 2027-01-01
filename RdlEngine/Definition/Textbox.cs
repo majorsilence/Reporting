@@ -55,7 +55,8 @@ namespace Majorsilence.Reporting.Rdl
 		List<Visibility> _ToggleTargets;	// the Visibility of every item naming this textbox as its ToggleItem
 		Expression[] _ToggleScope;	// the group expressions telling one instance of this textbox from another
 		bool _ToggleScopeByRow;	//   and when the instances are rows rather than groups
-		bool _NoWrap;		// a box that may not grow prints each line whole, unwrapped; see NoWrapOf
+		bool _PlacedByStretch;	// each kerned or unkerned part of a line is placed on its own; see where it is read
+		bool _NoWrap;		// a box that may not grow prints each line whole, unwrapped; see IsAsked
 		float _TabStopPoints = TabStopPoints;	// how far apart the tab stops are; see TabStopIntervalOf
 		bool _TotalPagesLater;	// a body box reading Globals!TotalPages: run again once the page count is known
 		float? _WrapInsetPoints;	// how much narrower its lines break than they are drawn; see WrapInsetPoints
@@ -115,7 +116,12 @@ namespace Majorsilence.Reporting.Rdl
 				}
 			}
 			
-			_NoWrap = NoWrapOf(Custom);
+			_NoWrap = IsAsked(Custom, "NoWrap");
+			// <Custom><PlacedByStretch>true</PlacedByStretch></Custom>, in a report that kerns by the
+			// stretch, starts each kerned and each unkerned part of a line where the units of the ones
+			// before it end. A box that does not ask has that only where its value runs to a second line:
+			// a value of one line is drawn in one piece, at its font's own advances.
+			_PlacedByStretch = OwnerReport.StretchKerningUnits > 0 && IsAsked(Custom, "PlacedByStretch");
 			_TabStopPoints = TabStopIntervalOf(r, Custom);
 			ReadLineBreaks(r);
 
@@ -135,17 +141,18 @@ namespace Majorsilence.Reporting.Rdl
 			}
 		}
 
+		// Whether the box sets the option of that name to true.
 		// <Custom><NoWrap>true</NoWrap></Custom> asks that a box that may not grow print its value
 		// without wrapping it: each line - the value splits only at its own line breaks - is drawn
 		// whole on one line and cut at the box's sides, and lines below the box's height are cut
 		// as before, so a one line box shows the first line. A box that may grow wraps as usual.
-		private static bool NoWrapOf(Custom custom)
+		private static bool IsAsked(Custom custom, string option)
 		{
 			if (custom == null)
 				return false;
 			foreach (XmlNode xNode in custom.CustomXmlNode.ChildNodes)
 			{
-				if (xNode.Name == "NoWrap")
+				if (xNode.Name == option)
 					return string.Equals(xNode.InnerText.Trim(), "true", StringComparison.OrdinalIgnoreCase);
 			}
 			return false;
@@ -229,11 +236,14 @@ namespace Majorsilence.Reporting.Rdl
 		// What html text needs of its box to be laid out, wherever it is measured or drawn.
 		private void PrepareHtml(PageTextHtml pth)
 		{
+			pth.NoWrap = _NoWrap && !this.CanGrow;
 			pth.WrapInset = WrapInsetPoints;	// measured breaking where it is drawn breaking
 			pth.TabStopInterval = _TabStopPoints;
 			pth.LineBreaks = _HtmlLineBreaks;
 			pth.Kerning = OwnerReport.Kerning;
 			pth.UnkernedCharacters = OwnerReport.UnkernedCharacters;
+			pth.AdvanceUnitsPerInch = OwnerReport.AdvanceUnitsPerInch;
+			pth.StretchKerningUnits = OwnerReport.StretchKerningUnits;
 		}
 
 		// Wide enough that a text BreakLines has broken is never broken again.
@@ -396,6 +406,11 @@ namespace Majorsilence.Reporting.Rdl
 			else
 				pt = new PageText(drawn);
             await SetPagePositionAndStyle(r, pt, row).ConfigureAwait(false);
+			if (_PlacedByStretch && !html)
+			{
+				pt.SI = (StyleInfo) pt.SI.Clone();		// the style may be shared with other items
+				pt.SI.PlacedByStretch = true;
+			}
 			if (_LinesDrop != 0 && !html && drawn != null && drawn.TrimEnd('\n').IndexOf('\n') >= 0)
 			{
 				pt.SI = (StyleInfo) pt.SI.Clone();		// the style may be shared with other items
@@ -993,6 +1008,13 @@ namespace Majorsilence.Reporting.Rdl
 
 		// The value of the textbox for a row. The last row's value is kept (in the report's run state, not in this
 		// definition: a definition may be shared by reports running at the same time) because one row asks several times.
+		private object ErrorText(object value)
+		{
+			if (!ReferenceEquals(value, Expression.ErrorValue))
+				return value;
+			return OwnerReport.ExpressionErrorText ? "#Error" : null;
+		}
+
 		internal bool TryEvaluate(Report rpt, Row r, out object value)
 		{
 			if (rpt == null)
@@ -1008,8 +1030,9 @@ namespace Majorsilence.Reporting.Rdl
 				return true;
 			}
 
-			if (_Value.TryEvaluate(rpt, r, out value))
+			if (_Value.TryEvaluateForTextbox(rpt, r, out value))
 			{
+				value = ErrorText(value);
 				tbr.LastRow = r;
 				tbr.LastValue = value;
 				return true;
@@ -1020,13 +1043,13 @@ namespace Majorsilence.Reporting.Rdl
 		private async Task<object> EvaluateAsync(Report rpt, Row r)
 		{
 			if (rpt == null)
-				return await _Value.Evaluate(rpt, r).ConfigureAwait(false);
+				return ErrorText(await _Value.EvaluateForTextbox(rpt, r).ConfigureAwait(false));
 
 			TextboxRuntime tbr = TextboxRuntime.GetTextboxRuntime(rpt, this);
 			if (r != null && tbr.LastRow == r)
 				return tbr.LastValue;
 
-			object value = await _Value.Evaluate(rpt, r).ConfigureAwait(false);
+			object value = ErrorText(await _Value.EvaluateForTextbox(rpt, r).ConfigureAwait(false));
 			tbr.LastRow = r;
 			tbr.LastValue = value;
 			return value;

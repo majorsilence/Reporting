@@ -15,11 +15,13 @@ namespace Majorsilence.Reporting.Rdl
 		GroupEntry _GroupEntry;		//   like level; 
 		Rows _R;			// Owner of row collection
 		object[] _Data;		// Row of data
+		bool[] _DataPresent;	// Whether each column was supplied in the data (null is a value)
 	
 		internal Row(Rows r, Row rd)			// Constructor that uses existing Row data
 		{
 			_R = r;
 			_Data = rd.Data;
+			_DataPresent = rd._DataPresent;
 			_Level = rd.Level;
 		}
 
@@ -27,7 +29,21 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			_R = r;
 			_Data = new object[columnCount];
+			_DataPresent = new bool[columnCount];
 			_Level=0;
+		}
+
+		internal bool IsColumnPresent(int columnNumber)
+		{
+			if (columnNumber < 0 || _DataPresent == null || columnNumber >= _DataPresent.Length)
+				return false;
+			return _DataPresent[columnNumber];
+		}
+
+		internal void SetColumnPresent(int columnNumber)
+		{
+			if (columnNumber >= 0 && _DataPresent != null && columnNumber < _DataPresent.Length)
+				_DataPresent[columnNumber] = true;
 		}
 
 		internal object[] Data

@@ -152,7 +152,10 @@ namespace Majorsilence.Reporting.Rdl
 			// A query that returns no row, or a null in its first row, gives no value
 			if (result == null || result.Length == 0 || result[0] is null or DBNull)
 				return null;
-			rtv = ConvertToDataType(result[0]);
+			object v = result[0];
+			if (v == null || v is DBNull)
+				return null;
+			rtv = ConvertToDataType(v);
 			if (rpt != null)
 				rpt.Cache.Add(this, RuntimeValueKey, rtv);
 
@@ -355,13 +358,8 @@ namespace Majorsilence.Reporting.Rdl
 
 		private object ConvertStringToNumber(string newv)
 		{
-			// remove any commas, currency symbols (internationalized)
-			NumberFormatInfo nfi = NumberFormatInfo.CurrentInfo;
-			if(!String.IsNullOrEmpty(nfi.NumberGroupSeparator))
-				newv = newv.Replace(nfi.NumberGroupSeparator, "");
-			if (!String.IsNullOrEmpty(nfi.CurrencySymbol))
-				newv = newv.Replace(nfi.CurrencySymbol, "");
-			return newv;
+			// remove parentheses, commas and currency symbols (internationalized)
+			return NumericText.RemoveFormatting(newv, NumberFormatInfo.CurrentInfo);
 		}
 
 		internal TypeCode dt

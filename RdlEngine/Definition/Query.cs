@@ -303,6 +303,7 @@ namespace Majorsilence.Reporting.Rdl
                     for (int ci = 0; ci < fromQuery.Count; ci++)
                     {
                         or.Data[fromQuery[ci].Field] = dr.GetValue(fromQuery[ci].Column);
+                        or.SetColumnPresent(fromQuery[ci].Field);
                     }
 
                     // Apply the filters
@@ -380,6 +381,7 @@ namespace Majorsilence.Reporting.Rdl
                     {
                         continue;			// Extraneous data is ignored
                     }
+                    or.SetColumnPresent(fld.ColumnNumber);
                     TypeCode tc = fld.qColumn != null ? fld.qColumn.colType : fld.Type;
 
                     if (xNodeColumn.InnerText == null || xNodeColumn.InnerText.Length == 0)
@@ -478,6 +480,7 @@ namespace Majorsilence.Reporting.Rdl
                             if (dic.Contains(fld.Name.Nm))
                             {
                                 or.Data[fld.ColumnNumber] = dic[fld.Name.Nm];
+                                or.SetColumnPresent(fld.ColumnNumber);
                             }
                         }
                     }
@@ -497,6 +500,7 @@ namespace Majorsilence.Reporting.Rdl
                             if (!inum.MoveNext())
                                 break;
                             or.Data[fld.ColumnNumber] = inum.Current;
+                            or.SetColumnPresent(fld.ColumnNumber);
                         }
                     }
                 }
@@ -508,10 +512,16 @@ namespace Majorsilence.Reporting.Rdl
                         if (mappedType != null)
                         {
                             if (TryReadMember(mappedType, fld.Name.Nm, dt, out object value))
+                            {
                                 or.Data[fld.ColumnNumber] = value;
+                                or.SetColumnPresent(fld.ColumnNumber);
+                            }
                         }
                         else if (TryReadMemberOfRuntimeType(dt, fld.Name.Nm, out object value2))
+                        {
                             or.Data[fld.ColumnNumber] = value2;
+                            or.SetColumnPresent(fld.ColumnNumber);
+                        }
                     }
                 }
 
@@ -525,6 +535,15 @@ namespace Majorsilence.Reporting.Rdl
             ar.TrimExcess();        // free up any extraneous space; can be sizeable for large # rows
 
             SetMyUserData(rpt, rows);
+        }
+
+        private void FallBackToPosition(Report rpt, IDataReader dr, Field fld, int[] ordinals)
+        {
+            // Earlier releases copied the reader's columns by position, so a host reader whose
+            // column names differ from DataField still supplied the right values. Keep that.
+            if (fld.ColumnNumber < dr.FieldCount)
+                ordinals[fld.ColumnNumber] = fld.ColumnNumber;
+            rpt.rl.LogError(4, "DataField '" + fld.DataField + "' not returned by query of DataSet '" + DataSetName + "'.");
         }
 
         internal async Task SetData(Report rpt, IDataReader dr, Fields flds, Filters f)
@@ -543,14 +562,46 @@ namespace Majorsilence.Reporting.Rdl
             int maxRows = _RowLimit > 0 ? _RowLimit : int.MaxValue;
             
             var asyncReader = dr as IAsyncDataReader;
+            int fieldCount = flds?.Items.Count ?? 0;
+            var ordinals = new int[flds?.Items.Count ?? 0];
+            if (flds != null)
+            {
+                for (int i = 0; i < ordinals.Length; i++)
+                    ordinals[i] = -1;
+                foreach (Field fld in flds.Items.Values)
+                {
+                    if (fld.Value != null || fld.DataField == null || fld.ColumnNumber < 0 || fld.ColumnNumber >= ordinals.Length)
+                        continue;
+                    try { ordinals[fld.ColumnNumber] = dr.GetOrdinal(fld.DataField); }
+                    catch (IndexOutOfRangeException) { FallBackToPosition(rpt, dr, fld, ordinals); }
+                    catch (ArgumentException) { FallBackToPosition(rpt, dr, fld, ordinals); }
+                }
+            }
             while (asyncReader != null ? await asyncReader.ReadAsync().ConfigureAwait(false) : dr.Read())
             {
-                Row or = new Row(rows, dr.FieldCount);
-                dr.GetValues(or.Data);
-                // Filtered when the report gets its data (FilterUserData)
-                or.RowNumber = rowCount;
-                rowCount++;
-                ar.Add(or);
+                if (fieldCount > 0)
+                {
+                    Row or = new Row(rows, fieldCount);
+                    for (int i = 0; i < ordinals.Length; i++)
+                        if (ordinals[i] >= 0)
+                        {
+                            or.Data[i] = dr.GetValue(ordinals[i]);
+                            or.SetColumnPresent(i);
+                        }
+                    or.RowNumber = rowCount;
+                    rowCount++;
+                    ar.Add(or);
+                }
+                else
+                {
+                    Row or = new Row(rows, dr.FieldCount);
+                    dr.GetValues(or.Data);
+                    for (int i = 0; i < dr.FieldCount; i++)
+                        or.SetColumnPresent(i);
+                    or.RowNumber = rowCount;
+                    rowCount++;
+                    ar.Add(or);
+                }
                 if (--maxRows <= 0)             // don't retrieve more than max
                     break;
             }
@@ -600,6 +651,7 @@ namespace Majorsilence.Reporting.Rdl
                         continue;
                     if (!dt.Columns.Contains(fld.DataField))
                         continue;
+                    or.SetColumnPresent(fld.ColumnNumber);
                     or.Data[fld.ColumnNumber] = dr[fld.DataField];
                 }
                 // Filtered when the report gets its data (FilterUserData)
@@ -648,6 +700,7 @@ namespace Majorsilence.Reporting.Rdl
                     Field fld = (Field)(flds.Items[xNodeColumn.Name]);  // Find the column
                     if (fld == null)
                         continue;           // Extraneous data is ignored
+                    or.SetColumnPresent(fld.ColumnNumber);
                     if (xNodeColumn.InnerText == null || xNodeColumn.InnerText.Length == 0)
                         or.Data[fld.ColumnNumber] = null;
                     else if (fld.Type == TypeCode.String)

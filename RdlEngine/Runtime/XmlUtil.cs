@@ -2,6 +2,7 @@
 
 using System;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Xml;
 using System.Xml.Xsl;
 using System.Text;
@@ -308,8 +309,8 @@ namespace Majorsilence.Reporting.Rdl
             if (t == null || method == null)
                 return null;
 
-            MethodInfo mInfo = t.GetMethod(method,
-               BindingFlags.IgnoreCase | BindingFlags.Public | BindingFlags.Static, null,       // TODO: use Laxbinder class
+			MethodInfo mInfo = t.GetMethod(method,
+               BindingFlags.IgnoreCase | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static, null,       // TODO: use Laxbinder class
                argTypes, null);
             if (mInfo == null)
                 mInfo = t.GetMethod(method, argTypes);  // be less specific and try again (Code VB functions don't always get caught?)
@@ -321,14 +322,215 @@ namespace Majorsilence.Reporting.Rdl
                 {
                     //                    mInfo = b.GetMethod(method, argTypes);
                     mInfo = b.GetMethod(method,
-                        BindingFlags.IgnoreCase | BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly,
+                        BindingFlags.IgnoreCase | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly,
                         null, argTypes, null);
                     if (mInfo != null)
                         break;
                     b = b.BaseType;
                 }
             }
-            return mInfo;
+			return mInfo;
+		}
+
+		// A Code function called the way Visual Basic calls it: if the exact argument types do
+		// not match, accept a public method whose name differs only in case and whose parameters
+		// the arguments can convert to (for example integer literals passed to Decimal), with
+		// optional arguments left out and a trailing ParamArray packed.
+		static internal MethodInfo GetCodeMethod(Type t, string method, Type[] argTypes)
+		{
+			MethodInfo mInfo = GetMethod(t, method, argTypes);
+			if (mInfo != null || t == null || method == null || argTypes == null)
+				return mInfo;
+			MethodInfo best = null;
+			int bestScore = -1;
+			foreach (MethodInfo m in t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+			{
+				if (!string.Equals(m.Name, method, StringComparison.OrdinalIgnoreCase) || m.ContainsGenericParameters)
+					continue;
+				if (ScoreCodeMethod(m, argTypes, out int score) && score > bestScore)
+				{
+					best = m;
+					bestScore = score;
+				}
+			}
+			return best;
+		}
+
+		static bool ScoreCodeMethod(MethodInfo m, Type[] argTypes, out int score)
+		{
+			score = 0;
+			ParameterInfo[] ps = m.GetParameters();
+			bool hasVarArgs = ps.Length > 0 && ps[ps.Length - 1].IsDefined(typeof(ParamArrayAttribute), false);
+			int fixedCount = hasVarArgs ? ps.Length - 1 : ps.Length;
+			int required = 0;
+			for (int i = 0; i < fixedCount; i++)
+				if (!ps[i].IsOptional && !ps[i].HasDefaultValue)
+					required++;
+			if (argTypes.Length < required || (!hasVarArgs && argTypes.Length > ps.Length))
+				return false;
+			for (int i = 0; i < argTypes.Length; i++)
+			{
+				Type parameterType;
+				if (hasVarArgs && i >= fixedCount)
+					parameterType = ps[ps.Length - 1].ParameterType.GetElementType() ?? typeof(object);
+				else if (i < ps.Length)
+					parameterType = ps[i].ParameterType;
+				else
+					return false;
+				if (!CanConvertArgument(argTypes[i], parameterType))
+					return false;
+				score += ExactScore(argTypes[i], parameterType);
+			}
+			if (hasVarArgs || argTypes.Length < ps.Length)
+				score--;
+			return true;
+		}
+
+		static int ExactScore(Type from, Type to)
+		{
+			from = Nullable.GetUnderlyingType(from) ?? from;
+			Type target = Nullable.GetUnderlyingType(to) ?? to;
+			if (from == target)
+				return 5;
+			if (target.IsAssignableFrom(from))
+				return target == typeof(object) ? 1 : 3;
+			return from == typeof(object) ? 2 : 1;
+		}
+
+		static bool CanConvertArgument(Type from, Type to)
+		{
+			if (from == null || to == null)
+				return true;
+			to = Nullable.GetUnderlyingType(to) ?? to;
+			from = Nullable.GetUnderlyingType(from) ?? from;
+			if (from == typeof(object) || to == typeof(object) || to.IsAssignableFrom(from) || to == from)
+				return true;
+			if (to == typeof(string))
+				return true;
+			if (to.IsEnum)
+				return from == typeof(string) || IsNumericType(from);
+			if (from == typeof(string))
+				return to == typeof(DateTime) || to == typeof(bool) || to == typeof(char) || IsNumericType(to);
+			return IsNumericType(from) && IsNumericType(to);
+		}
+
+		static internal bool IsNumericType(Type t)
+		{
+			switch (Type.GetTypeCode(t))
+			{
+				case TypeCode.SByte:
+				case TypeCode.Byte:
+				case TypeCode.Int16:
+				case TypeCode.UInt16:
+				case TypeCode.Int32:
+				case TypeCode.UInt32:
+				case TypeCode.Int64:
+				case TypeCode.UInt64:
+				case TypeCode.Single:
+				case TypeCode.Double:
+				case TypeCode.Decimal:
+					return true;
+				default:
+					return false;
+			}
+		}
+
+        static internal bool HasCompatibleMethod(
+            [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] Type t,
+            string method, int argCount)
+        {
+            if (t == null || method == null)
+                return false;
+            foreach (MethodInfo m in t.GetMethods(BindingFlags.IgnoreCase | BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance))
+            {
+                if (string.Equals(m.Name, method, StringComparison.OrdinalIgnoreCase)
+                    && m.GetParameters().Length == argCount)
+                    return true;
+            }
+            return false;
+        }
+
+        // Finds a public method by name and argument count whose parameters accept the run-time
+        // argument values, widening or converting them the way Visual Basic does. Used when a
+        // parse-time argument type was Object (a mixed-type IIf, Switch or Choose).
+        static internal MethodInfo GetCompatibleMethod(
+            [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] Type t,
+            string method, object[] args)
+        {
+            if (t == null || method == null)
+                return null;
+            MethodInfo loose = null;
+            foreach (MethodInfo m in t.GetMethods(BindingFlags.IgnoreCase | BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance))
+            {
+                if (!string.Equals(m.Name, method, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                ParameterInfo[] ps = m.GetParameters();
+                if (ps.Length != args.Length)
+                    continue;
+                bool assignable = true;
+                bool compatible = true;
+                for (int i = 0; i < ps.Length; i++)
+                {
+                    object a = args[i];
+                    if (a == null)
+                    {
+                        assignable = false;
+                        continue;
+                    }
+                    Type pt = ps[i].ParameterType;
+                    Type underlying = Nullable.GetUnderlyingType(pt) ?? pt;
+                    if (pt.IsInstanceOfType(a) || underlying.IsInstanceOfType(a))
+                        continue;
+                    assignable = false;
+                    if (!CanConvert(a.GetType(), underlying))
+                    {
+                        compatible = false;
+                        break;
+                    }
+                }
+                if (compatible && assignable)
+                    return m;
+                if (compatible && loose == null)
+                    loose = m;
+            }
+            return loose;
+        }
+
+        private static bool CanConvert(Type from, Type to)
+        {
+            if (to == typeof(object))
+                return true;
+            if (to.IsEnum)
+                return from == typeof(string) || IsNumericType(from);
+            if (to == typeof(string) || to == typeof(DateTime))
+                return typeof(IConvertible).IsAssignableFrom(from);
+            if (to == typeof(decimal) || to.IsPrimitive)
+                return typeof(IConvertible).IsAssignableFrom(from) && from != typeof(object);
+            return false;
+        }
+
+		static internal object[] ConvertArguments(object[] args, ParameterInfo[] ps)
+        {
+            object[] converted = args;
+            for (int i = 0; i < ps.Length; i++)
+            {
+                object a = args[i];
+                if (a == null)
+                    continue;
+                Type pt = ps[i].ParameterType;
+                if (pt.IsInstanceOfType(a))
+                    continue;
+                Type underlying = Nullable.GetUnderlyingType(pt) ?? pt;
+                if (underlying.IsInstanceOfType(a))
+                    continue;
+                if (converted == args)
+                    converted = (object[])args.Clone();
+                if (underlying.IsEnum)
+                    converted[i] = a is string s ? Enum.Parse(underlying, s, true) : Enum.ToObject(underlying, a);
+                else
+                    converted[i] = Convert.ChangeType(a, underlying, NumberFormatInfo.InvariantInfo);
+            }
+            return converted;
         }
 
         static internal Type GetTypeFromTypeCode(TypeCode tc)

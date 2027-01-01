@@ -1,6 +1,7 @@
 {
   "msbuild-sdks": {
     "Cake.Sdk": "7.1.0",
-    "StuDev.AotAnywhere": "1.2.1"
+    "StuDev.AotAnywhere": "1.2.1",
+    "Uno.Sdk": "7.0.22"
   }
 }

@@ -56,6 +56,10 @@ namespace Majorsilence.Reporting.Rdl
 			get {return _PageFooterHeader != null;}
 		}
 
+		/// <summary>The report is RDL 2008 or later (one Rdl2008Normalizer rewrote), whose Tablix
+		/// semantics differ from this engine's 2005 detail-row aggregates.</summary>
+		internal bool Rdl2008OrLater { get; set; }
+
 		internal string ExpressionName
 		{
 			get {return _ExprName;}
@@ -169,6 +173,12 @@ namespace Majorsilence.Reporting.Rdl
 				Variable v = VariableOf(GroupingOf(rl), name);
 				if (v != null)
 					return v;
+				if (rl is Details details && details.Variables != null
+					&& (v = details.Variables[name]) != null)
+					return v;
+				if (rl is List list && list.Variables != null
+					&& (v = list.Variables[name]) != null)
+					return v;
 				if (rl is TableGroup tg)
 					viaGroup ??= tg;
 				else if (rl is Details)
@@ -221,8 +231,13 @@ namespace Majorsilence.Reporting.Rdl
 		internal Table ContextTable { get; set; }
 		internal bool InTableDetails { get; set; }
 
+		// The data region an expression sits in, for an unscoped aggregate outside any group.
+		internal DataRegion ContextRegion { get; set; }
+
 		// The dataset of the table or list an expression sits in; null outside one.
 		internal DataSetDefn ContextDataSet { get; set; }
+		internal bool ContextIsChart { get; set; }
+		internal bool InDataRegion { get; set; }
 
 		internal Matrix LookupMatrix()
 		{

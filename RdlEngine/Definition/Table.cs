@@ -355,6 +355,12 @@ namespace Majorsilence.Reporting.Rdl
             else
 			    wc.Data = await GetFilteredData(r, row).ConfigureAwait(false);
 
+			if (await IsHiddenForRun(r, row).ConfigureAwait(false))
+			{
+				RemoveValue(r);
+				return;
+			}
+
 			if (!await AnyRows(ip, wc.Data).ConfigureAwait(false))		// if no rows return
 				return;                 //   nothing left to do
 
@@ -416,17 +422,39 @@ namespace Majorsilence.Reporting.Rdl
 			}
 		}
 
+		internal override Row FirstRowForHidden(Report rpt, Row row)
+		{
+			if (_IsGrid)
+				return row;     // a grid's dummy row carries none of the enclosing fields
+			TableWorkClass wc = GetValue(rpt);
+			return wc.Data?.Data != null && wc.Data.Data.Count > 0 ? wc.Data.Data[0] : null;
+		}
+
+		internal override async Task PrepareForHidden(Report rpt, Row row)
+		{
+			TableWorkClass wc = GetValue(rpt);
+			if (wc.Data != null)
+				return;
+			if (_IsGrid)
+				wc.Data = Rows.CreateOneRow(rpt);
+			else
+				wc.Data = await GetFilteredData(rpt, row).ConfigureAwait(false);
+		}
+
 		private async Task RunPageContents(Pages pgs, Row row)
 		{	
 			Report r = pgs.Report;
-			if (await IsHidden(r, row).ConfigureAwait(false))
-				return;
-
 			TableWorkClass wc = GetValue(r);
             if (_IsGrid)
                 wc.Data = Rows.CreateOneRow(r);
             else
                 wc.Data = await GetFilteredData(r, row).ConfigureAwait(false);
+
+			if (await IsHidden(r, row).ConfigureAwait(false))
+			{
+				RemoveValue(r);
+				return;
+			}
 
 			SetPagePositionBegin(pgs);
 
@@ -538,7 +566,7 @@ namespace Majorsilence.Reporting.Rdl
             if (_Footer != null)
             {
                 float height = await _Footer.HeightOfRows(pgs, null).ConfigureAwait(false);
-                if (pgs.CurrentPage.YOffset + height > pgs.BottomOfPage && FooterMovesWhole(pgs, height))
+                if (pgs.CurrentPage.YOffset + height > pgs.BottomOfPage && KeepsFooterRowsTogether)
                 {
                     await RunPageBottomRows(pgs, null, false).ConfigureAwait(false);
                     RunPageNew(pgs, pgs.CurrentPage);
@@ -561,21 +589,16 @@ namespace Majorsilence.Reporting.Rdl
             EndBeneath(pgs, false);
         }
 
-        // Whether a Footer that does not fit starts the next page before any of it prints. One whose
-        // rows are not kept together does not: Footer.RunPage prints each row where it fits. One
-        // taller than a page always does, and its rows then run on from there.
-        private bool FooterMovesWhole(Pages pgs, float height)
-        {
-            return KeepsFooterRowsTogether || _Footer.TallerThanPage(pgs, height);
-        }
-
+        // A Footer that does not fit starts the next page before any of it prints, also one taller
+        // than a page. One whose rows are not kept together does not: Footer.RunPage prints each
+        // row where it fits.
         private async Task RunPageFooterRows(Pages pgs, Row row, bool bLast)
         {
             if (_Footer != null && (_Footer.RepeatOnNewPage || bLast))
             {
                 Page p = pgs.CurrentPage;
                 float height = await _Footer.HeightOfRows(pgs, row).ConfigureAwait(false);
-                if (p.YOffset + height > pgs.BottomOfPage && !p.IsEmpty() && FooterMovesWhole(pgs, height))
+                if (p.YOffset + height > pgs.BottomOfPage && !p.IsEmpty() && KeepsFooterRowsTogether)
                 {
                     await RunPageBottomRows(pgs, row, false).ConfigureAwait(false);
                     p = RunPageNew(pgs, p);
@@ -915,6 +938,13 @@ namespace Majorsilence.Reporting.Rdl
 				}
 
 				wc.Data = new Rows(rpt, _TableGroups, gr, srt);
+				if (srt != null && (_TableGroups != null || gr != null))
+				{
+					// Number the rows in the detail sort order before the group expressions see them.
+					var pre = new Rows(rpt, null, null, srt);
+					pre.Data = saveData;
+					await pre.SortAsync().ConfigureAwait(false);
+				}
 				wc.Data.Data = saveData;
 				await wc.Data.SortAsync().ConfigureAwait(false);
                 await PrepGroups(rpt, wc).ConfigureAwait(false);
@@ -2029,6 +2059,27 @@ namespace Majorsilence.Reporting.Rdl
 			held.RemoveAt(held.Count - 1);
 			if (apply && b.Page != null && b.Page == pgs.CurrentPage && pgs.CurrentPage.YOffset < b.Bottom)
 				pgs.CurrentPage.YOffset = b.Bottom;
+		}
+
+		// Every built instance of a grouping, at any nesting depth.
+		internal List<GroupEntry> GroupEntriesOf(Grouping group, Report rpt)
+		{
+			var found = new List<GroupEntry>();
+			TableWorkClass wc = GetValue(rpt);
+			CollectGroupEntries(wc.Groups, group, found);
+			return found;
+		}
+
+		private static void CollectGroupEntries(List<GroupEntry> entries, Grouping group, List<GroupEntry> found)
+		{
+			if (entries == null)
+				return;
+			foreach (GroupEntry ge in entries)
+			{
+				if (ge.Group == group)
+					found.Add(ge);
+				CollectGroupEntries(ge.NestedGroup, group, found);
+			}
 		}
 
 		private TableWorkClass GetValue(Report rpt)

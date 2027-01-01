@@ -52,7 +52,7 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			object left = await _lhs.Evaluate(rpt, row).ConfigureAwait(false);
 			object right = await _rhs.Evaluate(rpt, row).ConfigureAwait(false);
-			if (Filter.ApplyCompare(_lhs.GetTypeCode(), left, right) < 0)
+			if (RelopCompare(_lhs.GetTypeCode(), left, right) < 0)
 				return true;
 			else
 				return false;

@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Collections;
@@ -14,6 +14,14 @@ using System.Threading.Tasks;
 
 namespace Majorsilence.Reporting.Rdl
 {
+	/// <summary>A scope naming one detail row, for an aggregate in a detail row with no scope.</summary>
+	[Serializable]
+	internal sealed class DetailRowScope
+	{
+		internal static readonly DetailRowScope Instance = new DetailRowScope();
+		private DetailRowScope() { }
+	}
+
 	/// <summary>
 	/// <p>Language parser.   Recursive descent parser.  Precedence of operators
 	/// is handled by starting with lowest precedence and calling down recursively
@@ -137,10 +145,6 @@ namespace Majorsilence.Reporting.Rdl
 				curToken = tokens.Extract();
 				IExpr rhs;
 				rhs = await MatchExprNot().ConfigureAwait(false);
-				bool bBool = (rhs.GetTypeCode() == TypeCode.Boolean &&
-					lhs.GetTypeCode() == TypeCode.Boolean);
-				if (!bBool)
-					throw new ParserException(Strings.Parser_ErrorP_AND_OR_RequiresBoolean + GetLocationInfo(curToken));
 
 				switch(t)
 				{
@@ -168,8 +172,6 @@ namespace Majorsilence.Reporting.Rdl
 			IExpr result = await MatchExprRelop().ConfigureAwait(false);
 			if (t == TokenTypes.NOT)
 			{
-				if (result.GetTypeCode() != TypeCode.Boolean)
-					throw new ParserException(Strings.Parser_ErrorP_NOTRequiresBoolean + GetLocationInfo(curToken));
 				result = new FunctionNot(result);
 			}
 			return result;
@@ -185,12 +187,14 @@ namespace Majorsilence.Reporting.Rdl
 			result = lhs;			// in case we get no matches
 			while (true)
 			{
+				bool isOperator = false;
 				t = curToken.Type;
 				// VB "Is" comparison ("X Is Nothing"): the lexer sees a plain identifier, so
-				// promote it to an equality test here.
+				// recognise it here and keep its strict nothing semantics.
 				if (t == TokenTypes.IDENTIFIER
 					&& string.Equals(curToken.Value, "Is", StringComparison.OrdinalIgnoreCase))
 				{
+					isOperator = true;
 					t = TokenTypes.EQUAL;
 				}
 				else if (t != TokenTypes.EQUAL &&
@@ -210,7 +214,7 @@ namespace Majorsilence.Reporting.Rdl
 				switch(t)
 				{
 					case TokenTypes.EQUAL:
-						result = new FunctionRelopEQ(lhs, rhs);
+						result = isOperator ? new FunctionRelopIs(lhs, rhs) : new FunctionRelopEQ(lhs, rhs);
 						break;
 					case TokenTypes.NOTEQUAL:
 						result = new FunctionRelopNE(lhs, rhs);
@@ -255,7 +259,9 @@ namespace Majorsilence.Reporting.Rdl
 					lt == TypeCode.Decimal);
                 bool bInt32 = (rt == TypeCode.Int32 &&
                     lt == TypeCode.Int32);
-				bool bString = (rt == TypeCode.String ||
+				bool bObject = (rt == TypeCode.Object ||
+					lt == TypeCode.Object);
+				bool bString = !bObject && (rt == TypeCode.String ||
 					lt == TypeCode.String);
 
 				switch(t)
@@ -268,6 +274,8 @@ namespace Majorsilence.Reporting.Rdl
                             result = new FunctionPlusDecimal(lhs, rhs);
                         else if (FunctionPlusUntyped.Handles(lhs, rhs))
                             result = new FunctionPlusUntyped(lhs, rhs);
+                        else if (bObject)
+                            result = new FunctionPlusDynamic(lhs, rhs);
                         else if (bString)
                             result = new FunctionPlusString(lhs, rhs);
                         else if (bInt32)
@@ -436,9 +444,8 @@ namespace Majorsilence.Reporting.Rdl
 			else
 				result = await MatchBaseType().ConfigureAwait(false);
 
-			// A ".ToString" suffix can follow any complete expression, not only the member
-			// references NormalizeMemberRef already handles.
-			return await MatchPostfixToString(result).ConfigureAwait(false);
+			// Member calls, properties and indexes can follow any complete expression.
+			return await MatchPostfixCalls(result).ConfigureAwait(false);
 		}
 
 		// BaseType: FuncIdent | NUMBER | QUOTE   - note certain types are restricted in expressions
@@ -529,10 +536,12 @@ namespace Majorsilence.Reporting.Rdl
                 thirdPart = method.Substring(posBreak + 1);	// rest of expression
                 method = method.Substring(0, posBreak);
             }
-            else
-            {
-                thirdPart = null;
-            }
+	            else
+	            {
+	                thirdPart = null;
+	            }
+
+	            SplitMemberChain(nameToken, firstPart, ref thirdPart);
 
 			if (curToken.Type != TokenTypes.LPAREN) switch (firstPart.ToLowerInvariant())
 			{
@@ -543,14 +552,27 @@ namespace Majorsilence.Reporting.Rdl
 					{
 						f = inAggregateDataSet.Fields == null ? null : inAggregateDataSet.Fields[method];
 						if (f == null)
-							throw new ParserException(string.Format(Strings.Parser_ErrorP_FieldNotInDataSet, method, inAggregateDataSet.Name.Nm));
+						{
+							ReportDefn owner = idLookup.Context?.OwnerReport ?? inAggregateDataSet.OwnerReport;
+							owner?.rl?.LogError(4, MissingFieldMessage(idLookup, method));
+							f = inAggregateDataSet.Fields != null
+								? inAggregateDataSet.Fields.AddMissingField(method)
+								: new Field(owner, idLookup.Context, method);
+						}
 					}
 					else
 					{
 						f = idLookup.LookupField(method);
 						if (f == null)
 						{
-							throw new ParserException(string.Format(Strings.Parser_ErrorP_FieldNotFound, method));
+							if (!idLookup.InDataRegion && idLookup.ImplicitDataSet == null)
+								throw new ParserException(string.Format(Strings.Parser_ErrorP_FieldNotFound, method));
+							ReportDefn owner = idLookup.Context?.OwnerReport;
+							owner?.rl?.LogError(4, MissingFieldMessage(idLookup, method));
+							Fields fields = idLookup.ContextDataSet?.Fields ?? idLookup.ImplicitDataSet?.Fields;
+							f = fields != null
+								? fields.AddMissingField(method)
+								: new Field(owner, idLookup.Context, method);
 						}
 					}
 
@@ -600,6 +622,22 @@ namespace Majorsilence.Reporting.Rdl
                     
                     result = r;
                     return (true, result);
+				case "me":
+					if (curToken.Type == TokenTypes.LPAREN || !string.Equals(method, "Value", StringComparison.OrdinalIgnoreCase) || thirdPart != null)
+						throw new ParserException("Me supports only the Value property.");
+					Textbox me = null;
+					for (ReportLink rl = idLookup.Context; rl != null; rl = rl.Parent)
+					{
+						if (rl is Textbox tb)
+						{
+							me = tb;
+							break;
+						}
+					}
+					if (me == null)
+						throw new ParserException("Me.Value is only available inside a report item.");
+					result = new FunctionTextbox(me, idLookup.ExpressionName);
+					return (true, result);
 				case "reportitems":
 					Textbox t = idLookup.LookupReportItem(method);
 					if (t == null)
@@ -655,13 +693,11 @@ namespace Majorsilence.Reporting.Rdl
 						if (result != null)
 							return (true, result);
 					}
+					IExpr wellKnown = ResolveWellKnownConstant(fullname);
+					if (wellKnown != null)
+						return (true, wellKnown);
 					if (!bOnePart)
-					{
-						IExpr wellKnown = ResolveWellKnownConstant(fullname);
-						if (wellKnown != null)
-							return (true, wellKnown);
 						throw new ParserException(string.Format(Strings.Parser_ErrorP_UnknownIdentifer, fullname));
-					}
 
 					switch (method.ToLower())		// lexer should probably mark these
 					{
@@ -685,12 +721,13 @@ namespace Majorsilence.Reporting.Rdl
 			
 			bool isAggregate = IsAggregate(method, bOnePart);
 			bool isLookupFunction = bOnePart && IsLookupFunction(method);
-			if (_NoAggregate && isAggregate)
+			if (_NoAggregate && isAggregate && method.ToLowerInvariant() != "rownumber")
 				throw new ParserException(string.Format(Strings.Parser_ErrorP_AggregateCannotUsedWithinGrouping, method));
-			if (_InAggregate && isAggregate)
-				throw new ParserException(string.Format(Strings.Parser_ErrorP_AggregateCannotNestedInAnotherAggregate, method));
-			_InAggregate = isAggregate;
-			if (_InAggregate)
+			bool aggregateBefore = _InAggregate;
+			DataSetDefn aggregateDataSetBefore = inAggregateDataSet;
+			if (isAggregate)
+				_InAggregate = true;
+			if (isAggregate)
 			{
 				int level = 0;
 				bool nextScope = false;
@@ -753,8 +790,10 @@ namespace Majorsilence.Reporting.Rdl
 						// city's footer is the country's total -- and then the fields resolve as they
 						// would with no scope; ResolveAggrScope finds the grouping. Only a name that
 						// is none of these is an error.
-						inAggregateDataSet = this.idLookup.ScopeDataSet(scopeToken.Value);
-						if (inAggregateDataSet == null && !isRunningValue && this.idLookup.LookupScope(scopeToken.Value) == null)
+						DataSetDefn scopedDataSet = this.idLookup.ScopeDataSet(scopeToken.Value);
+						if (scopedDataSet != null)
+							inAggregateDataSet = scopedDataSet;
+						else if (!isRunningValue && this.idLookup.LookupScope(scopeToken.Value) == null)
 							throw new ParserException(string.Format(Strings.Parser_ErrorP_ScopeNotKnownDataSet, scopeToken.Value));
 					}
 					else if (!isRunningValue)
@@ -808,11 +847,8 @@ namespace Majorsilence.Reporting.Rdl
 				largs.Add(e);
 				argCount++;
 			}
-			if (_InAggregate)
-			{
-				inAggregateDataSet = null;
-				_InAggregate = false;
-			}
+			inAggregateDataSet = aggregateDataSetBefore;
+			_InAggregate = aggregateBefore;
 
             IExpr[] args = largs.ToArray();
 
@@ -854,6 +890,7 @@ namespace Majorsilence.Reporting.Rdl
                         case TypeCode.UInt16:
                         case TypeCode.UInt32:
                         case TypeCode.UInt64:
+                        case TypeCode.Object:
 							break;
 						default:
 							throw new ParserException(Strings.Parser_ErrorP_ChooseFirstArgumentMustNumeric + GetLocationInfo(curToken));
@@ -953,35 +990,35 @@ namespace Majorsilence.Reporting.Rdl
 					result = new FunctionUserCollection(idLookup.User, args[0]);
 					break;
 				case "sum":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrSum aggrFS = new FunctionAggrSum(_DataCache, args[0], scope);
 					aggrFS.LevelCheck = bSimple;
 					result = aggrFS;
 					break;
 				case "avg":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrAvg aggrFA = new FunctionAggrAvg(_DataCache, args[0], scope);
 					aggrFA.LevelCheck = bSimple;
 					result = aggrFA;
 					break;
 				case "min":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrMin aggrFMin = new FunctionAggrMin(_DataCache, args[0], scope);
 					aggrFMin.LevelCheck = bSimple;
 					result = aggrFMin;
 					break;
 				case "max":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrMax aggrFMax = new FunctionAggrMax(_DataCache, args[0], scope);
 					aggrFMax.LevelCheck = bSimple;
 					result = aggrFMax;
 					break;
 				case "first":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					result = new FunctionAggrFirst(_DataCache, args[0], scope);
 					break;
 				case "last":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					result = new FunctionAggrLast(_DataCache, args[0], scope);
 					break;
 				case "next":
@@ -1001,31 +1038,40 @@ namespace Majorsilence.Reporting.Rdl
 					result = new FunctionInScope(scope, idLookup);
 					break;
                 case "aggregate":
-                    (scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+                    (scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
                     FunctionAggrArray aggr = new FunctionAggrArray(_DataCache, args[0], scope);
                     aggr.LevelCheck = bSimple;
                     result = aggr;
                     break;
                 case "count":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrCount aggrFC = new FunctionAggrCount(_DataCache, args[0], scope);
 					aggrFC.LevelCheck = bSimple;
 					result = aggrFC;
 					break;
 				case "countrows":
-					(scope, bSimple) = await ResolveAggrScope(args, 1).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 1, detailRow: true).ConfigureAwait(false);
 					FunctionAggrCountRows aggrFCR = new FunctionAggrCountRows(scope);
 					aggrFCR.LevelCheck = bSimple;
 					result = aggrFCR;
 					break;
                 case "countdistinct":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrCountDistinct aggrFCD = new FunctionAggrCountDistinct(_DataCache, args[0], scope);
 					aggrFCD.LevelCheck = bSimple;
 					result = aggrFCD;
 					break;
 				case "rownumber":
 					(scope, bSimple) = await ResolveAggrScope(args, 1).ConfigureAwait(false);
+					if (_NoAggregate)
+					{
+						bool scopeAllowed = scope == null
+							|| scope is DataSetDefn
+							|| scope is DataRegion
+							|| (scope is Grouping scopedGroup && !ReferenceEquals(scopedGroup, idLookup.LookupGrouping()));
+						if (!scopeAllowed)
+							throw new ParserException(string.Format(Strings.Parser_ErrorP_AggregateCannotUsedWithinGrouping, method));
+					}
 					result = new FunctionAggrRowNumber(_DataCache, RunningScope(scope));
 					break;
 				case "runningvalue":
@@ -1077,25 +1123,25 @@ namespace Majorsilence.Reporting.Rdl
 					}
 					break;
 				case "stdev":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrStdev aggrSDev = new FunctionAggrStdev(_DataCache, args[0], scope);
 					aggrSDev.LevelCheck = bSimple;
 					result = aggrSDev;
 					break;
 				case "stdevp":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrStdevp aggrSDevP = new FunctionAggrStdevp(_DataCache, args[0], scope);
 					aggrSDevP.LevelCheck = bSimple;
 					result = aggrSDevP;
 					break;
 				case "var":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrVar aggrVar = new FunctionAggrVar(_DataCache, args[0], scope);
 					aggrVar.LevelCheck = bSimple;
 					result = aggrVar;
 					break;
 				case "varp":
-					(scope, bSimple) = await ResolveAggrScope(args, 2).ConfigureAwait(false);
+					(scope, bSimple) = await ResolveAggrScope(args, 2, detailRow: true).ConfigureAwait(false);
 					FunctionAggrVarp aggrVarP = new FunctionAggrVarp(_DataCache, args[0], scope);
 					aggrVarP.LevelCheck = bSimple;
 					result = aggrVarP;
@@ -1236,10 +1282,10 @@ namespace Majorsilence.Reporting.Rdl
 		// own (#768). No scope is the current row's own rows.
 		private object RunningScope(object scope)
 		{
-			return scope is DataSetDefn ds && ReferenceEquals(ds, idLookup.ContextDataSet) ? null : scope;
+			return scope is DataSetDefn ds && ReferenceEquals(ds, idLookup.ContextDataSet) && !idLookup.ContextIsChart ? null : scope;
 		}
 
-		private async Task<(object scope, bool bSimple)> ResolveAggrScope(IExpr[] args, int indexOfScope)
+		private async Task<(object scope, bool bSimple)> ResolveAggrScope(IExpr[] args, int indexOfScope, bool detailRow = false)
 		{
 			object scope;
 			
@@ -1291,13 +1337,33 @@ namespace Majorsilence.Reporting.Rdl
 					// own rows: after its filters, and in a list or a table group just the rows of the
 					// current instance (#601). The dataset would be all of its rows.
 					if (scope == null)
-						scope = idLookup.ContextTable;
+						scope = idLookup.ContextRegion;
 					if (scope == null)
 						scope = idLookup.ScopeDataSet(null);
 				}
 			}
 
+			if (detailRow && args.Length < indexOfScope && !idLookup.IsPageScope && idLookup.Rdl2008OrLater && InDetailRow())
+				scope = DetailRowScope.Instance;
+
 			return (scope, bSimple);
+		}
+
+		// Whether the expression sits in a detail row: the details of a table, or an entry of a
+		// List that has no Grouping (which runs one entry per data row). An aggregate there with
+		// no scope is over the row alone; the table's groups and its headers/footers keep
+		// aggregating over their scope.
+		private bool InDetailRow()
+		{
+			if (idLookup.InTableDetails && idLookup.LookupGrouping() == null)
+				return true;
+			ReportLink below = null;
+			for (ReportLink rl = idLookup.Context; rl != null; below = rl, rl = rl.Parent)
+			{
+				if (rl is DataRegion)
+					return rl is List list && list.Grouping == null && !(below is Visibility);
+			}
+			return false;
 		}
 
         private IExpr ResolveParametersMethod(string pname, string vf, IExpr[] args)
@@ -1498,6 +1564,23 @@ namespace Majorsilence.Reporting.Rdl
 			if (key.StartsWith("microsoft.visualbasic.constants.") || key.StartsWith("constants."))
 				return VbTextConstant(key.Substring(key.LastIndexOf('.') + 1));
 
+			if (key == "vbcrlf" || key == "vbnewline" || key == "vbcr" || key == "vblf" || key == "vbtab"
+				|| key == "vbpropercase" || key == "vbuppercase" || key == "vblowercase")
+			{
+				switch (key)
+				{
+					case "vbcrlf":
+					case "vbnewline": return new ConstantString("\r\n");
+					case "vbcr": return new ConstantString("\r");
+					case "vblf": return new ConstantString("\n");
+					case "vbtab": return new ConstantString("\t");
+					case "vbpropercase": return new ConstantInteger(3);
+					case "vbuppercase": return new ConstantInteger(1);
+					case "vblowercase": return new ConstantInteger(2);
+				}
+				return null;
+			}
+
 			if (key.StartsWith("dateformat."))
 			{
 				switch (key.Substring("dateformat.".Length))
@@ -1647,62 +1730,195 @@ namespace Majorsilence.Reporting.Rdl
 		/// DateTime.Subtract, ToString takes a format: TimeSpan.FromSeconds(x).ToString("hh\:mm\:ss").
 		/// </para>
 		/// </summary>
-		private async Task<IExpr> MatchPostfixToString(IExpr expr)
+		private async Task<IExpr> MatchPostfixCalls(IExpr expr)
 		{
 			bool takesFormat = IsTimeSpan(expr) || expr is FunctionSystem { Func: "DateSubtract" };
-			while (expr != null && curToken.Type == TokenTypes.DOT && tokens.Count > 0)
+			while (expr != null)
 			{
-				IExpr property = MatchTimeSpanProperty(expr);
-				if (property != null)
+				if (curToken.Type == TokenTypes.DOT)
 				{
-					expr = property;
-					continue;
-				}
-
-				Token name = tokens.Peek();
-				if (name.Type != TokenTypes.IDENTIFIER
-					|| !string.Equals(name.Value, "ToString", StringComparison.OrdinalIgnoreCase))
-					break;
-
-				name = tokens.Extract();			// "ToString"
-				if (tokens.Count == 0)
-				{	// nothing follows the suffix; put it back and let the caller report it
-					tokens.Push(name);
-					break;
-				}
-
-				Token after = tokens.Extract();		// what follows the suffix
-				if (after.Type == TokenTypes.LPAREN)
-				{
-					if (takesFormat && tokens.Count > 0 && tokens.Peek().Type != TokenTypes.RPAREN)
+					if (tokens.Count == 0)
+						break;
+					IExpr property = MatchTimeSpanProperty(expr);
+					if (property != null)
 					{
-						curToken = tokens.Extract();
-						IExpr format = await MatchExprAndOr().ConfigureAwait(false);
-						if (curToken.Type != TokenTypes.RPAREN)
-							throw new ParserException(Strings.Parser_ErrorP_BracketExpected + GetLocationInfoWithValue(curToken));
-						curToken = tokens.Extract();
-						expr = new FunctionFormat(expr, format);
-						takesFormat = false;
+						expr = property;
 						continue;
 					}
-					if (tokens.Count == 0 || tokens.Peek().Type != TokenTypes.RPAREN)
-					{	// ToString(format) is Format(), not a bare conversion: restore the
-						// stream untouched so the caller reports it as it always has
-						tokens.Push(after);
+					Token name = tokens.Peek();
+					if (name.Type != TokenTypes.IDENTIFIER)
+						break;
+					name = tokens.Extract();
+					if (tokens.Count == 0)
+					{	// nothing follows the suffix; put it back and let the caller report it
 						tokens.Push(name);
 						break;
 					}
-					tokens.Extract();				// the matching ")"
-					curToken = tokens.Count > 0 ? tokens.Extract() : after;
+					curToken = tokens.Extract();
+					IExpr[] args = null;
+					if (curToken.Type == TokenTypes.LPAREN)
+					{
+						if (takesFormat && tokens.Count > 0 && tokens.Peek().Type != TokenTypes.RPAREN)
+						{
+							curToken = tokens.Extract();
+							IExpr format = await MatchExprAndOr().ConfigureAwait(false);
+							if (curToken.Type != TokenTypes.RPAREN)
+								throw new ParserException(Strings.Parser_ErrorP_BracketExpected + GetLocationInfoWithValue(curToken));
+							curToken = tokens.Extract();
+							expr = new FunctionFormat(expr, format);
+							takesFormat = false;
+							continue;
+						}
+						args = await ParsePostfixArgs().ConfigureAwait(false);
+					}
+					if (string.Equals(name.Value, "ToString", StringComparison.OrdinalIgnoreCase))
+					{
+						if (args != null && args.Length > 0)
+							throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfoWithValue(curToken));
+						expr = ResolveMethodCall("CStr", new IExpr[] { expr });
+						takesFormat = false;
+					}
+					else
+					{
+						ValidateMember(expr.GetTypeCode(), name.Value, args != null);
+						expr = new FunctionMemberCall(expr, name.Value, args);
+					}
+					continue;
 				}
-				else
-					curToken = after;
-
-				expr = ResolveMethodCall("CStr", new IExpr[] { expr });
-				takesFormat = false;
+				if (curToken.Type == TokenTypes.LPAREN)
+				{
+					IExpr[] args = await ParsePostfixArgs().ConfigureAwait(false);
+					expr = new FunctionMemberCall(expr, null, args);
+					takesFormat = false;
+					continue;
+				}
+				break;
 			}
-
 			return expr;
+		}
+
+		private static void ValidateMember(TypeCode baseType, string member, bool hasCall)
+		{
+			string m = member.ToLowerInvariant();
+			if (m == "tostring" || m == "equals" || m == "compareto")
+				return;
+			if (m == "length" || m == "count" || m == "year" || m == "month" || m == "day" || m == "hour"
+				|| m == "minute" || m == "second" || m == "millisecond" || m == "dayofyear" || m == "dayofweek"
+				|| m == "date" || m == "timeofday" || m == "ticks" || m == "kind")
+			{
+				if (hasCall)
+					throw new ParserException("Member '" + member + "' is a property, not a call.");
+				if (m == "length" || m == "count")
+				{
+					if (baseType != TypeCode.String && baseType != TypeCode.Object)
+						throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
+				}
+				else if (baseType != TypeCode.DateTime && baseType != TypeCode.Object)
+					throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
+				return;
+			}
+			bool textMember = m == "contains" || m == "startswith" || m == "endswith" || m == "tolower"
+				|| m == "tolowerinvariant" || m == "toupper" || m == "toupperinvariant" || m == "trim"
+				|| m == "trimstart" || m == "trimend" || m == "substring" || m == "replace" || m == "remove"
+				|| m == "insert" || m == "padleft" || m == "padright" || m == "split" || m == "tochararray"
+				|| m == "indexof" || m == "lastindexof";
+			bool dateMember = m == "adddays" || m == "addhours" || m == "addminutes" || m == "addseconds"
+				|| m == "addmilliseconds" || m == "addmonths" || m == "addyears" || m == "toshortdatestring"
+				|| m == "tolongdatestring" || m == "toshorttimestring" || m == "tolongtimestring";
+			bool arrayMember = m == "getupperbound" || m == "getlowerbound" || m == "binarysearch";
+			if (!textMember && !dateMember && !arrayMember)
+				throw new ParserException("Member '" + member + "' is not supported.");
+			if (!hasCall)
+				throw new ParserException("Member '" + member + "' requires a call.");
+			if (textMember && baseType != TypeCode.String && baseType != TypeCode.Object)
+				throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
+			if (dateMember && baseType != TypeCode.DateTime && baseType != TypeCode.Object)
+				throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
+			if (arrayMember && baseType != TypeCode.Object)
+				throw new ParserException("Member '" + member + "' is not supported on " + baseType + ".");
+		}
+
+		private async Task<IExpr[]> ParsePostfixArgs()
+		{
+			curToken = tokens.Extract();
+			var args = new List<IExpr>();
+			if (curToken.Type == TokenTypes.RPAREN)
+			{
+				curToken = tokens.Count > 0 ? tokens.Extract() : curToken;
+				return args.ToArray();
+			}
+			while (true)
+			{
+				args.Add(await MatchExprAndOr().ConfigureAwait(false));
+				if (curToken.Type == TokenTypes.COMMA)
+				{
+					curToken = tokens.Extract();
+					continue;
+				}
+				if (curToken.Type == TokenTypes.RPAREN)
+				{
+					curToken = tokens.Count > 0 ? tokens.Extract() : curToken;
+					break;
+				}
+				throw new ParserException(Strings.Parser_ErrorP_BracketExpected + GetLocationInfoWithValue(curToken));
+			}
+			return args.ToArray();
+		}
+
+		// The lexer reads Fields!X.Value.ToLower() as the one name "Fields!X.Value.ToLower"
+		// followed by "(". Split a member chain off a collection reference and put it back in
+		// the stream for MatchPostfixCalls; leave anything else as it was.
+		private void SplitMemberChain(Token source, string firstPart, ref string thirdPart)
+		{
+			if (thirdPart == null)
+				return;
+			int dot = thirdPart.IndexOf('.');
+			if (dot <= 0 || dot == thirdPart.Length - 1)
+				return;
+			string baseProp = thirdPart.Substring(0, dot);
+			string chain = thirdPart.Substring(dot + 1);
+			bool known;
+			switch (firstPart.ToLowerInvariant())
+			{
+				case "fields":
+					known = string.Equals(baseProp, "Value", StringComparison.OrdinalIgnoreCase)
+						|| string.Equals(baseProp, "IsMissing", StringComparison.OrdinalIgnoreCase);
+					break;
+				case "parameters":
+					if (string.Equals(baseProp, "Value", StringComparison.OrdinalIgnoreCase)
+						&& chain.StartsWith("Count", StringComparison.OrdinalIgnoreCase))
+						return;
+					known = string.Equals(baseProp, "Value", StringComparison.OrdinalIgnoreCase)
+						|| string.Equals(baseProp, "Label", StringComparison.OrdinalIgnoreCase)
+						|| string.Equals(baseProp, "Count", StringComparison.OrdinalIgnoreCase);
+					break;
+				case "reportitems":
+					known = string.Equals(baseProp, "Value", StringComparison.OrdinalIgnoreCase);
+					break;
+				default:
+					return;
+			}
+			if (!known)
+				return;
+			// .DateTime after the value is a no-op accessor, as NormalizeMemberRef treats it.
+			if (string.Equals(chain, "DateTime", StringComparison.OrdinalIgnoreCase))
+			{
+				thirdPart = baseProp;
+				return;
+			}
+			var inserted = new List<Token>();
+			foreach (string segment in chain.Split('.'))
+			{
+				if (segment.Length == 0)
+					return;
+				inserted.Add(new Token(".", source.StartLine, source.StartCol, source.EndLine, source.EndCol, TokenTypes.DOT));
+				inserted.Add(new Token(segment, source.StartLine, source.StartCol, source.EndLine, source.EndCol, TokenTypes.IDENTIFIER));
+			}
+			tokens.Push(curToken);
+			for (int i = inserted.Count - 1; i >= 0; i--)
+				tokens.Push(inserted[i]);
+			curToken = tokens.Extract();
+			thirdPart = baseProp;
 		}
 
 		// cType is one of: a built-in class (typeof), a type registered with RegisterType (annotated
@@ -1712,6 +1928,8 @@ namespace Majorsilence.Reporting.Rdl
 		// annotated any further.
 		[UnconditionalSuppressMessage("Trimming", "IL2072",
 			Justification = "See comment above: unannotated types only come from runtime-loaded assemblies.")]
+		[UnconditionalSuppressMessage("Trimming", "IL2075",
+			Justification = "Only the built-in system types in ResolveMethodCall's switch reach this lookup.")]
 		private IExpr ResolveMethodCall(string fullname, IExpr[] args)
 		{
 			string cls, method;
@@ -1759,7 +1977,7 @@ namespace Majorsilence.Reporting.Rdl
 				cType = idLookup.CodeClassType;					// get the code class type
 				if (cType != null)
 				{
-					if (XmlUtil.GetMethod(cType, method, argTypes) == null)
+					if (XmlUtil.GetCodeMethod(cType, method, argTypes) == null)
 						cType = null;		// try for the method in the instance
 					else 
 						bCodeFunction = true;
@@ -1816,7 +2034,7 @@ namespace Majorsilence.Reporting.Rdl
 
 			IExpr result=null;
 
-			MethodInfo mInfo = XmlUtil.GetMethod(cType, method, argTypes);
+			MethodInfo mInfo = bCodeFunction ? XmlUtil.GetCodeMethod(cType, method, argTypes) : XmlUtil.GetMethod(cType, method, argTypes);
 			if (mInfo == null)
 			{
 				// A system class's overloads resolve by exact parse-time argument type, so an
@@ -1843,6 +2061,29 @@ namespace Majorsilence.Reporting.Rdl
 					mInfo = fallback;
 				}
 			}
+            if (mInfo == null && cType != null && syscls != null
+                && Array.IndexOf(argTypes, typeof(object)) >= 0)
+            {
+                // A runtime-typed argument (for example IIf of two numeric types) has no
+                // parse-time overload. Let FunctionSystem resolve the overload from the
+                // value's type when it evaluates.
+                foreach (MethodInfo candidate in cType.GetMethods(BindingFlags.IgnoreCase | BindingFlags.Public | BindingFlags.Static))
+                {
+                    if (string.Equals(candidate.Name, method, StringComparison.OrdinalIgnoreCase)
+                        && candidate.GetParameters().Length == argTypes.Length)
+                        return new FunctionSystem(syscls, method, args, TypeCode.Object);
+                }
+            }
+            if (mInfo == null && cType != null && syscls == null
+                && Array.IndexOf(argTypes, typeof(object)) >= 0
+                && XmlUtil.HasCompatibleMethod(cType, method, argTypes.Length))
+            {
+                // The report's own instance or static class method with a runtime-typed argument:
+                // resolve the overload from the value's type when it evaluates.
+                if (rc == null)
+                    return new FunctionCustomStatic(idLookup.CMS, cls, method, args, TypeCode.Object);
+                return new FunctionCustomInstance(rc, method, args, TypeCode.Object);
+            }
             if (mInfo == null)
             {
                 string err;
@@ -1877,6 +2118,19 @@ namespace Majorsilence.Reporting.Rdl
 				result = new FunctionCustomInstance(rc, method, args, tc);
 
 			return result;
+		}
+
+		// A missing field renders as Nothing, but the design-time expression checker still needs
+		// the report item's name so it can tell this warning belongs to the probe expression.
+		private static string MissingFieldMessage(NameLookup lu, string field)
+		{
+			ReportLink rl = lu?.Context;
+			while (rl != null && !(rl is ReportItem))
+				rl = rl.Parent;
+			string prefix = "Expression";
+			if (rl is ReportItem ri && ri.Name != null && !string.IsNullOrEmpty(ri.Name.Nm))
+				prefix = ri.Name.Nm + " expression";
+			return prefix + ": Field '" + field + "' is not in the dataset; it is treated as Nothing.";
 		}
 	}
 

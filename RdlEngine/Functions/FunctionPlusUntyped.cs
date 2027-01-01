@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Threading.Tasks;
 
 namespace Majorsilence.Reporting.Rdl
@@ -58,11 +59,6 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			object lhs = await _lhs.Evaluate(rpt, row).ConfigureAwait(false);
 			object rhs = await _rhs.Evaluate(rpt, row).ConfigureAwait(false);
-			return Plus(lhs, rhs);
-		}
-
-		internal static object Plus(object lhs, object rhs)
-		{
 			bool noLeft = IsNothing(lhs), noRight = IsNothing(rhs);
 			if (noLeft && noRight)
 				return null;
@@ -70,7 +66,13 @@ namespace Majorsilence.Reporting.Rdl
 				// Nothing may stand for a Double or a Decimal of another row, and Filter.ApplyCompare rounds what it
 				// compares an integer with; 0m makes a Decimal of the integer, which prints the same and sorts right
 				return Add(noLeft ? 0m : lhs, noRight ? 0m : rhs);
-			return EmptyNumber.Text(lhs) + EmptyNumber.Text(rhs);
+			return await Text(lhs, rpt, row).ConfigureAwait(false) + await Text(rhs, rpt, row).ConfigureAwait(false);
+		}
+
+		// As the operand's own EvaluateString gives it: a running list is its values one after another
+		private static async Task<string> Text(object o, Report rpt, Row row)
+		{
+			return o is IEnumerable && o is not string ? VBFunctions.Join(o, "") : await ValueText.ToString(o, rpt, row).ConfigureAwait(false);
 		}
 
 		private static bool IsNothing(object o)
@@ -115,7 +117,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		public async Task<string> EvaluateString(Report rpt, Row row)
 		{
-			return Convert.ToString(await Evaluate(rpt, row).ConfigureAwait(false));
+			return await ValueText.ToString(await Evaluate(rpt, row).ConfigureAwait(false), rpt, row).ConfigureAwait(false);
 		}
 
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row)

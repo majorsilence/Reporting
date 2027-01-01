@@ -32,6 +32,8 @@ namespace Majorsilence.Reporting.Rdl
 
 		public async Task<IExpr> ConstantOptimization()
 		{
+			if (_lhs.GetTypeCode() == TypeCode.String || _rhs.GetTypeCode() == TypeCode.String)
+				return this;
 			_lhs = await _lhs.ConstantOptimization().ConfigureAwait(false);
 			_rhs = await _rhs.ConstantOptimization().ConfigureAwait(false);
 			bool bLeftConst = await _lhs.IsConstant().ConfigureAwait(false);

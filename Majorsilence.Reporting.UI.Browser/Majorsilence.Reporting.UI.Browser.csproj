@@ -25,6 +25,9 @@
     <PackageReference Include="Avalonia.Browser" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
+    <!-- Avalonia.Browser brings older native libraries than the managed SkiaSharp and HarfBuzzSharp: linking fails. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" />
     <ProjectReference Include="..\Majorsilence.Reporting.UI.RdlAvalonia\Majorsilence.Reporting.UI.RdlAvalonia.csproj" />
   </ItemGroup>
 </Project>

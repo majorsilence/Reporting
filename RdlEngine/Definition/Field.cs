@@ -23,9 +23,20 @@ namespace Majorsilence.Reporting.Rdl
 		TypeCode _Type;	// The data type of the field
 		bool _HasTypeName;	// the report says what the type is
 		QueryColumn qc;		// Query column: resolved from the query SQL
+		bool _Synthetic;	// a missing field made to stand for an undeclared reference
 		Expression _Value;	// (Variant) An expression that evaluates to the value of
 		//  this field.  For example, =Fields!Price.Value+Fields!Tax.Value
 		// The expression cannot contain aggregates or references to report items.	
+
+		internal Field(ReportDefn r, ReportLink p, string name) : base(r, p)
+		{
+			_Name = new Name(name);
+			_DataField = name;
+			_Value = null;
+			_ColumnNumber = -1;
+			_Type = TypeCode.Object;
+			_Synthetic = true;
+		}
 
 		internal Field(ReportDefn r, ReportLink p, XmlNode xNode) : base(r, p)
 		{
@@ -34,6 +45,7 @@ namespace Majorsilence.Reporting.Rdl
 			_Value=null;
 			_ColumnNumber = -1;
 			_Type = TypeCode.String;
+
 			// Run thru the attributes
 			foreach(XmlAttribute xAttr in xNode.Attributes)
 			{
@@ -77,6 +89,8 @@ namespace Majorsilence.Reporting.Rdl
 		// Handle parsing of function in final pass
 		async override internal Task FinalPass()
 		{
+			if (_Synthetic)
+				return;
 			if (_Value != null)
                 await _Value.FinalPass().ConfigureAwait(false);
 

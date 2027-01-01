@@ -198,21 +198,41 @@ namespace Majorsilence.Reporting.Rdl
 
 		private static object AddObjects(object a, object b)
 		{
-			return Type.GetTypeCode(a.GetType()) switch
+			TypeCode ta = Type.GetTypeCode(a.GetType());
+			TypeCode tb = Type.GetTypeCode(b.GetType());
+			if (ta == TypeCode.Decimal || tb == TypeCode.Decimal)
 			{
-				TypeCode.Int32   => (int)a    + (int)b,
-				TypeCode.Int64   => (long)a   + (long)b,
-				TypeCode.Double  => (double)a + (double)b,
-				TypeCode.Decimal => (decimal)a + (decimal)b,
-				TypeCode.Single  => (float)a  + (float)b,
-				TypeCode.Int16   => (short)a  + (short)b,
-				TypeCode.UInt32  => (uint)a   + (uint)b,
-				TypeCode.UInt64  => (ulong)a  + (ulong)b,
-				TypeCode.UInt16  => (ushort)a + (ushort)b,
-				TypeCode.Byte    => (byte)a   + (byte)b,
-				TypeCode.SByte   => (sbyte)a  + (sbyte)b,
-				_ => Convert.ToDouble(a) + Convert.ToDouble(b),
-			};
+				if (LosesPrecisionAsDecimal(a) || LosesPrecisionAsDecimal(b))
+					return Convert.ToDouble(a) + Convert.ToDouble(b);
+				try { return Convert.ToDecimal(a) + Convert.ToDecimal(b); }
+				catch (OverflowException) { return Convert.ToDouble(a) + Convert.ToDouble(b); }
+			}
+			if (ta == TypeCode.Double || tb == TypeCode.Double || ta == TypeCode.Single || tb == TypeCode.Single)
+				return Convert.ToDouble(a) + Convert.ToDouble(b);
+			if (a is string || b is string)
+				return Convert.ToDouble(a) + Convert.ToDouble(b);
+			if (ta == TypeCode.UInt64 || tb == TypeCode.UInt64)
+				return Convert.ToDecimal(a) + Convert.ToDecimal(b);
+			return Convert.ToInt64(a) + Convert.ToInt64(b);
+		}
+
+		private static bool LosesPrecisionAsDecimal(object value)
+		{
+			if (value is double d)
+			{
+				if (double.IsNaN(d) || double.IsInfinity(d))
+					return true;
+				try { return d != 0d && Convert.ToDecimal(d) == 0m; }
+				catch (OverflowException) { return true; }
+			}
+			if (value is float f)
+			{
+				if (float.IsNaN(f) || float.IsInfinity(f))
+					return true;
+				try { return f != 0f && Convert.ToDecimal(f) == 0m; }
+				catch (OverflowException) { return true; }
+			}
+			return false;
 		}
 	}
 }

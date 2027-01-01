@@ -16,6 +16,13 @@ namespace Majorsilence.Reporting.Rdl
 	public class StyleInfo: ICloneable
 	{
 		// note: all sizes are expressed as points
+
+		/// <summary>The text is a part of its line that is not kerned, in a report whose text is (ReportDefn.StretchKerningUnits).</summary>
+		internal bool Unkerned;
+
+		/// <summary>The kerned and unkerned parts of its line are each placed on their own though it has only the one (Textbox, PlacedByStretch).</summary>
+		internal bool PlacedByStretch;
+
 		// _BorderColor
 		/// <summary>
 		/// Color of the left border

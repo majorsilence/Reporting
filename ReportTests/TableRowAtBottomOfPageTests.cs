@@ -11,7 +11,8 @@ namespace ReportTests
     /// A table row whose only cell holds a Rectangle with Custom PrintAtBottomOfPage prints at the
     /// foot of the page it falls on: it is moved down so that it and the rows after it in its
     /// footer end at the bottom of the page. Without the element a row prints straight under the
-    /// row before it.
+    /// row before it. With Row in place of true it goes there alone, and with RowsThatFit only with
+    /// all the rows after it.
     /// </summary>
     [TestFixture]
     public class TableRowAtBottomOfPageTests
@@ -20,6 +21,14 @@ namespace ReportTests
         public void SetUp() => RdlEngineConfig.RdlEngineConfigInit();
 
         private const string AtBottom = "<Custom><PrintAtBottomOfPage>true</PrintAtBottomOfPage></Custom>";
+
+        private const string Alone = "<Custom><PrintAtBottomOfPage>Row</PrintAtBottomOfPage></Custom>";
+        private const string IfAllFit = "<Custom><PrintAtBottomOfPage>RowsThatFit</PrintAtBottomOfPage></Custom>";
+        private const string Break = "<PageBreakAtStart>true</PageBreakAtStart>";
+
+        // Each footer row prints where it fits, and the last detail row stays where it fits.
+        private static string RowsApart(string rdl) => rdl.Replace("<Table Name=\"T\">", "<Table Name=\"T\"><Custom>"
+            + "<KeepGroupFootersWithLastRow>false</KeepGroupFootersWithLastRow><KeepFooterRowsTogether>false</KeepFooterRowsTogether></Custom>");
 
         private static string Band(string name, string text, string custom) => $@"<TableCell><ReportItems>
           <Rectangle Name=""{name}"">{custom}<ReportItems>
@@ -121,6 +130,58 @@ namespace ReportTests
             Assert.That(pages, Has.Count.EqualTo(2));
             Assert.That(Top(pages[0], "TOTAL"), Is.EqualTo(170f).Within(0.5f));
             Assert.That(Top(pages[1], "REMIT"), Is.EqualTo(0f).Within(0.5f));
+        }
+
+        [Test]
+        public async Task ARowThatGoesThereAlone_LeavesTheRowsAfterItToTheNextPage()
+        {
+            var pages = await Printed(RowsApart(Rdl(Alone, "")), "A");
+
+            Assert.That(pages, Has.Count.EqualTo(2));
+            Assert.That(Top(pages[0], "TOTAL"), Is.EqualTo(170f).Within(0.5f));
+            Assert.That(Top(pages[1], "REMIT"), Is.EqualTo(0f).Within(0.5f));
+            Assert.That(Top(pages[1], "END"), Is.EqualTo(20f).Within(0.5f));
+        }
+
+        [Test]
+        public async Task AHiddenRowThatGoesThereAlone_MovesNothing()
+        {
+            string hidden = RowsApart(Rdl(Alone, "")).Replace("<TableRow><Height>30pt</Height>",
+                "<TableRow><Height>30pt</Height><Visibility><Hidden>true</Hidden></Visibility>");
+
+            var pages = await Printed(hidden, "A");
+
+            Assert.That(pages, Has.Count.EqualTo(1));
+            Assert.That(Top(pages[0], "REMIT"), Is.EqualTo(40f).Within(0.5f));
+        }
+
+        [Test]
+        public async Task RowsThatAllFit_GoThereTogether()
+        {
+            var pages = await Printed(RowsApart(Rdl(IfAllFit, "", IfAllFit)), "A");
+
+            Assert.That(Top(pages[0], "TOTAL"), Is.EqualTo(150f).Within(0.5f));
+            Assert.That(Top(pages[0], "REMIT"), Is.EqualTo(180f).Within(0.5f));
+        }
+
+        [Test]
+        public async Task RowsThatDoNotAllFit_PrintUnderTheLastRow_AndTheRestAtTheFootOfTheNextPage()
+        {
+            // Eight details leave 40pt: room for the first footer row, not for both.
+            var pages = await Printed(RowsApart(Rdl(IfAllFit, "", IfAllFit)), "A", "A", "A", "A");
+
+            Assert.That(Top(pages[0], "TOTAL"), Is.EqualTo(160f).Within(0.5f));
+            Assert.That(Top(pages[1], "REMIT"), Is.EqualTo(180f).Within(0.5f));
+        }
+
+        [TestCase(Break, "")]
+        [TestCase("", "<PageBreakAtEnd>true</PageBreakAtEnd>")]
+        public async Task RowsWithAPageBreakAmongThem_PrintUnderTheLastRow_AndTheRestAtTheFootOfTheNextPage(string before, string after)
+        {
+            var pages = await Printed(RowsApart(Rdl(after + IfAllFit, "", before + IfAllFit)), "A");
+
+            Assert.That(Top(pages[0], "TOTAL"), Is.EqualTo(40f).Within(0.5f));
+            Assert.That(Top(pages[1], "REMIT"), Is.EqualTo(180f).Within(0.5f));
         }
 
         [Test]

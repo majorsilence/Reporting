@@ -25,7 +25,20 @@ namespace Majorsilence.Reporting.Rdl
 		public FunctionSwitch(IExpr[] expr) 
 		{
 			_expr = expr;
-			_tc = _expr[1].GetTypeCode();
+			_tc = CommonResultType(expr);
+		}
+
+		private static TypeCode CommonResultType(IExpr[] expr)
+		{
+			if (expr.Length < 2)
+				return TypeCode.Object;
+			TypeCode tc = expr[1].GetTypeCode();
+			for (int i = 3; i < expr.Length; i += 2)
+			{
+				if (expr[i].GetTypeCode() != tc)
+					return TypeCode.Object;
+			}
+			return tc;
 		}
 
 		public TypeCode GetTypeCode()
@@ -33,14 +46,13 @@ namespace Majorsilence.Reporting.Rdl
 			return _tc;
 		}
 
-		// The other results are converted to the type of the first one where that is known
 		public bool IsUntyped
 		{
 			get
 			{
 				for (int i = 1; i < _expr.Length; i += 2)
 					if (FunctionPlusUntyped.IsUntyped(_expr[i]))
-						return i == 1 || _tc is TypeCode.String or TypeCode.Object;
+						return true;
 				return false;
 			}
 		}
@@ -70,12 +82,7 @@ namespace Majorsilence.Reporting.Rdl
 				result = await _expr[i].EvaluateBoolean(rpt, row).ConfigureAwait(false);
 				if (result)
 				{
-					object o = await _expr[i+1].Evaluate(rpt, row).ConfigureAwait(false);
-					// We may need to convert to same type as first type
-					if (i == 0 || _tc == _expr[i+1].GetTypeCode() || IsUntyped)	// first typecode will always match
-						return o;
-
-					return Convert.ChangeType(o, _tc);
+					return await _expr[i+1].Evaluate(rpt, row).ConfigureAwait(false);
 				}
 			}
 
@@ -109,7 +116,7 @@ namespace Majorsilence.Reporting.Rdl
         public async Task<string> EvaluateString(Report rpt, Row row)
 		{
 			object result = await Evaluate(rpt, row).ConfigureAwait(false);
-			return Convert.ToString(result);
+			return await ValueText.ToString(result, rpt, row).ConfigureAwait(false);
 		}
 
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row)

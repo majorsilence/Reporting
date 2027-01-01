@@ -158,7 +158,7 @@ namespace Majorsilence.Reporting.Rdl
 				case TypeCode.Boolean:
 					return Convert.ToDouble((bool) rtv);
 				case TypeCode.String:
-					return Convert.ToDouble((string) rtv);
+					return NumericText.ParseDouble((string) rtv, await NumericText.GetCulture(rpt, row).ConfigureAwait(false));
 				case TypeCode.DateTime:
 					return Convert.ToDouble((DateTime) rtv);
 				default:
@@ -183,7 +183,7 @@ namespace Majorsilence.Reporting.Rdl
 				case TypeCode.Boolean:
 					return Convert.ToDecimal((bool) rtv);
 				case TypeCode.String:
-					return Convert.ToDecimal((string) rtv);
+					return NumericText.ParseDecimal((string) rtv, await NumericText.GetCulture(rpt, row).ConfigureAwait(false));
 				case TypeCode.DateTime:
 					return Convert.ToDecimal((DateTime) rtv);
 				default:
@@ -210,7 +210,7 @@ namespace Majorsilence.Reporting.Rdl
                 case TypeCode.Boolean:
                     return Convert.ToInt32((bool)rtv);
                 case TypeCode.String:
-                    return Convert.ToInt32((string)rtv);
+                    return NumericText.ParseInt32((string)rtv, await NumericText.GetCulture(rpt, row).ConfigureAwait(false));
                 case TypeCode.DateTime:
                     return Convert.ToInt32((DateTime)rtv);
                 default:
@@ -226,7 +226,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (rtv == null)
 				return null;
 
-			return rtv.ToString();
+			return await ValueText.ToString(rtv, rpt, row).ConfigureAwait(false);
 		}
 
 		public virtual async Task<DateTime> EvaluateDateTime(Report rpt, Row row)

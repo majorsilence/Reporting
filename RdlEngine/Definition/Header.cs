@@ -130,8 +130,7 @@ namespace Majorsilence.Reporting.Rdl
 					await t.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
 					await tr.HeightOfRow(pgs, row).ConfigureAwait(false);
 				}
-				await _TableRows.PlaceAtBottom(pgs, row, i, _TableRows.Items.Count).ConfigureAwait(false);
-				await tr.RunPage(pgs, row).ConfigureAwait(false);
+				await _TableRows.RunPageRow(pgs, row, i, _TableRows.Items.Count).ConfigureAwait(false);
 			}
 		}
 

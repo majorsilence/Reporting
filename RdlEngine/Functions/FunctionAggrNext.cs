@@ -94,7 +94,7 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<string> EvaluateString(Report rpt, Row row)
 		{
 			object result = await Evaluate(rpt, row).ConfigureAwait(false);
-			return result == null? null: Convert.ToString(result);
+			return result == null? null: await ValueText.ToString(result, rpt, row).ConfigureAwait(false);
 		}
 
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row)

@@ -130,15 +130,18 @@ namespace Majorsilence.Reporting.Rdl
 			if (header.TableRows != null)
 				Header = header;
 
-			var details = new Details(OwnerReport, this);
-			details.TableRows = Rows(details, Indexes(placements, RowPlacement.Detail), MemberOf);
-			if (details.TableRows != null)
-			{
-				// 2008 hangs sorting off the details group or the data region, 2005 off the detail rows it sorts.
-				XmlNode sort = detailsMember?.SortExpressions ?? tablixSort;
-				if (sort != null)
-					details.Sorting = new Sorting(OwnerReport, details, sort);
-				SetVisibility(details, detailsMember);
+				var details = new Details(OwnerReport, this);
+				details.TableRows = Rows(details, Indexes(placements, RowPlacement.Detail), MemberOf);
+				if (details.TableRows != null)
+				{
+					// 2008 hangs sorting off the details group or the data region, 2005 off the detail rows it sorts.
+					XmlNode sort = detailsMember?.SortExpressions ?? tablixSort;
+					if (sort != null)
+						details.Sorting = new Sorting(OwnerReport, details, sort);
+					XmlNode variables = detailsMember?.Group == null ? null : Child(detailsMember.Group, "Variables");
+					if (variables != null)
+						details.Variables = new Variables(OwnerReport, details, variables);
+					SetVisibility(details, detailsMember);
 				Details = details;
 			}
 
@@ -503,14 +506,20 @@ namespace Majorsilence.Reporting.Rdl
 				Header = header;
 
 			// A chain ending in a group's header or footer has no details: the table is its groups.
-			var details = new Details(OwnerReport, this);
-			details.TableRows = Rows(details, innermost.Details, MembersOf(innermost));
-			if (details.TableRows != null)
-			{
-				// The Tablix's own sort is of the records, so not for details that are a group's instances.
-				bool hasGrouping = innermost.DetailsMember.HasGroupExpressions;
-				if (hasGrouping)
-					details.Grouping = new Grouping(OwnerReport, details, innermost.DetailsMember.Group);
+				var details = new Details(OwnerReport, this);
+				details.TableRows = Rows(details, innermost.Details, MembersOf(innermost));
+				if (details.TableRows != null)
+				{
+					// The Tablix's own sort is of the records, so not for details that are a group's instances.
+					bool hasGrouping = innermost.DetailsMember.HasGroupExpressions;
+					if (hasGrouping)
+						details.Grouping = new Grouping(OwnerReport, details, innermost.DetailsMember.Group);
+					else
+					{
+						XmlNode variables = innermost.DetailsMember.Group == null ? null : Child(innermost.DetailsMember.Group, "Variables");
+						if (variables != null)
+							details.Variables = new Variables(OwnerReport, details, variables);
+					}
 				XmlNode sort = innermost.DetailsMember.SortExpressions ?? (hasGrouping ? null : tablixSort);
 				if (sort != null)
 					details.Sorting = new Sorting(OwnerReport, details, sort);

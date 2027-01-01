@@ -265,10 +265,15 @@ namespace Majorsilence.Reporting.Rdl
 						_Customer = new Custom(this, null, xNodeLoop);
 						_Kerning = string.Equals(CustomValue(_Customer, "Kerning"), "true", StringComparison.OrdinalIgnoreCase);
 						_UnkernedCharacters = CustomValue(_Customer, "UnkernedCharacters") is { Length: > 0 } unkerned ? unkerned : null;
+						_AdvanceUnitsPerInch = int.TryParse(CustomValue(_Customer, "AdvanceUnitsPerInch"), NumberStyles.None, CultureInfo.InvariantCulture, out int units) ? units : 0;
+						_KerningByStretch = string.Equals(CustomValue(_Customer, "KerningByStretch"), "true", StringComparison.OrdinalIgnoreCase);
 						_LineBreakFonts = LineBreakFont.FontsOf(_Customer.CustomXmlNode);
 						_ColumnsAcrossThenDown = string.Equals(CustomValue(_Customer, "ColumnDirection"), "AcrossThenDown", StringComparison.OrdinalIgnoreCase);
 						_ColumnsStartLevel = string.Equals(CustomValue(_Customer, "ColumnsStartLevel"), "true", StringComparison.OrdinalIgnoreCase);
 						_ClipToMargins = string.Equals(CustomValue(_Customer, "ClipToMargins"), "true", StringComparison.OrdinalIgnoreCase);
+						string expressionErrorText = CustomValue(_Customer, "ExpressionErrorText");
+						if (expressionErrorText != null)
+							_ExpressionErrorText = !string.Equals(expressionErrorText, "false", StringComparison.OrdinalIgnoreCase);
 						_DashPattern = DashPatternOf("DashPattern");
 						_HairlineDashPattern = DashPatternOf("HairlineDashPattern");
 						break;
@@ -616,6 +621,32 @@ namespace Majorsilence.Reporting.Rdl
 		/// </summary>
 		internal string UnkernedCharacters => _UnkernedCharacters;
 
+		int _AdvanceUnitsPerInch;
+
+		/// <summary>
+		/// The report's <c>&lt;Custom&gt;&lt;AdvanceUnitsPerInch&gt;1440&lt;/AdvanceUnitsPerInch&gt;&lt;/Custom&gt;</c>:
+		/// its text is placed by a width that gives each glyph a whole number of these units, as a print
+		/// layout kept in twips does, and drawn at the font's own advances. That width sets where
+		/// right-aligned and centred text starts, where the next run of html text starts, and how much a
+		/// justified line has left for its spaces, which share it in whole units, the odd ones going to the
+		/// last. Lines break as they do without it. 0, placing text by its drawn width, by default.
+		/// </summary>
+		internal int AdvanceUnitsPerInch => _AdvanceUnitsPerInch;
+
+		bool _KerningByStretch;
+
+		/// <summary>
+		/// The units per inch of a report with <c>&lt;Custom&gt;&lt;KerningByStretch&gt;true&lt;/KerningByStretch&gt;&lt;/Custom&gt;</c>
+		/// beside <see cref="Kerning"/> and <see cref="AdvanceUnitsPerInch"/>: its lines are kerned as a print layout
+		/// kerns them that shapes a stretch of letters, digits or punctuation at a time
+		/// (<see cref="Majorsilence.Pdf.TrueTypeFont.KerningStretches"/>). A stretch with a ligature of its font's in
+		/// it is not kerned, no pair is kerned across the end of one, and each pair takes whole units. In a
+		/// value of several lines, html or a textbox that asks for it (PlacedByStretch), a line's kerned and
+		/// unkerned parts are each placed where the width of the ones before them ends; a justified line, or
+		/// any other value of one line, is one piece. It takes the place of <see cref="UnkernedCharacters"/>. 0 without it.
+		/// </summary>
+		internal int StretchKerningUnits => _KerningByStretch && _Kerning ? _AdvanceUnitsPerInch : 0;
+
 		Dictionary<string, LineBreakFont> _LineBreakFonts;
 
 		/// <summary>The report's LineBreakFont of that name, or null.</summary>
@@ -651,6 +682,15 @@ namespace Majorsilence.Reporting.Rdl
 		/// prints a rule or a fill wider than the page. Off by default: it prints to the edge of the paper.
 		/// </summary>
 		internal bool ClipToMargins => _ClipToMargins;
+
+		bool _ExpressionErrorText = true;
+
+		/// <summary>
+		/// Whether a textbox whose Value expression fails prints <c>#Error</c> (the default, as Reporting
+		/// Services does) or the engine's former blank. <c>&lt;Custom&gt;&lt;ExpressionErrorText&gt;false
+		/// &lt;/ExpressionErrorText&gt;&lt;/Custom&gt;</c> restores the blank.
+		/// </summary>
+		internal bool ExpressionErrorText => _ExpressionErrorText;
 
 		(float Dash, float Gap)? _DashPattern;
 		(float Dash, float Gap)? _HairlineDashPattern;
@@ -1072,6 +1112,11 @@ namespace Majorsilence.Reporting.Rdl
 
 		/// <summary>The report was parsed with RDLParser.NativeTablix; its subreports are too.</summary>
 		internal bool NativeTablix { get; set; }
+
+		/// <summary>The report or subreport was written to RDL 2008 or later and rewritten by
+		/// Rdl2008Normalizer (or run natively). SSRS 2008+ semantics apply where they differ from
+		/// this engine's 2005 shape, such as an unscoped aggregate in a detail row.</summary>
+		internal bool Rdl2008OrLater { get; set; }
 
 		internal bool SkipDatabaseSchemaValidation
 		{

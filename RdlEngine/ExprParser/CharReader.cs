@@ -56,10 +56,18 @@ namespace Majorsilence.Reporting.Rdl
 		/// <returns>The top char.</returns>
 		internal char Peek()
 		{
-			if (EndOfInput()) // ok to peek at end of file
-				return '\0';
+			return PeekAt(0);
+		}
 
-			return file[ptr];
+		/// <summary>
+		/// Returns a character ahead of the current position without removing it.
+		/// </summary>
+		internal char PeekAt(int offset)
+		{
+			int at = ptr + offset;
+			if (at < 0 || at >= file.Length)
+				return '\0';
+			return file[at];
 		}
 		
 		/// <summary>

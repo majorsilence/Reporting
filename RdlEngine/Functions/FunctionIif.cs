@@ -31,12 +31,11 @@ namespace Majorsilence.Reporting.Rdl
 
 		public TypeCode GetTypeCode()
 		{
-			return _IfTrue.GetTypeCode();
+			TypeCode tc = _IfTrue.GetTypeCode();
+			return tc == _IfFalse.GetTypeCode() ? tc : TypeCode.Object;
 		}
 
-		// A false result is converted to the type of the true one where that is known
-		public bool IsUntyped => FunctionPlusUntyped.IsUntyped(_IfTrue)
-			|| _IfTrue.GetTypeCode() is TypeCode.String or TypeCode.Object && FunctionPlusUntyped.IsUntyped(_IfFalse);
+		public bool IsUntyped => FunctionPlusUntyped.IsUntyped(_IfTrue) || FunctionPlusUntyped.IsUntyped(_IfFalse);
 
 		public async Task<bool> IsConstant()
 		{
@@ -65,21 +64,7 @@ namespace Majorsilence.Reporting.Rdl
 			if (result)
 				return await _IfTrue.Evaluate(rpt, row).ConfigureAwait(false);
 
-			object o = await _IfFalse.Evaluate(rpt, row).ConfigureAwait(false);
-			// We may need to convert IfFalse to same type as IfTrue
-			if (_IfTrue.GetTypeCode() == _IfFalse.GetTypeCode() || FunctionPlusUntyped.IsUntyped(_IfTrue))
-				return o;
-
-			// Nothing, and a number without a value, stay so in the other type
-			TypeCode tc = _IfTrue.GetTypeCode();
-			if (o == null)
-				return null;
-			if (EmptyNumber.Is(o))
-				return tc is TypeCode.String or TypeCode.DateTime or TypeCode.Boolean ? null : o;
-			if (IsUntyped)
-				return o;
-
-			return Convert.ChangeType(o, tc);
+			return await _IfFalse.Evaluate(rpt, row).ConfigureAwait(false);
 		}
 
 		public async Task<bool> EvaluateBoolean(Report rpt, Row row)
@@ -109,7 +94,7 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<string> EvaluateString(Report rpt, Row row)
 		{
 			object result = await Evaluate(rpt, row).ConfigureAwait(false);
-			return Convert.ToString(result);
+			return await ValueText.ToString(result, rpt, row).ConfigureAwait(false);
 		}
 
 		public async Task<DateTime> EvaluateDateTime(Report rpt, Row row)

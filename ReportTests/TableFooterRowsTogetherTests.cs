@@ -140,6 +140,18 @@ namespace ReportTests
             Assert.That(Top(pages[1], "NOTES"), Is.EqualTo(20f).Within(0.5f));
         }
 
+        // A total above charts that together are taller than a page: the total stays under the last
+        // record.
+        [Test]
+        public async Task WithRowsApart_ATotalStaysAboveChartsTallerThanAPage()
+        {
+            var pages = await Printed(TableFooterRdl(Apart,
+                Row("F1", "TOTAL", 40) + Row("F2", "CHART", 150) + Row("F3", "PIE", 150)));
+
+            Assert.That(pages.Select(TextOf), Is.EqualTo(new[]
+                { "HEADER GROUP A-0 A-1 A-2 A-3 A-4 TOTAL", "HEADER CHART", "HEADER PIE" }));
+        }
+
         // A total, and an empty row below it that does not fit: the page the empty row starts holds
         // the header alone.
         [Test]
@@ -168,12 +180,12 @@ namespace ReportTests
             Assert.That(pages.Select(TextOf), Is.EqualTo(new[] { "HEADER GROUP A-0 A-1 TOTAL NOTES" }));
         }
 
-        // A footer taller than a page starts the next page, with its rows kept together or not.
-        [TestCase(Together)]
-        [TestCase(Apart)]
-        public async Task ATableFooterTallerThanAPage_StartsTheNextPage(string tableCustom)
+        // A footer taller than a page starts the next page where its rows are kept together, and
+        // its rows run on from there.
+        [Test]
+        public async Task ATableFooterTallerThanAPage_StartsTheNextPage()
         {
-            var pages = await Printed(TableFooterRdl(tableCustom,
+            var pages = await Printed(TableFooterRdl(Together,
                 Row("F1", "TOTAL", 40) + Row("F2", "NOTES", 100) + Row("F3", "SLIP", 100)));
 
             Assert.That(pages.Select(TextOf), Is.EqualTo(new[]

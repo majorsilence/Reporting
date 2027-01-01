@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using System.Collections;
 using System.IO;
@@ -390,7 +390,7 @@ namespace Majorsilence.Reporting.Rdl
 		/// <returns></returns>
 		static public string CStr(object o)
 		{
-			return EmptyNumber.Text(o);
+			return ValueText.ToString(o, System.Globalization.CultureInfo.CurrentCulture);
 		}
 		/// <summary>
 		/// Crystal's own 2-argument CStr — formats a value either to a fixed number of
@@ -860,7 +860,8 @@ namespace Majorsilence.Reporting.Rdl
         /// <returns></returns>
         static public bool IsNothing(object value)
         {
-            return value == null || value is DBNull || (value is double d && double.IsNaN(d));
+            return value == null || ReferenceEquals(value, Expression.NestedErrorValue)
+                || value is DBNull || (value is double d && double.IsNaN(d));
         }
 
         static public bool IsNumeric(object expression)
@@ -1343,13 +1344,188 @@ namespace Majorsilence.Reporting.Rdl
         /// <summary>VB FormatCurrency.</summary>
         static public string FormatCurrency(object value)
         {
-            return FormatCurrency(value, 2);
+            return FormatCurrency(value, -1, System.Globalization.CultureInfo.CurrentCulture);
         }
+
+		private static int Digits(object digits, int defaultDigits)
+		{
+			int count = (int)Convert.ToDouble(digits);
+			if (count == -1)
+				return defaultDigits;
+			if (count < -1)
+				throw new ArgumentException("The number of digits must be -1 or greater.", nameof(digits));
+			return count;
+		}
 
         static public string FormatCurrency(object value, object digits)
         {
-            return EmptyNumber.Is(value) ? "" : Convert.ToDouble(value).ToString("C" + (int)Convert.ToDouble(digits));
+            return FormatCurrency(value, digits, System.Globalization.CultureInfo.CurrentCulture);
         }
+
+        internal static string FormatCurrency(object value, object digits, System.Globalization.CultureInfo culture)
+        {
+            if (value == null || value is DBNull || EmptyNumber.Is(value)) return "";
+            culture ??= System.Globalization.CultureInfo.CurrentCulture;
+            string format = "C" + Digits(digits, culture.NumberFormat.CurrencyDecimalDigits);
+            return FormatVbNumber(value, format, culture);
+        }
+
+		/// <summary>VB FormatNumber.</summary>
+		static public string FormatNumber(object value) => FormatNumber(value, -1, System.Globalization.CultureInfo.CurrentCulture);
+		static public string FormatNumber(object value, object digits) => FormatNumber(value, digits, System.Globalization.CultureInfo.CurrentCulture);
+        static public string FormatNumber(object value, object digits, object leadingDigits) => FormatNumber(value, digits, leadingDigits, -2, -2);
+        static public string FormatNumber(object value, object digits, object leadingDigits, object useParens) => FormatNumber(value, digits, leadingDigits, useParens, -2);
+        static public string FormatNumber(object value, object digits, object leadingDigits, object useParens, object groupDigits)
+        {
+            return FormatNumberCore(value, digits, leadingDigits, useParens, groupDigits, percent: false);
+        }
+
+		/// <summary>VB FormatPercent.</summary>
+		static public string FormatPercent(object value) => FormatPercent(value, -1, System.Globalization.CultureInfo.CurrentCulture);
+		static public string FormatPercent(object value, object digits) => FormatPercent(value, digits, System.Globalization.CultureInfo.CurrentCulture);
+        static public string FormatPercent(object value, object digits, object leadingDigits) => FormatPercent(value, digits, leadingDigits, -2, -2);
+        static public string FormatPercent(object value, object digits, object leadingDigits, object useParens) => FormatPercent(value, digits, leadingDigits, useParens, -2);
+        static public string FormatPercent(object value, object digits, object leadingDigits, object useParens, object groupDigits)
+        {
+            return FormatNumberCore(value, digits, leadingDigits, useParens, groupDigits, percent: true);
+        }
+
+        private static string FormatNumberCore(object value, object digitsArg, object leadingArg, object parensArg, object groupArg, bool percent)
+        {
+            int digits = digitsArg == null || digitsArg is DBNull ? -1 : Convert.ToInt32(digitsArg, System.Globalization.CultureInfo.InvariantCulture);
+            if (digits < 0)
+                digits = 2;
+            bool leading = TriState(leadingArg, true);
+            bool parens = TriState(parensArg, false);
+            bool group = TriState(groupArg, true);
+            decimal d = ToDecimal(value);
+            if (percent)
+                d *= 100m;
+            decimal rounded = Math.Round(d, digits, MidpointRounding.AwayFromZero);
+            bool negative = rounded < 0m;
+            decimal abs = Math.Abs(rounded);
+            var culture = System.Globalization.CultureInfo.CurrentCulture;
+            var nfi = culture.NumberFormat;
+            string text = abs.ToString(group ? "N" + digits : "F" + digits, culture);
+            if (!leading && text.StartsWith("0" + nfi.NumberDecimalSeparator, StringComparison.Ordinal))
+                text = text.Substring(1);
+            if (negative)
+                text = parens ? "(" + text + ")" : nfi.NegativeSign + text;
+            if (percent)
+                text += nfi.PercentSymbol;
+            return text;
+        }
+
+        private static bool TriState(object arg, bool defaultValue)
+        {
+            if (arg == null || arg is DBNull)
+                return defaultValue;
+            if (arg is bool b)
+                return b;
+            if (arg is string s && bool.TryParse(s, out bool parsed))
+                return parsed;
+            double v;
+            try { v = Convert.ToDouble(arg, System.Globalization.CultureInfo.InvariantCulture); }
+            catch { return defaultValue; }
+            if (v == -2)
+                return defaultValue;
+            return v != 0;
+        }
+
+        private static decimal ToDecimal(object value)
+        {
+            if (value == null || value is DBNull)
+                return 0m;
+            try { return Convert.ToDecimal(value, System.Globalization.CultureInfo.CurrentCulture); }
+            catch
+            {
+                double d;
+                if (value is string s && double.TryParse(s, System.Globalization.NumberStyles.Any,
+                        System.Globalization.CultureInfo.CurrentCulture, out d))
+                    return (decimal)d;
+                try { return Convert.ToDecimal(value, System.Globalization.CultureInfo.InvariantCulture); }
+                catch { return 0m; }
+            }
+        }
+
+        /// <summary>VB RSet: right-aligns text in a field of the given width.</summary>
+        static public string RSet(object value, object length)
+        {
+            string s = Convert.ToString(value) ?? "";
+            int len = Convert.ToInt32(length);
+            if (len <= 0)
+                return "";
+            if (s.Length >= len)
+                return s.Substring(0, len);
+            return new string(' ', len - s.Length) + s;
+        }
+
+        /// <summary>VB LSet: left-aligns text in a field of the given width.</summary>
+        static public string LSet(object value, object length)
+        {
+            string s = Convert.ToString(value) ?? "";
+            int len = Convert.ToInt32(length);
+            if (len <= 0)
+                return "";
+            if (s.Length >= len)
+                return s.Substring(0, len);
+            return s + new string(' ', len - s.Length);
+        }
+
+        /// <summary>VB Str: a number as text, with a leading space before a positive number.</summary>
+        static public string Str(object value)
+        {
+            decimal d = ToDecimal(value);
+            string s = d.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return d >= 0m ? " " + s : s;
+        }
+
+        /// <summary>VB Sign: -1, 0 or 1.</summary>
+        static public int Sign(object value)
+        {
+            decimal d = ToDecimal(value);
+            return d < 0m ? -1 : (d > 0m ? 1 : 0);
+        }
+
+        /// <summary>VB Space given a fractional value.</summary>
+        static public string Space(object length)
+        {
+            int n = Convert.ToInt32(Convert.ToDouble(length, System.Globalization.CultureInfo.InvariantCulture));
+            return new string(' ', Math.Max(0, n));
+        }
+
+        /// <summary>VB DateString: the current date in the current culture's short form.</summary>
+        static public string DateString()
+        {
+            return DateTime.Now.ToString("d", System.Globalization.CultureInfo.CurrentCulture);
+        }
+		internal static string FormatNumber(object value, object digits, System.Globalization.CultureInfo culture)
+		{
+			if (value == null || value is DBNull || EmptyNumber.Is(value)) return "";
+			culture ??= System.Globalization.CultureInfo.CurrentCulture;
+			string format = "N" + Digits(digits, culture.NumberFormat.NumberDecimalDigits);
+			return FormatVbNumber(value, format, culture);
+		}
+
+		/// <summary>VB FormatPercent.</summary>
+		internal static string FormatPercent(object value, object digits, System.Globalization.CultureInfo culture)
+		{
+			if (value == null || value is DBNull || EmptyNumber.Is(value)) return "";
+			culture ??= System.Globalization.CultureInfo.CurrentCulture;
+			string format = "P" + Digits(digits, culture.NumberFormat.NumberDecimalDigits);
+			return FormatVbNumber(value, format, culture);
+		}
+
+		private static string FormatVbNumber(object value, string format, System.Globalization.CultureInfo culture)
+		{
+			if (value is bool b) return (b ? -1 : 0).ToString(format, culture);
+			if (value is decimal dec) return dec.ToString(format, culture);
+			if (value is long or int or short or byte or sbyte or ushort or uint or ulong)
+				return ((IFormattable)value).ToString(format, culture);
+			if (value is string text)
+				return Style.FormatDouble(Majorsilence.Reporting.Rdl.NumericText.ParseDouble(text, culture), format, culture);
+			return Style.FormatDouble(Convert.ToDouble(value, culture), format, culture);
+		}
 
         /// <summary>Microsoft.VisualBasic.Interaction.IIf, reached via qualified calls.
         /// Unlike the parser's IIF this evaluates both branches first.</summary>

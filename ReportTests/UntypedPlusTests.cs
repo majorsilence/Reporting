@@ -120,6 +120,16 @@ namespace ReportTests
         public async Task ANumberAfterAText_IsAdded(string expression, string expected)
             => Assert.That(await OfOneRow(expression, 10d, 2.5), Is.EqualTo(expected));
 
+        // Neither result is converted to the type of the other
+        [TestCase("=IIf(Fields!M.Value > 99, 5, Fields!N.Value) + 1")]
+        [TestCase("=Switch(Fields!M.Value > 99, 5, True, Fields!N.Value) + 1")]
+        public async Task ATextAfterANumber_IsJoined(string expression)
+            => Assert.That(await OfOneRow(expression, "10", 2.5), Is.EqualTo("101"));
+
+        [Test]
+        public async Task ARunningList_IsJoined()
+            => Assert.That(await OfOneRow("=RunningValue(Fields!N.Value, CountDistinct, Nothing) + Fields!M.Value", 10d, 2.5), Is.EqualTo("3.5"));
+
         // By value with a text that is a number, else as texts. It is the same from both sides, and never fails.
         [TestCase("Fields!N.Value + Fields!M.Value", "\"\"", "<> > >=")]
         [TestCase("Fields!N.Value + Fields!M.Value", "\"abc\"", "<> < <=")]
@@ -204,8 +214,9 @@ namespace ReportTests
         public async Task ADate_IsJoined()
         {
             var day = new DateTime(2026, 1, 2);
-            Assert.That(await OfOneRow("=Fields!N.Value + Fields!M.Value", day, "!"), Is.EqualTo(Convert.ToString(day) + "!"));
-            Assert.That(await OfOneRow("=Fields!N.Value + Fields!M.Value", day, day), Is.EqualTo(Convert.ToString(day) + Convert.ToString(day)));
+            Assert.That(await OfOneRow("=Fields!N.Value + Fields!M.Value", day, "!"), Is.EqualTo(day.ToString("d") + "!"));
+            Assert.That(await OfOneRow("=Fields!N.Value + Fields!M.Value", day.AddHours(15), "!"), Is.EqualTo(day.AddHours(15).ToString("G") + "!"));
+            Assert.That(await OfOneRow("=Fields!N.Value + Fields!M.Value", day, day), Is.EqualTo(day.ToString("d") + day.ToString("d")));
         }
 
         private static readonly object[][] Records = { new object[] { 9d, 1d }, new object[] { 1d, 2d }, new object[] { 20d, 5.5 }, new object[] { null, 4d }, new object[] { null, null } };
