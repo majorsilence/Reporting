@@ -34,9 +34,11 @@
     <!-- The properties panel finds what it edits, and the expression editor the functions it offers, by name. -->
     <TrimmerRootAssembly Include="Majorsilence.Reporting.RdlDesigner" />
     <TrimmerRootAssembly Include="Majorsilence.Reporting.RdlEngine" />
+    <TrimmerRootAssembly Include="Majorsilence.Reporting.RdlCri" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Browser\SampleReport.cs" Link="SampleReport.cs" />
+    <Compile Include="..\Shared\CustomReportItems.cs" Link="CustomReportItems.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Browser" />
@@ -45,5 +47,6 @@
     <PackageReference Include="Majorsilence.Forms" />
     <PackageReference Include="Majorsilence.Forms.Avalonia" />
     <ProjectReference Include="..\..\..\RdlDesign\Majorsilence.Reporting.ReportDesigner.csproj" />
+    <ProjectReference Include="..\..\..\RdlCri\Majorsilence.Reporting.RdlCri.csproj" />
   </ItemGroup>
 </Project>
