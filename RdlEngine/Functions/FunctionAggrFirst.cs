@@ -15,7 +15,7 @@ namespace Majorsilence.Reporting.Rdl
 	/// Aggregate function: first
 	/// </summary>
 	[Serializable]
-	internal class FunctionAggrFirst : FunctionAggr, IExpr, ICacheData
+	internal class FunctionAggrFirst : FunctionAggr, IExpr, ICacheData, IUntypedValue
 	{
 		private TypeCode _tc;		// type of result: depends on type of argument
 		private string _key;
@@ -32,6 +32,8 @@ namespace Majorsilence.Reporting.Rdl
 			_tc = e.GetTypeCode();
 			dataCache.Add(this);
 		}
+
+		public bool IsUntyped => FunctionPlusUntyped.IsUntyped(_Expr);
 
 		public TypeCode GetTypeCode()
 		{

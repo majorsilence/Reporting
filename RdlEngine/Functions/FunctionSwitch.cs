@@ -13,7 +13,7 @@ namespace Majorsilence.Reporting.Rdl
 	/// switch function like this example: Switch(a=1, "a1", a=2, "a2", true, "other")
 	/// </summary>
 	[Serializable]
-	internal class FunctionSwitch : IExpr
+	internal class FunctionSwitch : IExpr, IUntypedValue
 	{
 		IExpr[] _expr;		// boolean expression
 		TypeCode _tc;
@@ -44,6 +44,17 @@ namespace Majorsilence.Reporting.Rdl
 		public TypeCode GetTypeCode()
 		{
 			return _tc;
+		}
+
+		public bool IsUntyped
+		{
+			get
+			{
+				for (int i = 1; i < _expr.Length; i += 2)
+					if (FunctionPlusUntyped.IsUntyped(_expr[i]))
+						return true;
+				return false;
+			}
 		}
 
 		public Task<bool> IsConstant()

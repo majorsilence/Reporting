@@ -10,12 +10,14 @@ namespace Majorsilence.Reporting.Rdl
 	/// matches. See FunctionLookupBase for the shared matching logic.
 	/// </summary>
 	[Serializable]
-	internal class FunctionLookup : FunctionLookupBase, IExpr
+	internal class FunctionLookup : FunctionLookupBase, IExpr, IUntypedValue
 	{
 		public FunctionLookup(IExpr source, IExpr destination, IExpr result, DataSetDefn dataSet)
 			: base(source, destination, result, dataSet)
 		{
 		}
+
+		public bool IsUntyped => FunctionPlusUntyped.IsUntyped(_Result);
 
 		public TypeCode GetTypeCode()
 		{

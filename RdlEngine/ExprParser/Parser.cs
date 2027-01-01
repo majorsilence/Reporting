@@ -272,6 +272,8 @@ namespace Majorsilence.Reporting.Rdl
 					case TokenTypes.PLUS:
                         if (bDecimal)
                             result = new FunctionPlusDecimal(lhs, rhs);
+                        else if (FunctionPlusUntyped.Handles(lhs, rhs))
+                            result = new FunctionPlusUntyped(lhs, rhs);
                         else if (bObject)
                             result = new FunctionPlusDynamic(lhs, rhs);
                         else if (bString)

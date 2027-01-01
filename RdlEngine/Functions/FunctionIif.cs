@@ -13,7 +13,7 @@ namespace Majorsilence.Reporting.Rdl
 	/// iif function of the form iif(boolean, expr1, expr2)
 	/// </summary>
 	[Serializable]
-	internal class FunctionIif : IExpr
+	internal class FunctionIif : IExpr, IUntypedValue
 	{
 		IExpr _If;		// boolean expression
 		IExpr _IfTrue;		// result if true
@@ -34,6 +34,8 @@ namespace Majorsilence.Reporting.Rdl
 			TypeCode tc = _IfTrue.GetTypeCode();
 			return tc == _IfFalse.GetTypeCode() ? tc : TypeCode.Object;
 		}
+
+		public bool IsUntyped => FunctionPlusUntyped.IsUntyped(_IfTrue) || FunctionPlusUntyped.IsUntyped(_IfFalse);
 
 		public async Task<bool> IsConstant()
 		{

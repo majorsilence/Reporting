@@ -15,7 +15,7 @@ namespace Majorsilence.Reporting.Rdl
 	/// Obtain the the Field's value from a row.
 	/// </summary>
 	[Serializable]
-	internal class FunctionField : IExpr
+	internal class FunctionField : IExpr, IUntypedValue
 	{
 		protected Field f;	
 		private string _Name;		// when we have an unresolved field;
@@ -42,6 +42,8 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			return f.RunType;
 		}
+
+		public virtual bool IsUntyped => f != null && f.IsUntyped;
 
 		public virtual Field Fld
 		{

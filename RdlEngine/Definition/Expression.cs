@@ -14,7 +14,7 @@ namespace Majorsilence.Reporting.Rdl
 	/// A report expression: includes original source, parsed expression and type information.
 	///</summary>
 	[Serializable]
-	internal class Expression : ReportLink, IExpr
+	internal class Expression : ReportLink, IExpr, IUntypedValue
 	{
 		string _Source;			// source of expression
 		IExpr _Expr;			// expression after parse
@@ -258,6 +258,9 @@ namespace Majorsilence.Reporting.Rdl
                 return System.TypeCode.Object;      // we really don't know the type
 			return _Expr.GetTypeCode();
 		}
+
+		// A field calculated from a calculated field holds that one's Expression
+		public bool IsUntyped => FunctionPlusUntyped.IsUntyped(_Expr);
 
 		public async Task<bool> IsConstant()
 		{
