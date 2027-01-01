@@ -82,8 +82,10 @@ namespace ReportTests
             await report.RunGetData (null);
             using var memory = new MemoryStreamGen ();
             await report.RunRender (memory, OutputPresentationType.HTML);
-            Assert.That (report.ErrorMaxSeverity, Is.LessThanOrEqualTo (4),
-                string.Join (" | ", report.ErrorItems?.Cast<string> () ?? Enumerable.Empty<string> ()));
+            string errors = string.Join (" | ", report.ErrorItems?.Cast<string> () ?? Enumerable.Empty<string> ());
+            Assert.That (report.ErrorMaxSeverity, Is.LessThanOrEqualTo (4), errors);
+            // Two charts that stop halfway can look the same; that is only logged as a warning.
+            Assert.That (errors, Does.Not.Contain ("Chart drawing stopped early"));
             var src = Regex.Match (memory.GetText (), "src=\"data:image/png;base64,([^\"]+)\"");
             Assert.That (src.Success, Is.True, "the chart is inlined as a PNG");
             return src.Groups[1].Value;
