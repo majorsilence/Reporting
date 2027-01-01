@@ -1630,8 +1630,8 @@ namespace Majorsilence.Reporting.RdlViewer
                     float pointsPerUnitY = g.PageUnit == GraphicsUnit.Pixel ? 72f / g.DpiY : 1f;
                     float wrapPoints = pt.NoWrap ? 0f : (r2.Width * pointsPerUnitX) - pt.WrapInset;
                     var lines = TextLineLayout.Lines(pt.Text, wrapPoints, si, g, drawFont, pt.NoWrap,
-                        _pgs?.ReportDefinition?.Kerning ?? false, _pgs?.ReportDefinition?.UnkernedCharacters, pointsPerUnitX,
-                        _pgs?.ReportDefinition?.StretchKerningUnits ?? 0);
+                        _pgs?.Kerning ?? false, _pgs?.UnkernedCharacters, pointsPerUnitX,
+                        _pgs?.StretchKerningUnits ?? 0);
                     if (lines.Count > 1)
                     {
                         float pitch = TextLineLayout.PitchPoints(si) / pointsPerUnitY;

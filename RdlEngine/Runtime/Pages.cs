@@ -40,7 +40,9 @@ namespace Majorsilence.Reporting.Rdl
             get { return _report; }
         }
 
-        public ReportDefn ReportDefinition => _report?.ReportDefinition;
+        public bool Kerning => _report?.ReportDefinition?.Kerning ?? false;
+        public string UnkernedCharacters => _report?.ReportDefinition?.UnkernedCharacters;
+        public int StretchKerningUnits => _report?.ReportDefinition?.StretchKerningUnits ?? 0;
 
         // The table rows now printing a subreport (or a Rectangle that may hold one), outermost
         // first. What is inside moves to new pages itself, and the tables around it print their
