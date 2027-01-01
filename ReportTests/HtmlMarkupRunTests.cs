@@ -130,6 +130,12 @@ namespace ReportTests
         }
 
         [Test]
+        public void Sanitize_EscapesALessThanThatCannotStartATag()
+        {
+            Assert.That(FunctionHtmlEncode.Sanitize("x<3 and y>z"), Is.EqualTo("x&lt;3 and y>z"));
+        }
+
+        [Test]
         public void Sanitize_KeepsUnderlineStrikeAndHeadings()
         {
             Assert.That(FunctionHtmlEncode.Sanitize("<u>U</u><s>S</s><h1>H</h1>"),

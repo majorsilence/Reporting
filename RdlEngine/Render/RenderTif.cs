@@ -521,7 +521,8 @@ namespace Majorsilence.Reporting.Rdl
                     float pointsPerUnitY = 72f / DpiY;
                     float wrapPoints = pt.NoWrap ? 0f : (r2.Width * pointsPerUnitX) - pt.WrapInset;
                     var lines = TextLineLayout.Lines(pt.Text, wrapPoints, si, g, drawFont, pt.NoWrap,
-                        this.r?.ReportDefinition?.Kerning ?? false, this.r?.ReportDefinition?.UnkernedCharacters, pointsPerUnitX);
+                        this.r?.ReportDefinition?.Kerning ?? false, this.r?.ReportDefinition?.UnkernedCharacters, pointsPerUnitX,
+                        this.r?.ReportDefinition?.StretchKerningUnits ?? 0);
                     if (lines.Count > 1)
                     {
                         float pitch = TextLineLayout.PitchPoints(si) / pointsPerUnitY;

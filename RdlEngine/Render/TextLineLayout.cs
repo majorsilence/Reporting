@@ -17,7 +17,11 @@ namespace Majorsilence.Reporting.Rdl
         /// SetPageUnit(Point) graphics (1) or Pixel graphics (72/DpiX) to points.
         /// </summary>
         public static List<string> Lines(string text, float wrapPoints, StyleInfo si, Draw2.Graphics g,
-            Draw2.Font font, bool noWrap, bool kerning, string unkerned, float pointsPerUnit)
+            Draw2.Font font, bool noWrap, bool kerning, string unkerned, float pointsPerUnit) =>
+            Lines(text, wrapPoints, si, g, font, noWrap, kerning, unkerned, pointsPerUnit, 0);
+
+        public static List<string> Lines(string text, float wrapPoints, StyleInfo si, Draw2.Graphics g,
+            Draw2.Font font, bool noWrap, bool kerning, string unkerned, float pointsPerUnit, int stretchUnits)
         {
             var output = new List<string>();
             if (text == null)
@@ -26,7 +30,9 @@ namespace Majorsilence.Reporting.Rdl
             var drawn = RenderPdf_Raw.DrawnFont(si.FontFamily ?? "", si.IsFontBold(), si.FontStyle == FontStyleEnum.Italic);
             bool useDrawn = drawn != null && Style.HasEveryCharacter(drawn, value);
             Func<string, float> width = useDrawn
-                ? line => drawn.GetWidthPoint(line, si.FontSize, kerning, unkerned)
+                ? line => stretchUnits > 0
+                    ? drawn.GetStretchWidthPoint(line, si.FontSize, stretchUnits, false)
+                    : drawn.GetWidthPoint(line, si.FontSize, kerning, unkerned)
                 : line => g.MeasureRunWidth(line, font) * pointsPerUnit;
             bool wrap = !noWrap && wrapPoints > 0;
             foreach (string paragraph in value.Split('\n'))

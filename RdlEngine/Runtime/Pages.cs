@@ -40,6 +40,8 @@ namespace Majorsilence.Reporting.Rdl
             get { return _report; }
         }
 
+        public ReportDefn ReportDefinition => _report?.ReportDefinition;
+
         // The table rows now printing a subreport (or a Rectangle that may hold one), outermost
         // first. What is inside moves to new pages itself, and the tables around it print their
         // repeated headers on those pages, and their bottom rows on the ones left, as they do

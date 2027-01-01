@@ -858,7 +858,8 @@ namespace fyiReporting.RdlPrint
                     float wrapPoints = pt.NoWrap ? 0f : (r2.Width * pointsPerUnitX) - pt.WrapInset;
                     Report report = _pgs?.Report;
                     var lines = TextLineLayout.Lines(pt.Text, wrapPoints, si, g, drawFont, pt.NoWrap,
-                        report?.ReportDefinition?.Kerning ?? false, report?.ReportDefinition?.UnkernedCharacters, pointsPerUnitX);
+                        report?.ReportDefinition?.Kerning ?? false, report?.ReportDefinition?.UnkernedCharacters, pointsPerUnitX,
+                        report?.ReportDefinition?.StretchKerningUnits ?? 0);
                     if (lines.Count > 1)
                     {
                         float pitch = TextLineLayout.PitchPoints(si) / pointsPerUnitY;

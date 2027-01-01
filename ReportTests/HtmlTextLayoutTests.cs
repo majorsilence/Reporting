@@ -78,6 +78,26 @@ namespace ReportTests
         }
 
         [Test]
+        public async Task NestedRawOrderedList_RestoresOuterListAfterInnerCloses()
+        {
+            using var report = await new RDLParser(Rdl("Left", NoPadding)
+                .Replace("&lt;b&gt;Bold&lt;/b&gt; plain&lt;br/&gt;Second",
+                    System.Security.SecurityElement.Escape("<ol><li>One<ol><li>Sub</li></ol></li><li>Two</li></ol>")))
+                { SkipDatabaseSchemaValidation = true }.Parse();
+            await report.RunGetData(null);
+            var pages = await report.BuildPages();
+            var html = pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageTextHtml>().Single();
+            await html.Build(pages.G);
+            var runs = html.Cast<PageItem>().OfType<PageText>().Where(t => t.Text.Trim().Length > 0).ToArray();
+            var markers = runs.Where(t => t.Text.Trim().Length > 0 && char.IsDigit(t.Text.Trim()[0]) && t.Text.Trim().EndsWith("."))
+                .Select(t => t.Text.Trim()).ToArray();
+            Assert.That(markers, Is.EqualTo(new[] { "1.", "1.", "2." }));
+            var one = runs.First(t => t.Text == "One");
+            var sub = runs.First(t => t.Text == "Sub");
+            Assert.That(sub.X, Is.GreaterThan(one.X));
+        }
+
+        [Test]
         public async Task RightAligned_EachLineEndsAtTheRight()
         {
             var runs = await Runs("Right");

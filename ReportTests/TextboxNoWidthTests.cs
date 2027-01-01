@@ -25,9 +25,9 @@ namespace ReportTests
         [OneTimeSetUp]
         public void Init() => RdlEngineConfig.RdlEngineConfigInit();
 
-        private static string Report() => $@"<?xml version=""1.0"" encoding=""utf-8""?>
+        private static string Report(string width = "2.75cm", string headerLeft = "14.75cm") => $@"<?xml version=""1.0"" encoding=""utf-8""?>
 <Report xmlns=""{Ns}"">
-  <Width>2.75cm</Width>
+  <Width>{width}</Width>
   <Body><Height>10cm</Height><ReportItems>
     <Textbox Name=""B""><Top>0cm</Top><Left>0cm</Left><Height>0.6cm</Height><Width>1cm</Width>
       <Paragraphs><Paragraph><TextRuns><TextRun><Value>BODY</Value></TextRun></TextRuns></Paragraph></Paragraphs><Style /></Textbox>
@@ -42,16 +42,23 @@ namespace ReportTests
           <Paragraphs><Paragraph><TextRuns><TextRun><Value>=""Jan 15 26, 09:30""</Value>
             <Style><FontFamily>Arial</FontFamily><FontSize>8pt</FontSize></Style></TextRun></TextRuns>
             <Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs>
-          <Top>0cm</Top><Left>14.75cm</Left><Height>0.75cm</Height><Style /></Textbox>
+          <Top>0cm</Top><Left>{headerLeft}</Left><Height>0.75cm</Height><Style /></Textbox>
       </ReportItems></PageHeader>
   </Page>
   <Language>en-US</Language>
 </Report>";
 
         [Test]
-        public async Task AHeaderTextboxWithNoWidth_ReachesTheRightMargin()
+        public Task AHeaderTextboxWithNoWidth_ReachesTheRightMargin() =>
+            AssertRightEdgeOfHeaderText(Report());
+
+        [Test]
+        public Task AHeaderTextboxWithNoWidth_UsesThePagePrintableWidth() =>
+            AssertRightEdgeOfHeaderText(Report("18cm", "0cm"));
+
+        private async Task AssertRightEdgeOfHeaderText(string rdl)
         {
-            var report = await new RDLParser(Report()) { SkipDatabaseSchemaValidation = true, NativeTablix = _native }.Parse();
+            var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true, NativeTablix = _native }.Parse();
             Assert.That(report.ErrorMaxSeverity, Is.LessThanOrEqualTo(4),
                 string.Join(" | ", report.ErrorItems?.Cast<object>() ?? Enumerable.Empty<object>()));
             await report.RunGetData(null);

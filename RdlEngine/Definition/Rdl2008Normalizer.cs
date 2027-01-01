@@ -506,19 +506,21 @@ namespace Majorsilence.Reporting.Rdl
 				textbox.AppendChild (htmlElement);
 			}
 
-			if (htmlRuns > 0) {
-				SetCustomFlag (textbox, "NoHtmlImages", "true");
-				if (totalRuns == 1 && htmlRuns == 1)
-					SetCustomFlag (textbox, "HtmlMarkupRun", "true");
-			}
+			if (!forEditing) {
+				if (htmlRuns > 0) {
+					SetCustomFlag (textbox, "NoHtmlImages", "true");
+					if (totalRuns == 1 && htmlRuns == 1)
+						SetCustomFlag (textbox, "HtmlMarkupRun", "true");
+				}
 
-			// A single HTML run is the engine's Format=html path; mixed runs are ENG-01.
-			if (totalRuns == 1 && htmlRuns == 1) {
-				var format = doc.CreateElement ("Format", textbox.NamespaceURI);
-				format.InnerText = "html";
-				var htmlStyle = doc.CreateElement ("Style", textbox.NamespaceURI);
-				htmlStyle.AppendChild (format);
-				MergeStyleInto (textbox, htmlStyle);
+				// A single HTML run is the engine's Format=html path; mixed runs are ENG-01.
+				if (totalRuns == 1 && htmlRuns == 1) {
+					var format = doc.CreateElement ("Format", textbox.NamespaceURI);
+					format.InnerText = "html";
+					var htmlStyle = doc.CreateElement ("Style", textbox.NamespaceURI);
+					htmlStyle.AppendChild (format);
+					MergeStyleInto (textbox, htmlStyle);
+				}
 			}
         }
 

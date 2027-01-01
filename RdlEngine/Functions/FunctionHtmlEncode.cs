@@ -211,6 +211,12 @@ namespace Majorsilence.Reporting.Rdl
 				}
 				bool closing = i + 1 < value.Length && value[i + 1] == '/';
 				int p = i + (closing ? 2 : 1);
+				if (p >= value.Length || !char.IsLetter(value[p]))
+				{
+					sb.Append("&lt;");
+					i++;
+					continue;
+				}
 				int nameStart = p;
 				while (p < value.Length && (char.IsLetterOrDigit(value[p]) || value[p] == '-' || value[p] == ':'))
 					p++;

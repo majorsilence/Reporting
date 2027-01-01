@@ -182,6 +182,7 @@ namespace Majorsilence.Reporting.Rdl
 			float blockAfter = 0;
 			var blockStates = new Stack<(float after, float left, float right, float lineLeft)>();
 			var listItemStyles = new Stack<(int depth, bool pushed, float prevLineLeft, float after)>();
+			var listStates = new Stack<(bool ordered, int? count)>();
 			int listDepth = 0;
 			_lineLeft = _blockLeft = _blockRight = 0;
 			foreach (string token in tokens)
@@ -480,9 +481,11 @@ namespace Majorsilence.Reporting.Rdl
 						xPos = lineXPos = 0;
 						bFirstInLine = true;
 						bWhiteSpace = false;
+						listStates.Push((bIsOrderedList, OlLiCount));
 						listDepth++;
 
 						bIsOrderedList = ltoken.StartsWith("<ol");
+						OlLiCount = null;
 					}
 					else if (ltoken.StartsWith("<li"))
 					{
@@ -533,7 +536,7 @@ namespace Majorsilence.Reporting.Rdl
 						string marker = bIsOrderedList ? OlLiCount + ". " : "• ";
 						StyleInfo markerStyle = CurrentStyle(si).Clone() as StyleInfo;
 						float markerWidth = this.MeasureString(marker, markerStyle, g, out descent).Width;
-						float itemLeft = blockLeft + liLeft;
+						float itemLeft = blockLeft + liLeft + Math.Max(0, listDepth - 1) * 18f;
 						// The marker hangs 12pt in; the item's text follows it with a gap, and
 						// wrapped lines sit under the text as a list has them.
 						float textInset = Math.Max(30f, 12f + markerWidth + 6f);
@@ -600,8 +603,17 @@ namespace Majorsilence.Reporting.Rdl
 							yPos += open.after;
 						}
 						listDepth = Math.Max(0, listDepth - 1);
-						bIsOrderedList = false;
-						OlLiCount = null;
+						if (listStates.Count > 0)
+						{
+							var state = listStates.Pop();
+							bIsOrderedList = state.ordered;
+							OlLiCount = state.count;
+						}
+						else
+						{
+							bIsOrderedList = false;
+							OlLiCount = null;
+						}
 						if (listItemStyles.Count == 0)
 						{
 							lineLeft = blockLeft;
