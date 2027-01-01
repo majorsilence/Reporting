@@ -21,14 +21,14 @@ namespace ReportTests
         public void SetUp() => RdlEngineConfig.RdlEngineConfigInit();
 
         // 400pt between margins of 50pt.
-        private static string Rdl(string width, string items, string custom = "") => $@"<?xml version=""1.0"" encoding=""utf-8""?>
+        private static string Rdl(string width, string items, string custom = "", string header = null) => $@"<?xml version=""1.0"" encoding=""utf-8""?>
 <Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
   {custom}
   <PageWidth>500pt</PageWidth><PageHeight>400pt</PageHeight>
   <LeftMargin>50pt</LeftMargin><RightMargin>50pt</RightMargin><TopMargin>20pt</TopMargin><BottomMargin>20pt</BottomMargin>
   <Width>{width}</Width>
   <PageHeader><Height>20pt</Height><PrintOnFirstPage>true</PrintOnFirstPage><PrintOnLastPage>true</PrintOnLastPage><ReportItems>
-    {Box("Number", 0, 0, 100, @"=""P"" &amp; Globals!PageNumber &amp; ""of"" &amp; Globals!TotalPages")}
+    {header ?? Box("Number", 0, 0, 100, @"=""P"" &amp; Globals!PageNumber &amp; ""of"" &amp; Globals!TotalPages")}
   </ReportItems></PageHeader>
   <Body><Height>100pt</Height><ReportItems>{items}</ReportItems></Body>
 </Report>";
@@ -130,6 +130,16 @@ namespace ReportTests
             var pages = await Render(rdl);
             Assert.That(pages, Has.Count.EqualTo(2));
             Assert.That(pages[1].Keys, Does.Contain("Body2"));
+        }
+
+        [Test]
+        public async Task APageHeaderReportItemValue_FollowsTheItemToItsHorizontalPage()
+        {
+            string header = Box("Head", 0, 0, 150, @"=""Head"" &amp; ReportItems!Crosses.Value");
+            var pages = await Render(Rdl("700pt", Box("Stays", 0, 0, 100) + Box("Crosses", 351, 0, 100), header: header));
+
+            Assert.That(pages, Has.Count.EqualTo(2));
+            Assert.That(pages[1].Keys, Does.Contain("HeadCrosses"));
         }
 
         [Test]

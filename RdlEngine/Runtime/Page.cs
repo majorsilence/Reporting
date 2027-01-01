@@ -221,6 +221,7 @@ namespace Majorsilence.Reporting.Rdl
 				Owner = Owner,
 				_needSort = _needSort,
 				_PageExprReferences = _PageExprReferences,
+				_PageItemReferences = _PageItemReferences,
 				_numberingEnds = _numberingEnds
 			};
 			return p;
