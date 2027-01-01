@@ -315,7 +315,7 @@ namespace Majorsilence.Reporting.Rdl
 				// compare the values; if change then we have a group break
 				for (i = 0; i < savValues.Length; i++)
 				{
-					if (Filter.ApplyCompare(tcs[i], savValues[i], grpValues[i]) != 0)
+					if (Filter.CompareGroupValues(tcs[i], savValues[i], grpValues[i]) != 0)
 					{
 						// start a new group; and force a break on every subgroup
 						GroupEntry saveGe=null;	

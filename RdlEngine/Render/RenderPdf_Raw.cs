@@ -457,7 +457,9 @@ namespace Majorsilence.Reporting.Rdl
                         continue;
                     }
 
-                    if (clipSides && !clipped && textwidth > availableW)
+                    // A line is drawn at the font's own advances, which can be wider than it is placed by.
+                    if (clipSides && !clipped && (textwidth > availableW
+                        || _advanceUnits > 0 && _currentPage.MeasureTextWidth(text, baseStyle) > availableW))
                     {
                         // Reaches well past the box above and below: only the sides are cut.
                         float reach = (sa.Length + 1) * Math.Max(pitch, emHeight);

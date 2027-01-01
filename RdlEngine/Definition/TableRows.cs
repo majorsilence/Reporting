@@ -155,11 +155,18 @@ namespace Majorsilence.Reporting.Rdl
 
 		internal async Task RunPage(Pages pgs, Row row, bool bCheckRows)
 		{
-			if (bCheckRows)
+			// The rows below one that goes to the foot of the page alone do not fit under it, though
+			// they all did before it moved.
+			int firstChecked = bCheckRows ? 0 : FirstBelowRowAlone(_Items.Count);
+			for (int i = 0; i < firstChecked; i++)
+			{	// these rows will fit on the page
+                await RunPageRow(pgs, row, i, _Items.Count).ConfigureAwait(false);
+			}
+			if (firstChecked < _Items.Count)
 			{	// we need to check to see if a row will fit on the page
 				int keepUntil = -1;		// the last row of the rows a cell spans, which go to a new page together
 				float? newPageRoom = null;	// what a new page leaves for rows; measured when first needed
-				for (int i = 0; i < _Items.Count; i++)
+				for (int i = firstChecked; i < _Items.Count; i++)
 				{
 					TableRow t = _Items[i];
 					Page p = pgs.CurrentPage;			// this can change after running a row
@@ -195,14 +202,24 @@ namespace Majorsilence.Reporting.Rdl
                     await RunPageRow(pgs, row, i, _Items.Count).ConfigureAwait(false);
 				}
 			}
-			else
-			{	// all rows will fit on the page
-				for (int i = 0; i < _Items.Count; i++)
-				{
-                    await RunPageRow(pgs, row, i, _Items.Count).ConfigureAwait(false);
-				}
-			}
 			return;
+		}
+
+		// Whether row i goes to the foot of the page alone, so that the rows after it start the next
+		// page. Not in a header repeated on each page: it would start pages without end.
+		private bool GoesAlone(int i)
+		{
+			return _Items[i].AtBottomOfPage == FootOfPage.Row && !(this.Parent is Header { RepeatOnNewPage: true });
+		}
+
+		// The first row, of those up to end, that is below one that goes to the foot of the page
+		// alone; end where there is none.
+		internal int FirstBelowRowAlone(int end)
+		{
+			for (int i = 0; i < end; i++)
+				if (GoesAlone(i))
+					return i + 1;
+			return end;
 		}
 
 		// Runs row i, at the foot of the page where it asks for that. A row that breaks the page
@@ -227,11 +244,11 @@ namespace Majorsilence.Reporting.Rdl
 		// One that goes there alone (FootOfPage.Row) counts no row but itself, and one that goes
 		// there only with all the rows after it (FootOfPage.RowsThatFit) stays where it is when they
 		// do not all fit below it or one of them breaks the page. Either, where it does not
-		// print, moves nothing.
+		// print, moves nothing. A row that goes there alone ends the page for the rows after it.
 		private async Task PlaceAtBottom(Pages pgs, Row row, int i, int end)
 		{
 			FootOfPage foot = _Items[i].AtBottomOfPage;
-			if (foot == FootOfPage.No)
+			if (foot == FootOfPage.No || foot == FootOfPage.Row && !GoesAlone(i))
 				return;
 			if (foot != FootOfPage.WithRowsAfter && await _Items[i].HeightOfRow(pgs, row).ConfigureAwait(false) <= 0)
 				return;
@@ -247,8 +264,9 @@ namespace Majorsilence.Reporting.Rdl
 			{
 				if (j > i && await _Items[j].BreaksPage(pgs, row, true).ConfigureAwait(false))
 					break;
-				height += await _Items[j].HeightOfRow(pgs, row).ConfigureAwait(false);
-				if (await _Items[j].BreaksPage(pgs, row, false).ConfigureAwait(false))
+				float h = await _Items[j].HeightOfRow(pgs, row).ConfigureAwait(false);
+				height += h;
+				if (h > 0 && GoesAlone(j) || await _Items[j].BreaksPage(pgs, row, false).ConfigureAwait(false))
 					break;
 			}
 			await _Items[i].HeightOfRow(pgs, row).ConfigureAwait(false);	// the height this row is drawn at
@@ -258,17 +276,18 @@ namespace Majorsilence.Reporting.Rdl
 				p.YOffset = top;
 		}
 
-		// Whether a page break falls between two of the rows from first up to end that print.
+		// Whether a page ends between two of the rows from first up to end that take room: at a page
+		// break, which a row of no height can have too, or under a row that goes to the foot alone.
 		private async Task<bool> BreaksPageBetween(Pages pgs, Row row, int first, int end)
 		{
-			bool ended = false;		// a row above ends the page: the next that prints is on another
+			bool ended = false;		// the page has ended: the next row that takes room is on another
 			for (int j = first; j < end; j++)
 			{
-				if (await _Items[j].HeightOfRow(pgs, row).ConfigureAwait(false) <= 0)
-					continue;
-				if (ended || j > first && await _Items[j].BreaksPage(pgs, row, true).ConfigureAwait(false))
+				bool prints = await _Items[j].HeightOfRow(pgs, row).ConfigureAwait(false) > 0;
+				ended |= j > first && await _Items[j].BreaksPage(pgs, row, true).ConfigureAwait(false);
+				if (ended && prints)
 					return true;
-				ended = await _Items[j].BreaksPage(pgs, row, false).ConfigureAwait(false);
+				ended |= prints && GoesAlone(j) || await _Items[j].BreaksPage(pgs, row, false).ConfigureAwait(false);
 			}
 			return false;
 		}

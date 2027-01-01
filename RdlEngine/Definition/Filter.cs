@@ -432,18 +432,19 @@ namespace Majorsilence.Reporting.Rdl
 
 		static private int CompareSingle(float number, object other)
 		{
-			// From 2^24 a Single is always whole, and rounding the other number to one could lose digits.
-			if (Math.Abs(number) < 16777216f)
+			// Rounding the other number to a Single that is always whole could lose digits.
+			if (Math.Abs(number) < SingleWholeFrom)
 				return number.CompareTo(Convert.ToSingle(other));
-			return other is double otherDouble ? ((double) number).CompareTo(otherDouble) : CompareDouble(number, other);
+			return other is double otherDouble ? ((double) number).CompareTo(otherDouble) : CompareDouble(number, other, SingleWholeFrom);
 		}
 
-		// other is an integer or a Decimal
-		static private int CompareDouble(double number, object other)
+		private const float SingleWholeFrom = 16777216f;			// 2^24: from here a Single is always whole
+		private const double DoubleWholeFrom = 9007199254740992d;	// 2^53: and a Double from here
+
+		// other is an integer or a Decimal. From wholeFrom the number is whole, and compared without rounding the other.
+		static private int CompareDouble(double number, object other, double wholeFrom = DoubleWholeFrom)
 		{
-			const double wholeFrom = 9007199254740992d;				// 2^53: from here a Double is always whole
 			const double beyondDecimal = 79228162514264337593543950336d;	// 2^96
-			const double highPart = 4294967296d;					// 2^32
 
 			double size = Math.Abs(number);
 			if (size >= beyondDecimal)
@@ -451,10 +452,69 @@ namespace Majorsilence.Reporting.Rdl
 			if (!(size >= wholeFrom))
 				return number.CompareTo(Convert.ToDouble(other));
 
-			// Converting a Double to a Decimal keeps 15 digits only, so it is done in two parts.
+			return WholeDecimal(number).CompareTo(Convert.ToDecimal(other));
+		}
+
+		// Converting a Double to a Decimal keeps 15 digits only, so a whole one below 2^96 is done in two parts.
+		static private decimal WholeDecimal(double number)
+		{
+			const double highPart = 4294967296d;					// 2^32
+
+			double size = Math.Abs(number);
 			ulong high = (ulong) (size / highPart);
 			decimal whole = high * (decimal) highPart + (decimal) (size - high * highPart);
-			return (number < 0 ? -whole : whole).CompareTo(Convert.ToDecimal(other));
+			return number < 0 ? -whole : whole;
+		}
+
+		/// <summary>
+		/// Compares two values of a group expression. Numbers of different types are the same group where they have the
+		/// same digits: a Decimal, a Double and a Single 0.3 are, a Double 0.1 + 0.2 (0.30000000000000004) is not.
+		/// ApplyCompare has that Double equal to the Single 0.3 but not to the Double 0.3, so which rows were together
+		/// would depend on their order.
+		/// </summary>
+		static internal int CompareGroupValues(TypeCode tc, object left, object right)
+		{
+			if (left != null && right != null && left.GetType() != right.GetType() && IsNumber(left) && IsNumber(right))
+				return ApplyCompare(TypeCode.Object, GroupNumber(left), GroupNumber(right));
+			return ApplyCompare(tc, left, right);
+		}
+
+		/// <summary>
+		/// A number as a Decimal of the digits it prints with, which is the same for a number of any type; a Double
+		/// that a Decimal does not hold stays one.
+		/// </summary>
+		static internal object GroupNumber(object number)
+		{
+			const double beyondDecimal = 79228162514264337593543950336d;	// 2^96
+
+			string digits;
+			double value;
+			switch (number)
+			{
+				case float f:
+					value = f;
+					digits = Math.Abs(f) < SingleWholeFrom ? f.ToString("R", NumberFormatInfo.InvariantInfo) : null;
+					break;
+				case double d:
+					value = d;
+					digits = Math.Abs(d) < DoubleWholeFrom ? d.ToString("R", NumberFormatInfo.InvariantInfo) : null;
+					break;
+				default:
+					return Convert.ToDecimal(number);
+			}
+			if (digits == null)
+				return Math.Abs(value) < beyondDecimal ? WholeDecimal(value) : value;
+
+			// A Decimal has 28 decimals at most: the digits of a very small number would be cut off
+			double shortest = double.Parse(digits, NumberFormatInfo.InvariantInfo);
+			return decimal.TryParse(digits, NumberStyles.Float, NumberFormatInfo.InvariantInfo, out decimal exact)
+				&& double.Parse(exact.ToString(NumberFormatInfo.InvariantInfo), NumberFormatInfo.InvariantInfo) == shortest
+				? exact : shortest;
+		}
+
+		static internal bool AreNumbers(object[] values)
+		{
+			return Array.TrueForAll(values, v => v == null || IsNumber(v));
 		}
 
 		static internal int ApplyCompare(object left, object right) 

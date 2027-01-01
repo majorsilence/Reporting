@@ -379,8 +379,9 @@ namespace Majorsilence.Reporting.Rdl
         }
 
         // Unlike a table, a matrix has always had one group for the nulls and the empty texts: both print as a
-        // blank heading. The values of an expression are nearly always of one type; where they are not (JSON has
-        // longs and doubles in one column), or have no order of their own, their texts are compared.
+        // blank heading. The values of an expression are nearly always of one type. Numbers of several types (JSON
+        // has longs and doubles in one column) are the same where a table's are, by their digits; any other
+        // mixture, and values with no order of their own, by their texts.
         private static void MakeEquatable(object[] values)
         {
             Type type = null;
@@ -398,10 +399,11 @@ namespace Majorsilence.Reporting.Rdl
             }
             if (same)
                 return;
+            bool numbers = Filter.AreNumbers(values);
             for (int i = 0; i < values.Length; i++)
             {
                 if (values[i] != null)
-                    values[i] = Convert.ToString(values[i]);
+                    values[i] = numbers ? Filter.GroupNumber(values[i]) : Convert.ToString(values[i]);
             }
         }
     }
@@ -433,7 +435,10 @@ namespace Majorsilence.Reporting.Rdl
             {
                 for (int k = 0; k < a.Values.Length; k++)
                 {
-                    int rc = Comparer<object>.Default.Compare(a.Values[k], b.Values[k]);
+                    object x = a.Values[k], y = b.Values[k];
+                    int rc = x == null || y == null || x.GetType() == y.GetType()
+                        ? Comparer<object>.Default.Compare(x, y)
+                        : Filter.CompareGroupValues(TypeCode.Object, x, y);     // numbers
                     if (rc != 0)
                         return rc;
                 }
@@ -444,8 +449,8 @@ namespace Majorsilence.Reporting.Rdl
                 instances[i] = items[i].Instance;
         }
 
-        // The values of an expression are nearly always of one type and compare as they are. Numbers of several
-        // types (JSON has longs and doubles in one column) compare as doubles, any other mixture as text.
+        // The values of an expression are nearly always of one type and compare as they are, and so do numbers of
+        // several types (JSON has longs and doubles in one column). Any other mixture compares as text.
         private static void MakeComparable<T>((T Instance, object[] Values, int Index)[] items, int k)
         {
             Type type = null;
@@ -461,12 +466,12 @@ namespace Majorsilence.Reporting.Rdl
                 same &= v.GetType() == type && v is IComparable;
                 numbers &= v is sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal;
             }
-            if (same)
+            if (same || numbers)
                 return;
             foreach (var item in items)
             {
                 if (item.Values[k] != null)
-                    item.Values[k] = numbers ? Convert.ToDouble(item.Values[k]) : Convert.ToString(item.Values[k]);
+                    item.Values[k] = Convert.ToString(item.Values[k]);
             }
         }
     }
