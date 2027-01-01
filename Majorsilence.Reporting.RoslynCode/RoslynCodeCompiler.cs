@@ -15,12 +15,16 @@ namespace Majorsilence.Reporting.RoslynCode;
 /// load context, which is what the .NET Framework path did as well: a process that parses
 /// many distinct reports holds one small assembly per parse.
 /// </summary>
-public sealed class RoslynCodeCompiler : IRdlCodeCompiler
+public sealed class RoslynCodeCompiler : IRdlCodeImageCompiler
 {
     /// <summary>Registers this compiler with the engine (<see cref="RdlEngineConfig.RegisterCodeCompiler"/>).</summary>
     public static void Register() => RdlEngineConfig.RegisterCodeCompiler(new RoslynCodeCompiler());
 
-    public Assembly? Compile(string source, IReadOnlyList<Assembly> references, IList<string> errors)
+    public Assembly? Compile(string source, IReadOnlyList<Assembly> references, IList<string> errors) =>
+        CompileImage(source, references, errors) is { } image ? AssemblyLoadContext.Default.LoadFromStream(new MemoryStream(image)) : null;
+
+    /// <inheritdoc/>
+    public byte[]? CompileImage(string source, IReadOnlyList<Assembly> references, IList<string> errors)
     {
         var tree = VisualBasicSyntaxTree.ParseText(source, new VisualBasicParseOptions(LanguageVersion.Latest));
         var compilation = VisualBasicCompilation.Create(
@@ -44,8 +48,7 @@ public sealed class RoslynCodeCompiler : IRdlCodeCompiler
             if (errors.Count == 0) errors.Add("0: compilation failed");
             return null;
         }
-        image.Position = 0;
-        return AssemblyLoadContext.Default.LoadFromStream(image);
+        return image.ToArray();
     }
 
     // Everything the running application can see (the shared framework, and the VB runtime,

@@ -612,10 +612,14 @@ namespace Majorsilence.Reporting.Rdl
             {
                 // HACK: async - synchronous wrapper needed for property getter;
                 // use GetValueAsync() when an async context is available.
-                return Task.Run(async () => await _rp.GetRuntimeValue(_rpt).ConfigureAwait(false)).GetAwaiter().GetResult();
+                return Wait(() => _rp.GetRuntimeValue(_rpt));
             }
 			set { Task.Run(async () => await SetValueAsync(value).ConfigureAwait(false)).GetAwaiter().GetResult(); }   // compatibility only
 		}
+
+        // A browser cannot wait for another thread, but need not: when a report's code asks, the value is there.
+        private static T Wait<T>(Func<Task<T>> read) =>
+            (OperatingSystem.IsBrowser() ? read() : Task.Run(read)).GetAwaiter().GetResult();
 
         /// <summary>
         /// Asynchronously gets the runtime value of the parameter.
@@ -681,7 +685,7 @@ namespace Majorsilence.Reporting.Rdl
         {
             get { 
 				// HACK: async
-				return Task.Run(async () => await _rp.GetRuntimeValues(_rpt).ConfigureAwait(false)).GetAwaiter().GetResult(); 
+				return Wait(() => _rp.GetRuntimeValues(_rpt));
 			}
             set { Task.Run(async () => await SetValuesAsync(value).ConfigureAwait(false)).GetAwaiter().GetResult(); }   // compatibility only
         }

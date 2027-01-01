@@ -1,4 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices.JavaScript;
+using System.Runtime.Loader;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -75,6 +77,9 @@ internal static partial class Page
                 File.WriteAllText(file, subreport.Value.GetString());
             }
         }
+        if (report.RootElement.TryGetProperty("code", out JsonElement code))
+            foreach (JsonProperty compiled in code.EnumerateObject())
+                RegisterCode(compiled.Name, compiled.Value.GetBytesFromBase64());
         Viewer.Folder = ReportsFolder;
         Viewer.ReportName = report.RootElement.TryGetProperty("name", out JsonElement name) ? name.GetString() : null;
         Viewer.UserID = report.RootElement.TryGetProperty("user", out JsonElement user) ? user.GetString() : "";
@@ -85,6 +90,18 @@ internal static partial class Page
             Viewer.SetReportParameters(values.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()));
         await Viewer.EnsureRendered();
     }
+
+    // The server compiled it against the libraries it has, which can be of a newer .NET than those here.
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "HostingBrowser.csproj keeps the libraries report code uses.")]
+    private static void RegisterCode(string hash, byte[] assembly)
+    {
+        if (!_resolves)
+            AssemblyLoadContext.Default.Resolving += (_, name) => AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == name.Name);
+        _resolves = true;
+        RdlEngineConfig.RegisterCompiledCode(hash, assembly);
+    }
+
+    private static bool _resolves;
 
     /// <summary>Gives reports a data file, which their connection string names: "file=/data/items.json".</summary>
     [JSExport]

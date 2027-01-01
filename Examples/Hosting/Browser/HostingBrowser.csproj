@@ -33,4 +33,13 @@
     <PackageReference Include="Majorsilence.Forms.Avalonia" />
     <ProjectReference Include="..\..\..\RdlViewer\RdlViewer.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- What the <Code> of a report can use: the server compiles it, so publishing cannot see what it needs. -->
+    <TrimmerRootAssembly Include="System.Private.CoreLib" />
+    <TrimmerRootAssembly Include="System.Runtime" />
+    <TrimmerRootAssembly Include="System.Collections" />
+    <TrimmerRootAssembly Include="System.Linq" />
+    <TrimmerRootAssembly Include="System.Text.RegularExpressions" />
+    <TrimmerRootAssembly Include="Microsoft.VisualBasic.Core" />
+  </ItemGroup>
 </Project>

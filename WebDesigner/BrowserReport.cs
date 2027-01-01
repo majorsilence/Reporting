@@ -60,6 +60,14 @@ internal static class BrowserReport
         return (document.ToString(SaveOptions.DisableFormatting), subreports);
     }
 
+    /// <summary>The report's code when it can run in a browser: one that uses assemblies of the server cannot.</summary>
+    internal static string? CodeOf(string rdl)
+    {
+        XElement report = Parse(rdl).Root!;
+        return Children(report, "CodeModules").Any(m => m.HasElements) ? null
+            : Children(report, "Code").Select(c => c.Value).FirstOrDefault(c => c.Trim().Length > 0);
+    }
+
     /// <summary>
     /// What the server needs of a report to run its queries: all but what it looks like. Connections it only names, as
     /// those made in the browser's designer do, are the server's own here.

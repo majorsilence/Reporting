@@ -21,4 +21,14 @@ namespace Majorsilence.Reporting.Rdl
         /// </summary>
         Assembly? Compile(string source, IReadOnlyList<Assembly> references, IList<string> errors);
     }
+
+    /// <summary>
+    /// A compiler that can also give the assembly itself, for a process that has no compiler: a report viewer in a
+    /// browser. See <see cref="RdlEngineConfig.CompileCode"/>.
+    /// </summary>
+    public interface IRdlCodeImageCompiler : IRdlCodeCompiler
+    {
+        /// <summary>As <see cref="IRdlCodeCompiler.Compile"/>, but returns the file's content and loads nothing.</summary>
+        byte[]? CompileImage(string source, IReadOnlyList<Assembly> references, IList<string> errors);
+    }
 }

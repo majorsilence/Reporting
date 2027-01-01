@@ -79,6 +79,8 @@ public static class ReportViewerEndpoints
     {
         private readonly ConcurrentDictionary<string, Compiled> _compiled = new(StringComparer.OrdinalIgnoreCase);
 
+        private readonly ConcurrentDictionary<string, string?> _code = new();      // by its text
+
         private sealed record Compiled(string Rdl, Task<CompiledReport> Report, long At);
 
         private async Task<string?> FindAsync(string name, HttpContext context)
@@ -108,14 +110,34 @@ public static class ReportViewerEndpoints
                     foreach (string next in subreports.Where(seen.Add))
                         toFind.Enqueue(next);
                 }
+                var code = new Dictionary<string, string>();
+                foreach (string source in found.Values.Prepend(report).Select(BrowserReport.CodeOf).OfType<string>())
+                    if (CompiledCode(source, name) is { } assembly)
+                        code[RdlCodeHash.Compute(source)] = assembly;
                 context.Response.Headers.CacheControl = "no-store";
-                return Results.Json(new Dictionary<string, object?> { ["name"] = name, ["rdl"] = report, ["subreports"] = found, ["user"] = UserOf(context) });
+                return Results.Json(new Dictionary<string, object?> { ["name"] = name, ["rdl"] = report, ["subreports"] = found, ["code"] = code, ["user"] = UserOf(context) });
             }
             catch (XmlException e)
             {
                 log.LogError(e, "{Report}, or a subreport of it, is not a report", name);
                 return Refuse(StatusCodes.Status500InternalServerError, $"'{name}' is not a report the viewer can read.");
             }
+        }
+
+        // The browser has no compiler. Null without one here (RdlEngineConfig.RegisterCodeCompiler) too: the viewer then says so.
+        private string? CompiledCode(string source, string report)
+        {
+            if (_code.TryGetValue(source, out string? had))
+                return had;
+            var errors = new List<string>();
+            byte[]? assembly = RdlEngineConfig.CompileCode(source, errors);
+            if (errors.Count > 0)
+                log.LogError("The <Code> of the report {Report}, or of a subreport of it, cannot be compiled: {Errors}", report, string.Join("; ", errors));
+            else if (assembly == null)
+                return null;
+            if (_code.Count >= 1000)        // reports can be made on the fly
+                _code.Clear();
+            return _code[source] = assembly == null ? null : Convert.ToBase64String(assembly);
         }
 
         internal async Task<IResult> DataAsync(HttpContext context)

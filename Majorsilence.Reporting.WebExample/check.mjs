@@ -9,7 +9,7 @@
 // It needs Node 22+ and Chrome or Chromium; see ../Examples/Hosting/Shared/browser-page.mjs.
 
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { check, expect, sleep } from "../Examples/Hosting/Shared/browser-page.mjs";
@@ -18,12 +18,40 @@ const ownReport = `<Report xmlns="http://schemas.microsoft.com/sqlserver/reporti
     <ReportParameters><ReportParameter Name="Names"><DataType>String</DataType><MultiValue>true</MultiValue></ReportParameter></ReportParameters>
     <Body><Height>1in</Height><ReportItems><Textbox Name="T"><Width>4in</Width><Height>.3in</Height><Value>=Join(Parameters!Names.Value, " and ")</Value></Textbox></ReportItems></Body></Report>`;
 
+// Its code uses what the browser app would not have if publishing trimmed it. The box is green when all of it is right.
+const code = `
+Private Shared ReadOnly names As New System.Collections.Generic.Dictionary(Of String, Integer) From {{"one", 1}, {"two", 2}}
+Public Function Wrong(ByVal amount As Double) As String
+    Dim bad As String = ""
+    If Strings.StrReverse("abc") & StrDup(2, "x") & UCase(Mid("hello", 2, 3)) <> "cbaxxELL" Then bad &= "text "
+    If Format(amount, "#,##0.00") <> "1,234.50" OrElse FormatNumber(amount, 1) <> "1,234.5" Then bad &= "format "
+    If DateDiff(DateInterval.Day, #1/1/2026#, DateSerial(2026, 3, 1)) <> 59 OrElse Weekday(#1/4/2026#) <> 1 Then bad &= "dates "
+    If CDec("12.5") + CInt("3") <> 15.5D OrElse Not IsNumeric("7") OrElse Math.Round(2.567, 2) <> 2.57 Then bad &= "numbers "
+    If names("two") <> 2 OrElse System.Linq.Enumerable.Sum(New Integer() {1, 2, 3}) <> 6 Then bad &= "collections "
+    If System.Text.RegularExpressions.Regex.Replace("a1b22", "[0-9]+", "-") <> "a-b-" Then bad &= "regex "
+    If String.Join("|", "c,a,b".Split(","c)) <> "c|a|b" OrElse "x,y" Like "x*" = False Then bad &= "strings "
+    If New System.Text.StringBuilder("a").Insert(0, 5).Append(True).ToString() <> "5aTrue" Then bad &= "builder "
+    Dim late As Object = Report.Parameters!Who
+    If late.Value.ToString() <> "Tom" OrElse Report.Globals!PageNumber < 0 Then bad &= "report "
+    Try
+        Throw New ArgumentException("x")
+    Catch e As ArgumentException When e.Message = "x"
+    End Try
+    Return bad
+End Function`.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+const codeReport = `<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"><Width>5in</Width>
+    <ReportParameters><ReportParameter Name="Who"><DataType>String</DataType><DefaultValue><Values><Value>Tom</Value></Values></DefaultValue></ReportParameter></ReportParameters>
+    <Body><Height>3in</Height><ReportItems><Textbox Name="T"><Width>4in</Width><Height>1in</Height><Value>=Code.Wrong(1234.5)</Value>
+    <Style><BackgroundColor>=IIf(Code.Wrong(1234.5) = "", "Lime", "Yellow")</BackgroundColor></Style></Textbox></ReportItems></Body><Code>${code}</Code></Report>`;
+
 const folder = dirname(fileURLToPath(import.meta.url));
 const report = join(folder, "Reports", "browser-check.rdl");     // a copy: the example's own stays as it is
 
+const reportWithCode = join(folder, "Reports", "browser-check-code.rdl");
+
 const app = spawn("dotnet", ["bin/Release/net10.0/Majorsilence.Reporting.WebExample.dll", "--urls", "http://127.0.0.1:0"],
     { cwd: folder, env: { ...process.env, ASPNETCORE_ENVIRONMENT: "Development" }, stdio: ["ignore", "pipe", "inherit"] });
-process.on("exit", () => { app.kill(); rmSync(report, { force: true }); });
+process.on("exit", () => { app.kill(); rmSync(report, { force: true }); rmSync(reportWithCode, { force: true }); });
 const site = await new Promise((done, fail) => {
     let text = "";
     app.stdout.on("data", chunk => {
@@ -35,6 +63,7 @@ const site = await new Promise((done, fail) => {
     setTimeout(() => fail(new Error(`The web example did not start: ${text}`)), 30_000).unref();
 });
 copyFileSync(join(folder, "Reports", "SimpleSalesReport.rdl"), report);
+writeFileSync(reportWithCode, codeReport);
 
 await check("BROWSER-EXAMPLE-CHECK", null, async page => {
     const { send, evaluate, until, find, click, clickAt } = page;
@@ -133,6 +162,15 @@ await check("BROWSER-EXAMPLE-CHECK", null, async page => {
         // The page's own report, with a parameter of several values.
         await evaluate(`${viewer}.loadRdl(${JSON.stringify(ownReport)}, { Names: ["one", 'tw"o'] })`);
         expect(await pages() === 1 && await evaluate(`${viewer}.shadowRoot.querySelector("p").hidden`), "the page's own report is not shown");
+    });
+
+    await page.step("run a report's code, which the server compiles", async () => {
+        await evaluate(`document.querySelector("majorsilence-report-viewer").loadReport("browser-check-code")`);
+        await sleep(1000);
+        if (page.screenshotFile) await page.saveScreenshot(page.screenshotFile.replace(/(\.png)?$/, "-code.png"));
+        await until("the code's results to be right", () => page.look(`let n = 0;
+            for (let i = 0; i < pixels.length; i += 4) if (pixels[i] === 0 && pixels[i + 1] === 255 && pixels[i + 2] === 0) n++;
+            return n > 5000;`));
     });
 });
 
