@@ -18,7 +18,8 @@ namespace Majorsilence.Reporting.Rdl
     internal abstract class ChartBase : IDisposable
     {
         protected Chart _ChartDefn; // GJL 14082008 Using Vector Graphics
-        MatrixCellEntry[,] _DataDefn;
+        MatrixCellEntry[,] _Grid;           // as the matrix built it: a header row and column per grouping
+        MatrixCellEntry[,] _DataDefn;       // as the chart reads it (see ReadsEveryLevel)
         protected Draw2.Bitmap _bm;
         protected ChartLayout Layout;
         Draw2.Brush[] _SeriesBrush;
@@ -35,7 +36,8 @@ namespace Majorsilence.Reporting.Rdl
         {
             _ChartDefn = c;
             _row = row;
-            _DataDefn = m;
+            _Grid = m;
+            _DataDefn = ReadsEveryLevel ? m : SingleLevelGrid(m, SeriesHeaderRowCount, CategoryLevelCount);
             _bm = null;
             int width = _ChartDefn.WidthCalc(r, null);
             int height = RSize.PixelsFromPoints(_ChartDefn.HeightOrOwnerHeight);
@@ -49,6 +51,31 @@ namespace Majorsilence.Reporting.Rdl
             _showTooltipsXExpr = showTooltipsX;
             _tooltipYFormatExpr = _ToolTipYFormat;
             _tooltipXFormatExpr = _ToolTipXFormat;
+        }
+
+        /// <summary>
+        /// Whether the chart reads the grid with all its header rows and columns (TreeMap, Sunburst).
+        /// The others read column 0 as the category and row 0 as the series, and get a grid with
+        /// one of each however many groupings the chart has.
+        /// </summary>
+        protected virtual bool ReadsEveryLevel => false;
+
+        /// <summary>
+        /// The grid without its outer header rows and columns: the innermost series header is row 0,
+        /// the innermost category header is column 0, and every data cell follows them.
+        /// </summary>
+        internal static MatrixCellEntry[,] SingleLevelGrid(MatrixCellEntry[,] grid, int headerRows, int levels)
+        {
+            if (headerRows == 1 && levels == 1)
+                return grid;
+
+            var single = new MatrixCellEntry[grid.GetLength(0) - headerRows + 1, grid.GetLength(1) - levels + 1];
+            for (int row = 0; row < single.GetLength(0); row++)
+            {
+                for (int col = 0; col < single.GetLength(1); col++)
+                    single[row, col] = grid[row + headerRows - 1, col + levels - 1];
+            }
+            return single;
         }
 
         private Report _initReport;
@@ -209,7 +236,7 @@ namespace Majorsilence.Reporting.Rdl
 
         async Task<string> LegendLabel(Report rpt, int entry) => ChartDefn.ColorByCategory
             ? LabelText((await GetCategoryLabel(rpt, entry).ConfigureAwait(false)).value)
-            : await GetSeriesValue(rpt, entry).ConfigureAwait(false);
+            : await GetSeriesLabel(rpt, entry).ConfigureAwait(false);
 
         Task<Draw2.Brush> LegendBrush(Report rpt, int entry) => ChartDefn.ColorByCategory
             ? GetSeriesBrush(rpt, entry, 1) : GetSeriesBrush(rpt, 1, entry);
@@ -902,15 +929,16 @@ namespace Majorsilence.Reporting.Rdl
 
         }
 
+        /// <summary>The value of a category: that of its innermost level.</summary>
         protected Task<(object value, TypeCode tc)> GetCategoryValue(Report rpt, int row)
         {
-            return GetCategoryValue(rpt, row, 0);
+            return GetCategoryValue(rpt, row + SeriesHeaderRowCount - 1, CategoryLevelCount - 1);
         }
 
         /// <summary>The value of the category header at a level (0 the outermost) of a grid row.</summary>
         protected async Task<(object value, TypeCode tc)> GetCategoryValue(Report rpt, int row, int level)
         {
-            MatrixCellEntry mce = _DataDefn[row, level];
+            MatrixCellEntry mce = _Grid[row, level];
             TypeCode tc;
             if (mce == null)
             {
@@ -936,16 +964,38 @@ namespace Majorsilence.Reporting.Rdl
         /// defines it ("a label for the category"), otherwise its value. A category grouped on
         /// a date but labelled with its month printed the whole date-time under every column,
         /// while the legend, which reads the series' Label the same way, showed the month.
+        /// With several category groupings it is the whole path, outermost level first: the
+        /// innermost label alone ("2026") is the same in every outer group.
         /// </summary>
-        protected Task<(object value, TypeCode tc)> GetCategoryLabel(Report rpt, int row)
+        protected async Task<(object value, TypeCode tc)> GetCategoryLabel(Report rpt, int row)
         {
-            return GetCategoryLabel(rpt, row, 0);
+            int gridRow = row + SeriesHeaderRowCount - 1;
+            int levels = CategoryLevelCount;
+            if (levels == 1)
+                return await GetCategoryLabel(rpt, gridRow, 0).ConfigureAwait(false);
+
+            // The axis formats the text it draws, and a path is text: its Format goes on each level.
+            Style axisStyle = _ChartDefn.CategoryAxis?.Axis?.Style;
+            var path = new string[levels];
+            for (int level = 0; level < levels; level++)
+            {
+                // An outer level's header is only on the first row of its group
+                int headerRow = gridRow;
+                while (headerRow > SeriesHeaderRowCount && _Grid[headerRow, level] == null)
+                    headerRow--;
+                (object v, TypeCode tc) = await GetCategoryLabel(rpt, headerRow, level).ConfigureAwait(false);
+                path[level] = await Style.GetFormatedString(rpt, axisStyle, null, v, tc).ConfigureAwait(false);
+            }
+            return (string.Join(LevelSeparator, path), TypeCode.String);
         }
+
+        // Between the levels of a category or series; the tooltips of TreeMap and Sunburst read the same.
+        const string LevelSeparator = " / ";
 
         /// <summary>What the category header at a level (0 the outermost) of a grid row prints as.</summary>
         protected async Task<(object value, TypeCode tc)> GetCategoryLabel(Report rpt, int row, int level)
         {
-            MatrixCellEntry mce = _DataDefn[row, level];
+            MatrixCellEntry mce = _Grid[row, level];
             if (mce == null || ((ChartExpression)mce.DisplayItem).ChartLabel == null)
                 return await GetCategoryValue(rpt, row, level).ConfigureAwait(false);
 
@@ -957,8 +1007,7 @@ namespace Majorsilence.Reporting.Rdl
 
         /// <summary>
         /// The category levels of the chart: the grid has a header column per CategoryGrouping,
-        /// outermost first, and the data columns start after them. The other chart types read
-        /// column 0 as the category and columns 1 on as the series, so they assume one level.
+        /// outermost first, and the data columns start after them.
         /// </summary>
         protected internal int CategoryLevelCount
         {
@@ -983,7 +1032,7 @@ namespace Majorsilence.Reporting.Rdl
             if (seriesAsInnermostLevel)
                 seriesLabel = col => GetSeriesLabelText(rpt, headerRows - 1, col);
 
-            return await ChartHierarchy.ReadGrid(_DataDefn, headerRows, CategoryLevelCount,
+            return await ChartHierarchy.ReadGrid(_Grid, headerRows, CategoryLevelCount,
                 async (row, level) => LabelText((await GetCategoryLabel(rpt, row, level).ConfigureAwait(false)).value),
                 (row, col) => GetDataValue(rpt, row, col),
                 seriesLabel).ConfigureAwait(false);
@@ -1004,7 +1053,7 @@ namespace Majorsilence.Reporting.Rdl
 
         private async Task<string?> GetSeriesLabelText(Report rpt, int row, int col)
         {
-            MatrixCellEntry mce = _DataDefn[row, col];
+            MatrixCellEntry mce = _Grid[row, col];
             if (mce == null)
                 return string.Empty;
             this._ChartDefn.ChartMatrix.SetMyData(rpt, mce.Data);       // Must set this for evaluation
@@ -1307,6 +1356,30 @@ namespace Majorsilence.Reporting.Rdl
             return;
         }
 
+        /// <summary>
+        /// What a series prints as in the legend: with several series groupings the whole path,
+        /// outermost level first, as a category does on its axis.
+        /// </summary>
+        async Task<string> GetSeriesLabel(Report rpt, int iCol)
+        {
+            int headerRows = SeriesHeaderRowCount;
+            if (headerRows == 1)
+                return await GetSeriesValue(rpt, iCol).ConfigureAwait(false);
+
+            int firstCol = CategoryLevelCount;
+            var path = new string[headerRows];
+            for (int row = 0; row < headerRows; row++)
+            {
+                // An outer level's header is only on the first column of its group
+                int headerCol = iCol + firstCol - 1;
+                while (headerCol > firstCol && _Grid[row, headerCol] == null)
+                    headerCol--;
+                path[row] = await GetSeriesLabelText(rpt, row, headerCol).ConfigureAwait(false);
+            }
+            return string.Join(LevelSeparator, path);
+        }
+
+        /// <summary>The label of a series' innermost level: its Label when it has one, otherwise its value.</summary>
         protected async Task<string> GetSeriesValue(Report rpt, int iCol)
         {
             MatrixCellEntry mce = _DataDefn[0, iCol];

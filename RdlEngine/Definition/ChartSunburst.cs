@@ -50,6 +50,8 @@ namespace Majorsilence.Reporting.Rdl
         {
         }
 
+        protected override bool ReadsEveryLevel => true;
+
         override internal async Task Draw(Report rpt)
         {
             CreateSizedBitmap();
