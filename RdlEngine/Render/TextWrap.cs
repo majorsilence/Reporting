@@ -83,8 +83,18 @@ namespace Majorsilence.Reporting.Rdl
                 int fit = FittingPrefix(word, maxWidth, width);
                 if (fit >= word.Length)
                     break;
-                output.Add(word.Substring(0, fit));
-                word = word.Substring(fit);
+                // A hyphen inside the part that fits is a better break than cutting the word.
+                int cut = fit;
+                for (int i = Math.Min(fit, word.Length - 1) - 1; i > 0; i--)
+                {
+                    if (word[i] == '-')
+                    {
+                        cut = i + 1;
+                        break;
+                    }
+                }
+                output.Add(word.Substring(0, cut));
+                word = word.Substring(cut);
             }
             return word;
         }

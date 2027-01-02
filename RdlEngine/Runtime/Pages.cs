@@ -40,6 +40,10 @@ namespace Majorsilence.Reporting.Rdl
             get { return _report; }
         }
 
+        public bool Kerning => _report?.ReportDefinition?.Kerning ?? false;
+        public string UnkernedCharacters => _report?.ReportDefinition?.UnkernedCharacters;
+        public int StretchKerningUnits => _report?.ReportDefinition?.StretchKerningUnits ?? 0;
+
         // The table rows now printing a subreport (or a Rectangle that may hold one), outermost
         // first. What is inside moves to new pages itself, and the tables around it print their
         // repeated headers on those pages, and their bottom rows on the ones left, as they do
@@ -314,8 +318,18 @@ namespace Majorsilence.Reporting.Rdl
                 // The textbox keeps the value it last worked out for a row, and the same box can
                 // print for the same row on two pages (a table's bottom rows): each is worked out
                 // again with its own page's number.
-                TextboxRuntime.GetTextboxRuntime(Report, tb).LastRow = null;
-                tb.SetTextWithPageCount(pt, await tb.RunText(Report, row).ConfigureAwait(false));
+				TextboxRuntime runtime = TextboxRuntime.GetTextboxRuntime(Report, tb);
+                runtime.LastRow = null;
+                runtime.RunRow = null;
+                runtime.RunValues.Clear();
+                if (pt is PageTextHtml pth)
+                {
+                    pth.Text = await tb.RunHtmlTextAsync(Report, row).ConfigureAwait(false);
+                    pth.Reset();
+                    await pth.Build(G).ConfigureAwait(false);
+                }
+                else
+                    tb.SetTextWithPageCount(pt, await tb.RunText(Report, row).ConfigureAwait(false));
             }
             Report.RestoreReportDefinition(definition);
             _totalPagesTexts = null;

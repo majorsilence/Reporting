@@ -850,17 +850,54 @@ namespace fyiReporting.RdlPrint
                     g.TranslateTransform(-cx, -cy);
                 }
                 drawBrush = new SolidBrush(si.Color);
-                if (si.TextAlign == TextAlignEnum.Justified)
+                bool drewLines = false;
+                if (si.WritingMode == WritingModeEnum.lr_tb && !pt.NoClip)
+                {
+                    float pointsPerUnitX = g.PageUnit == GraphicsUnit.Pixel ? 72f / g.DpiX : 1f;
+                    float pointsPerUnitY = g.PageUnit == GraphicsUnit.Pixel ? 72f / g.DpiY : 1f;
+                    float wrapPoints = pt.NoWrap ? 0f : (r2.Width * pointsPerUnitX) - pt.WrapInset;
+                    Report report = _pgs?.Report;
+                    var lines = TextLineLayout.Lines(pt.Text, wrapPoints, si, g, drawFont, pt.NoWrap,
+                        report?.ReportDefinition?.Kerning ?? false, report?.ReportDefinition?.UnkernedCharacters, pointsPerUnitX,
+                        report?.ReportDefinition?.StretchKerningUnits ?? 0);
+                    if (lines.Count > 1)
+                    {
+                        float pitch = TextLineLayout.PitchPoints(si) / pointsPerUnitY;
+                        float total = lines.Count * pitch;
+                        bool overflow = pt.CanGrow || pt.AllowOverflow;
+                        float top = r2.Top;
+                        if (si.VerticalAlign == VerticalAlignEnum.Middle)
+                            top += Math.Max(0f, (r2.Height - total) / 2f);
+                        else if (si.VerticalAlign == VerticalAlignEnum.Bottom)
+                            top += Math.Max(0f, r2.Height - total);
+                        drawFormat.LineAlignment = StringAlignment.Near;
+                        drawFormat.FormatFlags |= StringFormatFlags.NoWrap;
+                        for (int i = 0; i < lines.Count; i++)
+                        {
+                            float y = top + i * pitch;
+                            if (!overflow && y >= r2.Bottom)
+                                break;
+                            float height = overflow ? Math.Max(pitch, r2.Bottom - y) : r2.Bottom - y;
+                            var lineRect = new RectangleF(r2.Left, y, r2.Width, height);
+                            if (si.TextAlign == TextAlignEnum.Justified)
+                                DrawJustifiedLine(g, lines[i], drawFont, drawBrush, lineRect, i < lines.Count - 1);
+                            else
+                                g.DrawString(lines[i], drawFont, drawBrush, lineRect, drawFormat);
+                        }
+                        drewLines = true;
+                    }
+                }
+                if (!drewLines && si.TextAlign == TextAlignEnum.Justified)
                 {
                     GraphicsExtended.DrawStringJustified(g, pt.Text, drawFont, drawBrush, r2); 
                 }
-                else if (pt.NoClip)	// request not to clip text
+                else if (!drewLines && pt.NoClip)	// request not to clip text
                 {
                     g.DrawString(pt.Text, drawFont, drawBrush, new PointF(r.Left, r.Top), drawFormat);
                     //HighlightString(g, pt, new RectangleF(r.Left, r.Top, float.MaxValue, float.MaxValue),
                     //    drawFont, drawFormat);
                 }
-                else
+                else if (!drewLines)
                 {
                     g.DrawString(pt.Text, drawFont, drawBrush, r2, drawFormat);
                     //HighlightString(g, pt, r2, drawFont, drawFormat);
@@ -880,6 +917,26 @@ namespace fyiReporting.RdlPrint
                     drawFont.Dispose();
                 if (drawBrush != null)
                     drawBrush.Dispose();
+            }
+        }
+
+        private void DrawJustifiedLine(Graphics g, string line, Font font, Brush brush, RectangleF layout, bool stretch)
+        {
+            if (string.IsNullOrEmpty(line)) return;
+            var words = line.Split(' ');
+            if (!stretch || words.Length <= 1)
+            {
+                g.DrawString(line, font, brush, layout);
+                return;
+            }
+            float wordsWidth = 0f;
+            foreach (var w in words) wordsWidth += g.MeasureString(w, font).Width;
+            float gapPerSpace = Math.Max(0f, layout.Width - wordsWidth) / (words.Length - 1);
+            float x = layout.Left;
+            foreach (var w in words)
+            {
+                g.DrawString(w, font, brush, new PointF(x, layout.Top));
+                x += g.MeasureString(w, font).Width + gapPerSpace;
             }
         }
 

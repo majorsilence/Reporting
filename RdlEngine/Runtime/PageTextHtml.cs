@@ -28,6 +28,7 @@ namespace Majorsilence.Reporting.Rdl
 		float _blockLeft, _blockRight;	// the margins of the division being laid out, inside that width
 		float _textLeft;				// where that width starts
 		int _firstLineEnd;				// where the first line's items end in _items; 0 until it is laid out
+		float _lineLeft;				// the current line's left inset (block or list)
 		public PageTextHtml(string t) : base(t)
 		{
 		}
@@ -53,6 +54,9 @@ namespace Majorsilence.Reporting.Rdl
 
 		/// <summary>How its lines break by the report's own widths, where the box asks for that; null otherwise.</summary>
 		internal HtmlLineBreaks LineBreaks { get; set; }
+
+		/// <summary>True for an HTML-marked run converted from RDL 2008+: do not fetch image sources.</summary>
+		internal bool NoImageFetch { get; set; }
 
 		/// <summary>
 		/// Reset will force a recalculation of the embedded PageItems;
@@ -111,6 +115,7 @@ namespace Majorsilence.Reporting.Rdl
 			pt.H = this.H;
 			pt.W = this.W;
 			pt.CanGrow = false;
+			pt.AllowOverflow = AllowOverflow;
 			pt.SI = this.SI.Clone() as StyleInfo;
 			pt.SI.PaddingBottom = pt.SI.PaddingLeft = pt.SI.PaddingRight = pt.SI.PaddingTop = 0;
 			pt.SI.TextAlign = TextAlignEnum.Left;
@@ -173,7 +178,13 @@ namespace Majorsilence.Reporting.Rdl
 			// The margins of the division the text is in (margin-left and margin-right in its
 			// style, in points): its lines start blockLeft in and break blockRight short.
 			float blockLeft = 0, blockRight = 0;
-			_blockLeft = _blockRight = 0;
+			float lineLeft = 0;
+			float blockAfter = 0;
+			var blockStates = new Stack<(float after, float left, float right, float lineLeft)>();
+			var listItemStyles = new Stack<(int depth, bool pushed, float prevLineLeft, float after)>();
+			var listStates = new Stack<(bool ordered, int? count)>();
+			int listDepth = 0;
+			_lineLeft = _blockLeft = _blockRight = 0;
 			foreach (string token in tokens)
 			{
 				if (token[0] == PageTextHtmlLexer.HTMLCMD)		// indicates an HTML command
@@ -207,6 +218,7 @@ namespace Majorsilence.Reporting.Rdl
 						pt.X = this.X + padLeft + lineXPos;
 						pt.Y = this.Y + padTop + yPos;
 						pt.CanGrow = false;
+						pt.AllowOverflow = AllowOverflow;
 						pt.SI = runStyle ??= CurrentStyle(si).Clone() as StyleInfo;
 						_items.Add(pt);
 						lineItems.Add(pt);
@@ -306,7 +318,7 @@ namespace Majorsilence.Reporting.Rdl
 						// not its paragraph's last line: justified, it is spread
 						NormalizeLineHeight(lineItems, maxLineHeight, maxDescent, g);
 						maxDescent = maxLineHeight = 0;
-						xPos = lineXPos = blockLeft;
+						xPos = lineXPos = lineLeft;
 						bFirstInLine = true;
 						bWhiteSpace = false;
 					}
@@ -321,7 +333,7 @@ namespace Majorsilence.Reporting.Rdl
 						yPos += LinePitch(maxLineHeight, lineItems, cs);
 						NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
 						maxDescent = maxLineHeight = 0;
-						xPos = lineXPos = blockLeft;
+						xPos = lineXPos = lineLeft;
 						bFirstInLine = true;
 						bWhiteSpace = false;
 					}
@@ -379,17 +391,41 @@ namespace Majorsilence.Reporting.Rdl
 						if (ltoken == "</div>")
 						{
 							PopStyle();
-							blockLeft = blockRight = _blockLeft = _blockRight = 0;
+							if (blockAfter != 0)
+								yPos += blockAfter;
+							if (blockStates.Count > 0)
+							{
+								var outer = blockStates.Pop();
+								blockAfter = outer.after;
+								_blockLeft = blockLeft = outer.left;
+								_blockRight = blockRight = outer.right;
+								lineLeft = outer.lineLeft;
+								_lineLeft = lineLeft;
+							}
+							else
+							{
+								blockAfter = 0;
+								blockLeft = blockRight = _blockLeft = _blockRight = 0;
+								lineLeft = 0;
+								_lineLeft = 0;
+							}
 							xPos = lineXPos = 0;
 						}
 						else
 						{
+							blockStates.Push((blockAfter, blockLeft, blockRight, lineLeft));
 							HandleBlock(token.Substring(1), cs);
 							// Its margins, and its first line's indent from the left one: negative
 							// for a hanging first line, as a bullet's is.
 							string blockStyle = StyleOf(token.Substring(1));
+							float marginTop = StylePoints(blockStyle, "margin-top");
+							if (marginTop != 0)
+								yPos += marginTop;
+							blockAfter = StylePoints(blockStyle, "margin-bottom");
 							_blockLeft = blockLeft = StylePoints(blockStyle, "margin-left");
 							_blockRight = blockRight = StylePoints(blockStyle, "margin-right");
+							lineLeft = blockLeft;
+							_lineLeft = lineLeft;
 							xPos = lineXPos = Math.Max(0, blockLeft + StylePoints(blockStyle, "text-indent"));
 						}
 					}
@@ -399,6 +435,8 @@ namespace Majorsilence.Reporting.Rdl
 					}
                     else if (ltoken.StartsWith("<img"))
                     {
+                        if (NoImageFetch)
+                            continue;
                         PageImage pimg = await BuildImage(g, token.Substring(1), cs, model).ConfigureAwait(false);
                         if (pimg != null)   // We got an image; add to process list
                         {
@@ -432,34 +470,156 @@ namespace Majorsilence.Reporting.Rdl
                     {   // we really should match span and font but it shouldn't matter very often?
                         PopStyle();
                     }
-                    else if (ltoken.StartsWith("<ol") || ltoken.StartsWith("<ul"))
-                    {
-                        yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));
-                        NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
-                        maxLineHeight = xPos = lineXPos = maxDescent = 0;
-                        bFirstInLine = true;
-                        bWhiteSpace = false;
+					else if (ltoken.StartsWith("<ol") || ltoken.StartsWith("<ul"))
+					{
+						if (lineItems.Count > 0)
+						{
+							yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));
+							NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
+							maxLineHeight = maxDescent = 0;
+						}
+						xPos = lineXPos = 0;
+						bFirstInLine = true;
+						bWhiteSpace = false;
+						listStates.Push((bIsOrderedList, OlLiCount));
+						listDepth++;
 
-                        bIsOrderedList = ltoken.StartsWith("<ol");
-                    }
-                    else if (ltoken.StartsWith("<li"))
-                    {
-                        yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));
-                        NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
-                        maxLineHeight = xPos = lineXPos = maxDescent = 0;
-                        bFirstInLine = true;
-                        bWhiteSpace = false;
+						bIsOrderedList = ltoken.StartsWith("<ol");
+						OlLiCount = null;
+					}
+					else if (ltoken.StartsWith("<li"))
+					{
+						if (lineItems.Count > 0)
+						{
+							yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));
+							NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
+							maxLineHeight = maxDescent = 0;
+						}
+						// An omitted </li> closes the previous item at this level or deeper.
+						while (listItemStyles.Count > 0 && listItemStyles.Peek().depth >= listDepth)
+						{
+							var open = listItemStyles.Pop();
+							if (open.pushed)
+								PopStyle();
+							lineLeft = open.prevLineLeft;
+							_lineLeft = lineLeft;
+							yPos += open.after;
+						}
+						bFirstInLine = true;
+						bWhiteSpace = false;
 
-                        if (OlLiCount == null)
-                            OlLiCount = 0;
-                        if(bIsOrderedList)
-                            OlLiCount++;
-                    }
-                    else if (ltoken.StartsWith("</ol") || ltoken.StartsWith("</ul"))
-                    {
-                        bIsOrderedList = false;
-                        OlLiCount = null;
-                    }                    
+						if (OlLiCount == null)
+							OlLiCount = 0;
+						if (bIsOrderedList)
+						{
+							var valueMatch = System.Text.RegularExpressions.Regex.Match(token, @"\bvalue\s*=\s*[""']?(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+							if (valueMatch.Success && int.TryParse(valueMatch.Groups[1].Value, out int explicitValue))
+								OlLiCount = explicitValue;
+							else
+								OlLiCount++;
+						}
+
+						string liStyle = StyleOf(token.Substring(1));
+						float liLeft = 0f, liTop = 0f, liAfter = 0f, liIndent = 0f;
+						bool pushed = false;
+						if (!string.IsNullOrEmpty(liStyle))
+						{
+							HandleStyle(token.Substring(1), CurrentStyle(si));
+							pushed = true;
+							liLeft = StylePoints(liStyle, "margin-left");
+							liTop = StylePoints(liStyle, "margin-top");
+							liAfter = StylePoints(liStyle, "margin-bottom");
+							liIndent = StylePoints(liStyle, "text-indent");
+						}
+						yPos += liTop;
+
+						string marker = bIsOrderedList ? OlLiCount + ". " : "• ";
+						StyleInfo markerStyle = CurrentStyle(si).Clone() as StyleInfo;
+						float markerWidth = this.MeasureString(marker, markerStyle, g, out descent).Width;
+						float itemLeft = blockLeft + liLeft + Math.Max(0, listDepth - 1) * 18f;
+						// The marker hangs 12pt in; the item's text follows it with a gap, and
+						// wrapped lines sit under the text as a list has them.
+						float textInset = Math.Max(30f, 12f + markerWidth + 6f);
+						listItemStyles.Push((listDepth, pushed, lineLeft, liAfter));
+						lineLeft = itemLeft + textInset;
+						_lineLeft = lineLeft;
+						xPos = lineXPos = lineLeft + liIndent;
+						PageText markerPt = new PageText(marker);
+						markerPt.AllowSelect = false;
+						markerPt.Page = this.Page;
+						markerPt.HtmlParent = this;
+						markerPt.NoClip = true;
+						markerPt.CanGrow = false;
+						markerPt.SI = markerStyle;
+						markerPt.X = this.X + padLeft + itemLeft + 12f;
+						markerPt.Y = this.Y + padTop + yPos;
+						markerPt.W = markerWidth;
+						markerPt.H = this.MeasureString(marker, markerStyle, g, out descent).Height;
+						markerPt.Descent = descent;
+						_items.Add(markerPt);
+						lineItems.Add(markerPt);
+						maxLineHeight = Math.Max(maxLineHeight, markerPt.H);
+						maxDescent = Math.Max(maxDescent, descent);
+					}
+					else if (ltoken == "</li>")
+					{
+						if (lineItems.Count > 0)
+						{
+							yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));
+							NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
+							maxLineHeight = maxDescent = 0;
+						}
+						xPos = lineXPos = 0;
+						bFirstInLine = true;
+						bWhiteSpace = false;
+						if (listItemStyles.Count > 0)
+						{
+							var open = listItemStyles.Pop();
+							if (open.pushed)
+								PopStyle();
+							lineLeft = open.prevLineLeft;
+							_lineLeft = lineLeft;
+							yPos += open.after;
+						}
+					}
+					else if (ltoken.StartsWith("</ol") || ltoken.StartsWith("</ul"))
+					{
+						if (lineItems.Count > 0)
+						{
+							yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));
+							NormalizeLineHeight(lineItems, maxLineHeight, maxDescent);
+							maxLineHeight = maxDescent = 0;
+						}
+						xPos = lineXPos = 0;
+						bFirstInLine = true;
+						bWhiteSpace = false;
+						while (listItemStyles.Count > 0 && listItemStyles.Peek().depth >= listDepth)
+						{
+							var open = listItemStyles.Pop();
+							if (open.pushed)
+								PopStyle();
+							lineLeft = open.prevLineLeft;
+							_lineLeft = lineLeft;
+							yPos += open.after;
+						}
+						listDepth = Math.Max(0, listDepth - 1);
+						if (listStates.Count > 0)
+						{
+							var state = listStates.Pop();
+							bIsOrderedList = state.ordered;
+							OlLiCount = state.count;
+						}
+						else
+						{
+							bIsOrderedList = false;
+							OlLiCount = null;
+						}
+						if (listItemStyles.Count == 0)
+						{
+							lineLeft = blockLeft;
+							_lineLeft = lineLeft;
+						}
+					}
                     continue;
 				}
 				if (token == PageTextHtmlLexer.WHITESPACE)
@@ -483,14 +643,6 @@ namespace Majorsilence.Reporting.Rdl
 					ms = this.MeasureString(ntoken, CurrentStyle(si), g, out descent);
 					if (xPos + ms.Width < textWidth - blockRight)
 					{
-                        if (bFirstInLine)
-                        {
-                            if (OlLiCount == 0)                        //Adds UL bullet
-                                sb.Append("•   ");
-                            else if (OlLiCount > 0)                        //Adds OL numeric prefix
-                                sb.AppendFormat("{0})   ", OlLiCount);
-                        }
-
                         bFirstInLine = false;
 						sb.Append(ntoken);
 
@@ -540,6 +692,7 @@ namespace Majorsilence.Reporting.Rdl
 				pt.W = AdvanceUnitsPerInch > 0 ? this.MeasureString(pt.Text, pt.SI, g, out _, AdvanceUnitsPerInch).Width : ms.Width;
 				pt.Descent = descent;
 				pt.CanGrow = false;
+				pt.AllowOverflow = AllowOverflow;
 				_items.Add(pt);
 				lineItems.Add(pt);
 				maxDescent = Math.Max(maxDescent, descent);
@@ -547,12 +700,12 @@ namespace Majorsilence.Reporting.Rdl
 				yPos += LinePitch(maxLineHeight, lineItems, CurrentStyle(si));	// Increment y position
 				// A line the next word did not fit on is not its paragraph's last: justified, it is spread.
 				NormalizeLineHeight(lineItems, maxLineHeight, maxDescent, token != PageTextHtmlLexer.EOF ? g : null);
-				maxLineHeight = maxDescent = 0;	// start line height over
-				lineXPos = blockLeft;
+					maxLineHeight = maxDescent = 0;	// start line height over
+					lineXPos = lineLeft;
 
-				// Now set the xPos just after the current token
-				ms = this.MeasureString(token, CurrentStyle(si), g, out descent);
-				xPos = blockLeft + ms.Width;
+					// Now set the xPos just after the current token
+					ms = this.MeasureString(token, CurrentStyle(si), g, out descent);
+					xPos = lineLeft + ms.Width;
 			}
 		
 			// A box that may not grow shows the lines that fit in it and no more, as plain text
@@ -562,7 +715,7 @@ namespace Majorsilence.Reporting.Rdl
 			// when its letters do, its ascent and descent: the space a line keeps below them
 			// belongs to the line after it. Asking a run's whole measured height dropped the last
 			// line of a box exactly four 13.5pt lines tall, which plain text prints.
-			if (!this.CanGrow && this.H > 0)
+				if (!this.CanGrow && !this.AllowOverflow && this.H > 0)
 			{
 				PageItem box = _items[0];
 				float firstLine = this.Y + padTop + 0.01f, bottom = this.Y + this.H - this.SI.PaddingBottom + 0.01f;
@@ -573,6 +726,22 @@ namespace Majorsilence.Reporting.Rdl
 			if (this.NoWrap)
 				CutAtSides(g);
 
+			// The box's vertical alignment applies to the runs as well as plain text.
+			if (this.SI.VerticalAlign != VerticalAlignEnum.Top && _items.Count > 1)
+			{
+				float inner = this.H - padTop - this.SI.PaddingBottom;
+				float spare = inner - yPos;
+				if (spare > 0)
+				{
+					float shift = this.SI.VerticalAlign == VerticalAlignEnum.Middle ? spare / 2f : spare;
+					for (int i = 1; i < _items.Count; i++)
+					{
+						_items[i].Y += shift;
+						if (_items[i] is PageLine line)
+							line.Y2 += shift;
+					}
+				}
+			}
 			_TotalHeight = yPos;		// set the calculated height of the result
 			_StyleStack = null;
 			return;
@@ -877,7 +1046,7 @@ namespace Majorsilence.Reporting.Rdl
 				if (i > 0)
 				{
 					size = size.Remove(i, 2);
-					float n = (float) Convert.ToDouble(size);
+					float n = float.Parse(size, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
 					if (size[0] == '+')
 						si.FontSize += n;
 					else
@@ -888,7 +1057,7 @@ namespace Majorsilence.Reporting.Rdl
 				if (i > 0)
 				{
 					size = size.Remove(i, 1);
-					float n = (float) Convert.ToDouble(size);
+					float n = float.Parse(size, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
 					si.FontSize = n*si.FontSize;
 					return;
 				}
@@ -946,8 +1115,47 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			try
 			{
+				w = w.Trim().ToLowerInvariant();
 				switch (w)
 				{
+					case "thin":
+					case "100":
+						si.FontWeight = FontWeightEnum.W100;
+						break;
+					case "extralight":
+					case "ultralight":
+					case "200":
+						si.FontWeight = FontWeightEnum.W200;
+						break;
+					case "light":
+					case "300":
+						si.FontWeight = FontWeightEnum.W300;
+						break;
+					case "medium":
+					case "500":
+						si.FontWeight = FontWeightEnum.W500;
+						break;
+					case "400":
+						si.FontWeight = FontWeightEnum.W400;
+						break;
+					case "semibold":
+					case "demibold":
+					case "600":
+						si.FontWeight = FontWeightEnum.W600;
+						break;
+					case "700":
+						si.FontWeight = FontWeightEnum.W700;
+						break;
+					case "extrabold":
+					case "ultrabold":
+					case "800":
+						si.FontWeight = FontWeightEnum.W800;
+						break;
+					case "heavy":
+					case "black":
+					case "900":
+						si.FontWeight = FontWeightEnum.W900;
+						break;
 					case "bold":
 						si.FontWeight = FontWeightEnum.Bold;
 						break;
@@ -979,33 +1187,6 @@ namespace Majorsilence.Reporting.Rdl
 						break;
 					case "normal":
 						si.FontWeight = FontWeightEnum.Normal;
-						break;
-					case "100":
-						si.FontWeight = FontWeightEnum.W100;
-						break;
-					case "200":
-						si.FontWeight = FontWeightEnum.W200;
-						break;
-					case "300":
-						si.FontWeight = FontWeightEnum.W300;
-						break;
-					case "400":
-						si.FontWeight = FontWeightEnum.W400;
-						break;
-					case "500":
-						si.FontWeight = FontWeightEnum.W500;
-						break;
-					case "600":
-						si.FontWeight = FontWeightEnum.W600;
-						break;
-					case "700":
-						si.FontWeight = FontWeightEnum.W700;
-						break;
-					case "800":
-						si.FontWeight = FontWeightEnum.W800;
-						break;
-					case "900":
-						si.FontWeight = FontWeightEnum.W900;
 						break;
 				}
 			}
@@ -1076,9 +1257,13 @@ namespace Majorsilence.Reporting.Rdl
 				}
 				if (right > left)
 				{
-					// within the division's margins, which the line already starts inside
-					float spare = _textWidth - _blockLeft - _blockRight - (right - left);
-					shift = align == TextAlignEnum.Center ? spare / 2 : spare;
+					// The line is aligned inside the box, or the list item it belongs to,
+					// not at the box origin: the marker and list inset are part of the bounds.
+					float leftBound = _textLeft + Math.Max(_blockLeft, _lineLeft);
+					float rightBound = _textLeft + _textWidth - _blockRight;
+					shift = align == TextAlignEnum.Center
+						? (leftBound + rightBound - left - right) / 2f
+						: rightBound - right;
 				}
 			}
 
@@ -1259,33 +1444,48 @@ namespace Majorsilence.Reporting.Rdl
 		private static Hashtable ParseHtmlCmd(string token)
 		{
 			Hashtable ht = new Hashtable();
-			// find the start and the end of the command
-			int start = token.IndexOf(' ');	// look for first blank
-			if (start < 0)
-				return ht;
-			int end = token.LastIndexOf('>');
-			if (end < 0 || end <= start)
-				return ht;
-			string cmd = token.Substring(start, end - start);
-			string[] keys = cmd.Split(new char[] {'='});
-            if (keys == null || keys.Length < 2)
-                return ht;
-            try
-            {
-                for (int i = 0; i < keys.Length - 1; i += 2)
-                {
-                    // remove " from the value if any
-                    string v = keys[i + 1];
-                    if (v.Length > 0 && (v[0] == '"' || v[0] == '\''))
-                        v = v.Substring(1);
-                    if (v.Length > 0 && (v[v.Length - 1] == '"' || v[v.Length - 1] == '\''))
-                        v = v.Substring(0, v.Length - 1);
-                    // normalize key to lower case
-                    string key = keys[i].ToLower().Trim();
-                    ht.Add(key, v);
-                }
-            }
-            catch { }   // there are any number of ill formed strings that could cause problems; keep what we've found
+			int k = 0;
+			while (k < token.Length && !char.IsWhiteSpace(token[k]) && token[k] != '>')
+				k++;
+			while (k < token.Length)
+			{
+				while (k < token.Length && char.IsWhiteSpace(token[k]))
+					k++;
+				if (k >= token.Length || token[k] == '>' || token[k] == '/')
+					break;
+				int start = k;
+				while (k < token.Length && !char.IsWhiteSpace(token[k]) && token[k] != '=' && token[k] != '>' && token[k] != '/')
+					k++;
+				string name = token.Substring(start, k - start).ToLowerInvariant();
+				while (k < token.Length && char.IsWhiteSpace(token[k]))
+					k++;
+				string value = "";
+				if (k < token.Length && token[k] == '=')
+				{
+					k++;
+					while (k < token.Length && char.IsWhiteSpace(token[k]))
+						k++;
+					if (k < token.Length && (token[k] == '"' || token[k] == '\''))
+					{
+						char q = token[k++];
+						int vs = k;
+						while (k < token.Length && token[k] != q)
+							k++;
+						value = token.Substring(vs, k - vs);
+						if (k < token.Length)
+							k++;
+					}
+					else
+					{
+						int vs = k;
+						while (k < token.Length && !char.IsWhiteSpace(token[k]) && token[k] != '>')
+							k++;
+						value = token.Substring(vs, k - vs);
+					}
+				}
+				if (name.Length > 0 && !ht.ContainsKey(name))
+					ht.Add(name, value);
+			}
 			return ht;
 		}
 
@@ -1330,7 +1530,9 @@ namespace Majorsilence.Reporting.Rdl
 
 				System.Drawing.SizeF run = g.MeasureRun(s, cached.font);
 
-				ms.Height = RSize.PointsFromPixels(g, run.Height);	// convert to points from pixels
+				// The run's letters are as tall as the drawn font's ascent and descent, without
+				// its line gap; the graphics library's measured cell is taller and includes it.
+				ms.Height = si.FontSize * LettersPerPoint(cached.drawn);
 				// The width is that of the font the PDF draws the run in, as plain text's is
 				// (Style.WrappedHeight), where that font has every character of it. The graphics
 				// library can give each glyph whole pixels, as it does on Linux: a 9pt Arial line
@@ -1359,14 +1561,14 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			var key = (run.SI.FontFamily ?? "", run.SI.IsFontBold(), run.SI.FontStyle == FontStyleEnum.Italic);
 			float perPoint = _lettersPerPoint.GetOrAdd(key, k =>
-			{
-				var ttf = RenderPdf_Raw.DrawnFont(k.Item1, k.Item2, k.Item3);
-				return ttf != null && ttf.UnitsPerEm > 0
-					? (float) (ttf.Ascender - ttf.Descender) / ttf.UnitsPerEm
-					: 0.905f + 0.212f;
-			});
+				LettersPerPoint(RenderPdf_Raw.DrawnFont(k.Item1, k.Item2, k.Item3)));
 			return run.SI.FontSize * perPoint;
 		}
+
+		private static float LettersPerPoint(Majorsilence.Pdf.TrueTypeFont ttf) =>
+			ttf != null && ttf.UnitsPerEm > 0
+				? (float) (ttf.Ascender - ttf.Descender) / ttf.UnitsPerEm
+				: 0.905f + 0.212f;
 
 		private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, bool, bool), float> _lettersPerPoint =
 			new System.Collections.Concurrent.ConcurrentDictionary<(string, bool, bool), float>();

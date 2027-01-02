@@ -132,8 +132,13 @@ namespace Majorsilence.Reporting.Rdl
 				return;
 			foreach (ReportItem ri in items.Items)
 			{
-				if (ri is Textbox tb)
-					TextboxRuntime.GetTextboxRuntime(rpt, tb).LastRow = null;
+					if (ri is Textbox tb)
+					{
+						TextboxRuntime runtime = TextboxRuntime.GetTextboxRuntime(rpt, tb);
+						runtime.LastRow = null;
+						runtime.RunRow = null;
+						runtime.RunValues.Clear();
+					}
 				else if (ri is Rectangle rect)
 					ForgetValues(rpt, rect.ReportItems);
 			}

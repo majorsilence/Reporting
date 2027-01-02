@@ -17,13 +17,15 @@ namespace Majorsilence.Reporting.Rdl
 	{
 		IExpr _Formatee;	// object to format
 		IExpr _Format;		// format string
+		IExpr _Language;	// optional language for locale-sensitive formats
 		/// <summary>
 		/// Format an object
 		/// </summary>
-		public FunctionFormat(IExpr formatee, IExpr format) 
+		public FunctionFormat(IExpr formatee, IExpr format, IExpr language = null)
 		{
 			_Formatee = formatee;
 			_Format= format;
+			_Language = language;
 		}
 
 		public TypeCode GetTypeCode()
@@ -40,7 +42,8 @@ namespace Majorsilence.Reporting.Rdl
 		public async Task<bool> IsConstant()
 		{
 			if (await _Formatee.IsConstant().ConfigureAwait(false))
-				return await _Format.IsConstant().ConfigureAwait(false);
+				return await _Format.IsConstant().ConfigureAwait(false)
+					&& (_Language == null || await _Language.IsConstant().ConfigureAwait(false));
 
 			return false;
 		}
@@ -49,7 +52,10 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			_Formatee = await _Formatee.ConstantOptimization().ConfigureAwait(false);
 			_Format = await _Format.ConstantOptimization().ConfigureAwait(false);
-			if (await _Formatee.IsConstant().ConfigureAwait(false) && await _Format.IsConstant().ConfigureAwait(false))
+			if (_Language != null)
+				_Language = await _Language.ConstantOptimization().ConfigureAwait(false);
+			if (await _Formatee.IsConstant().ConfigureAwait(false) && await _Format.IsConstant().ConfigureAwait(false)
+				&& (_Language == null || await _Language.IsConstant().ConfigureAwait(false)))
 			{
 				string s = await EvaluateString(null, null).ConfigureAwait(false);
 				return new ConstantString(s);
@@ -116,6 +122,12 @@ namespace Majorsilence.Reporting.Rdl
 				// instead of falling back to the ambient/thread culture (which is the invariant
 				// culture -- generic "¤" currency symbol -- in many server/container deployments).
 				string language = rpt != null ? await rpt.ReportDefinition.EvalLanguage(rpt, row).ConfigureAwait(false) : null;
+				if (_Language != null)
+				{
+					string explicitLanguage = await _Language.EvaluateString(rpt, row).ConfigureAwait(false);
+					if (!string.IsNullOrWhiteSpace(explicitLanguage))
+						language = explicitLanguage;
+				}
 				result = Style.FormatValue(o, Convert.GetTypeCode(o), format, language);
 			}
 			catch (Exception ex) 		// invalid format string specified

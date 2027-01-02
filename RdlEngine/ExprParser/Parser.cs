@@ -909,20 +909,66 @@ namespace Majorsilence.Reporting.Rdl
 					}
 					result = new FunctionSwitch(args);
 					break;
-				case "format":
-					if (args.Length > 2 || args.Length < 1)
-						throw new ParserException(Strings.Parser_ErrorP_FormatRequires2Arguments + GetLocationInfo(curToken));
-					if (args.Length == 1)
-					{
-						result = new FunctionFormat(args[0], new ConstantString(""));
-					}
-					else
-					{
-						if (args[1].GetTypeCode() != TypeCode.String)
-							throw new ParserException(Strings.Parser_ErrorP_SecondMustString + GetLocationInfo(curToken));
-						result = new FunctionFormat(args[0], args[1]);
-					}
+				case "htmlencode":
+					if (args.Length != 1)
+						throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfo(curToken));
+					result = new FunctionHtmlEncode(args[0]);
 					break;
+				case "htmlencodeplain":
+					if (args.Length != 1)
+						throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfo(curToken));
+					result = new FunctionHtmlEncode(args[0], true, true);
+					break;
+				case "htmlencodeplainmid":
+					if (args.Length != 1)
+						throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfo(curToken));
+					result = new FunctionHtmlEncode(args[0], true, false);
+					break;
+				case "htmlencodeplainafter":
+					if (args.Length != 2)
+						throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfo(curToken));
+					result = new FunctionHtmlEncode(args[1], args[0]);
+					break;
+					case "cssfontweight":
+						if (args.Length != 1)
+							throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfo(curToken));
+						result = new FunctionCssFontWeight(args[0]);
+						break;
+					case "csscolor":
+					case "cssfontfamily":
+					case "cssfontsize":
+					case "csstextdecoration":
+						if (args.Length != 1)
+							throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfo(curToken));
+						int cssKind = firstPart.ToLowerInvariant() == "cssfontfamily" ? 0
+							: firstPart.ToLowerInvariant() == "cssfontsize" ? 1
+							: firstPart.ToLowerInvariant() == "csscolor" ? 2 : 3;
+						result = new FunctionCssValue(cssKind, args[0]);
+						break;
+					case "htmlmarkupseq":
+						if (args.Length < 2 || args.Length % 2 != 0)
+							throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfo(curToken));
+						result = new FunctionHtmlMarkup(args);
+						break;
+					case "runonce":
+						if (args.Length != 2)
+							throw new ParserException(Strings.Parser_ErrorP_Invalid_function_arguments + GetLocationInfo(curToken));
+						result = new FunctionRunOnce(idLookup.Context as Textbox, args[0], args[1]);
+						break;
+					case "format":
+						if (args.Length > 3 || args.Length < 1)
+							throw new ParserException(Strings.Parser_ErrorP_FormatRequires2Arguments + GetLocationInfo(curToken));
+						if (args.Length == 1)
+						{
+							result = new FunctionFormat(args[0], new ConstantString(""));
+						}
+						else
+						{
+							if (args[1].GetTypeCode() != TypeCode.String)
+								throw new ParserException(Strings.Parser_ErrorP_SecondMustString + GetLocationInfo(curToken));
+							result = new FunctionFormat(args[0], args[1], args.Length > 2 ? args[2] : null);
+						}
+						break;
 
 				case "fields":
 					if (args.Length != 1)

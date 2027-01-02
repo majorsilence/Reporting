@@ -18,9 +18,17 @@ namespace Majorsilence.Pdf
         /// <summary>Rendered width of <see cref="Text"/> in points.</summary>
         public float Width { get; }
 
+        /// <summary>The style resolved for the text run when the line was measured.</summary>
+        public TextStyle? Style { get; }
+
         public TextLine(string text, int startIndex, int length, float width)
+            : this(text, startIndex, length, width, null)
         {
-            Text = text; StartIndex = startIndex; Length = length; Width = width;
+        }
+
+        public TextLine(string text, int startIndex, int length, float width, TextStyle? style)
+        {
+            Text = text; StartIndex = startIndex; Length = length; Width = width; Style = style;
         }
     }
 }

@@ -654,10 +654,13 @@ namespace Majorsilence.Pdf.Internal
                 info.Append(" /").Append(key).Append(' ').Append(EncStr(objNum, value));
         }
 
-        private static byte[] BuildStandardFontObj(FontResource font) =>
-            Latin1.GetBytes(
-                $"<< /Type /Font /Subtype /Type1 /BaseFont /{font.StandardName} " +
-                $"/Encoding /WinAnsiEncoding >>");
+        private static byte[] BuildStandardFontObj(FontResource font)
+        {
+            // Symbol and ZapfDingbats use their built-in encodings; naming WinAnsi replaces them.
+            bool builtIn = font.StandardName == "Symbol" || font.StandardName == "ZapfDingbats";
+            string encoding = builtIn ? "" : " /Encoding /WinAnsiEncoding";
+            return Latin1.GetBytes($"<< /Type /Font /Subtype /Type1 /BaseFont /{font.StandardName}{encoding} >>");
+        }
 
         private void BuildTtfFontObjs(FontResource font, List<PdfObj> objects)
         {

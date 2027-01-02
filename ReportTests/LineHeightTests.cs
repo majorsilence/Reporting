@@ -51,7 +51,7 @@ namespace ReportTests
             using var pdf = PdfDocument.Open(output);
             return pdf.GetPages().Single().Letters
                 .Where(l => l.Value.Trim().Length > 0)
-                .Select(l => System.Math.Round(l.StartBaseLine.Y, 1))
+                .Select(l => System.Math.Round(l.StartBaseLine.Y, 2))
                 .Distinct().OrderByDescending(y => y).ToArray();
         }
 
@@ -81,15 +81,15 @@ namespace ReportTests
             Assert.That(baselines.Length, Is.EqualTo(2));
         }
 
-        // With no explicit LineHeight, the pitch comes from Arial's own hhea metrics
-        // (ascent + descent + lineGap scaled to 10pt), not the bare 10pt font size -- that bare
-        // font size produced text visibly more compressed than native GDI rendering. See issue #491.
+        // With no explicit LineHeight, the pitch comes from Arial's own hhea ascent and descent
+        // (1.117 em, 11.17pt at 10pt) without the font's line gap, as Reporting Services spaces
+        // it. The line gap made it 11.50pt and added up down the page.
         [Test]
-        public async Task NoLineHeight_UsesTheFontsOwnMetrics()
+        public async Task NoLineHeight_UsesTheFontsAscentAndDescent()
         {
             var baselines = await LineBaselines("LineHeight_none", "");
             Assert.That(baselines.Length, Is.EqualTo(3));
-            Assert.That(baselines[0] - baselines[1], Is.EqualTo(11.5).Within(0.2));
+            Assert.That(baselines[0] - baselines[1], Is.EqualTo(11.17).Within(0.05));
         }
     }
 }

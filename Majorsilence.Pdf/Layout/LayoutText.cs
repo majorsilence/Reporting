@@ -103,7 +103,7 @@ namespace Majorsilence.Pdf.Layout
             for (int i = _first; i < end; i++)
             {
                 if (lines[i].Text.Length > 0)
-                    canvas.DrawText(lines[i].Text, drawX, y + style.FontSize + (i - _first) * lh, style);
+                    canvas.DrawText(lines[i].Text, drawX, y + style.FontSize + (i - _first) * lh, lines[i].Style ?? style);
             }
         }
     }

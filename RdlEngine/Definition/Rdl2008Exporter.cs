@@ -437,6 +437,9 @@ namespace Majorsilence.Reporting.Rdl
             paragraphs.AppendChild (paragraph);
 
             textbox.ReplaceChild (paragraphs, value);
+            var htmlValue = Child (textbox, "HtmlValue");
+            if (htmlValue != null)
+                textbox.RemoveChild (htmlValue);
             if (style != null && !style.HasChildNodes)
                 textbox.RemoveChild (style);
         }

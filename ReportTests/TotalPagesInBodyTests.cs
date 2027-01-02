@@ -1,6 +1,7 @@
 #if NET8_0_OR_GREATER
 using Majorsilence.Reporting.Rdl;
 using NUnit.Framework;
+using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using System.Threading.Tasks;
@@ -77,6 +78,37 @@ namespace ReportTests
 
         // A group kept together that moves to the next page is run again there: the box it left
         // behind is gone, and the one on the next page has that page's number and the count.
+        [Test]
+        public async Task ARichTextHeaderOnEveryPage_PrintsPageNOfM()
+        {
+            string rich = "<Paragraphs><Paragraph><TextRuns>" +
+                "<TextRun><Value>=\"Page \" &amp; Globals!PageNumber &amp; \" of \" &amp; Globals!TotalPages</Value><Style><FontFamily>Arial</FontFamily><FontSize>10pt</FontSize></Style></TextRun>" +
+                "<TextRun><Value>!</Value><Style><FontFamily>Arial</FontFamily><FontWeight>Bold</FontWeight></Style></TextRun>" +
+                "</TextRuns></Paragraph></Paragraphs>";
+            string rdl = Rdl("x").Replace("2005/01", "2008/01").Replace(
+                @"<Textbox Name=""Head""><Value>x</Value></Textbox>",
+                $@"<Textbox Name=""Head"">{rich}</Textbox>");
+            RdlEngineConfig.RdlEngineConfigInit();
+            using var report = await new RDLParser(rdl) { SkipDatabaseSchemaValidation = true }.Parse();
+            var table = new DataTable();
+            table.Columns.Add("V", typeof(int));
+            for (int i = 1; i <= 40; i++)
+                table.Rows.Add(i);
+            await report.DataSets["Data"].SetData(table);
+            await report.RunGetData(null);
+            var pages = await report.BuildPages();
+            var heads = new List<string>();
+            foreach (Page p in pages)
+            {
+                var box = p.Cast<PageItem>().OfType<PageTextHtml>().Single();
+                await box.Build(pages.G);
+                heads.Add(string.Concat(box.Cast<PageItem>().OfType<PageText>()
+                    .OrderBy(t => t.X).Select(t => t.Text).Where(t => t.Length > 0)));
+            }
+            Assert.That(heads, Is.EqualTo(Enumerable.Range(1, pages.Count)
+                .Select(n => $"Page {n} of {pages.Count}!").ToArray()));
+        }
+
         [Test]
         public async Task AGroupKeptTogetherThatMoves_PrintsItsNewPage()
         {

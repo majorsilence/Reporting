@@ -68,9 +68,11 @@ namespace Majorsilence.Pdf
             // ── resolve font source ───────────────────────────────────────────
 
             // Explicit file path always wins.
-            FontSource? primarySource = style.FontFilePath != null
-                ? FontSource.FromPath(style.FontFilePath)
-                : _registry?.Resolve(style.FontFamily, style.IsBold, style.IsItalic);
+			FontSource? primarySource = style.StandardOnly
+				? RegisteredFontForStandard(text, style)
+				: style.FontFilePath != null
+					? FontSource.FromPath(style.FontFilePath)
+					: _registry?.Resolve(style.FontFamily, style.IsBold, style.IsItalic);
 
             // Right-to-left and complex-script text in an embedded font is laid out by the
             // bidirectional algorithm and the shaper (see PdfCanvas.ComplexText.cs). The standard
@@ -312,6 +314,7 @@ namespace Majorsilence.Pdf
         {
             if (string.IsNullOrEmpty(text)) return 0;
             style ??= TextStyle.Default;
+            style = ResolveStandardFallbackStyle(text, style);
 
             float lineHeight = style.FontSize * lineSpacing;
             float curY       = y + style.FontSize; // first baseline = top + ascent
@@ -352,6 +355,7 @@ namespace Majorsilence.Pdf
         {
             if (string.IsNullOrEmpty(text)) return 0;
             style ??= TextStyle.Default;
+            style = ResolveStandardFallbackStyle(text, style);
             float lineHeight = style.FontSize * lineSpacing;
             int lines = 0;
             int pos   = 0;
@@ -367,6 +371,7 @@ namespace Majorsilence.Pdf
         // that fits within `maxWidth` points.  Hard '\n' characters always terminate a line.
         private int BreakTextLine(string text, int start, float maxWidth, TextStyle style)
         {
+            style = ResolveStandardFallbackStyle(text, style);
             int   pos       = start;
             int   lastBreak = -1; // position after last whitespace break
             float lineW     = 0f;
@@ -1068,6 +1073,7 @@ namespace Majorsilence.Pdf
             var lines = new List<TextLine>();
             if (string.IsNullOrEmpty(text)) return lines;
             style ??= TextStyle.Default;
+            style = ResolveStandardFallbackStyle(text, style);
             int pos = 0;
             while (pos < text.Length)
             {
@@ -1075,7 +1081,7 @@ namespace Majorsilence.Pdf
                 int drawEnd = end;
                 if (drawEnd > pos && text[drawEnd - 1] == '\n') drawEnd--;
                 string line = text.Substring(pos, drawEnd - pos).TrimEnd(' ');
-                lines.Add(new TextLine(line, pos, end - pos, MeasureTextWidth(line, style)));
+                lines.Add(new TextLine(line, pos, end - pos, MeasureTextWidth(line, style), style));
                 pos = end;
             }
             return lines;
@@ -1106,6 +1112,9 @@ namespace Majorsilence.Pdf
         // fallback substitution: enough to answer whole-line questions like ascent and line gap.
         private TrueTypeFont? ResolvePrimaryFont(TextStyle style)
         {
+            if (style.StandardOnly)
+                return null;
+
             if (style.FontFilePath != null)
                 return _fontCache.GetOrLoad(style.FontFilePath);
 
@@ -1126,6 +1135,19 @@ namespace Majorsilence.Pdf
         {
             if (string.IsNullOrEmpty(text)) return 0;
             style ??= TextStyle.Default;
+
+			if (style.StandardOnly)
+			{
+				var registered = RegisteredFontForStandard(text, style);
+				if (registered != null)
+				{
+					var registeredTtf = _fontCache.GetOrLoad(registered);
+					if (NeedsComplexLayout(text, style))
+						return ComplexWidth(LayoutComplex(text, registeredTtf, registered, style), style);
+					return WidthOf(registeredTtf, text, style, style.AdvanceUnitsPerInch);
+				}
+				return MeasureStandardFontWidth(EscapeWinAnsi(text), style);
+			}
 
             // Explicit TTF file
             if (style.FontFilePath != null)
@@ -1160,10 +1182,15 @@ namespace Majorsilence.Pdf
             return MeasureStandardFontWidth(EscapeWinAnsi(text), style);
         }
 
-        // Width of already-WinAnsi-escaped text using AFM tables.
-        private float MeasureStandardFontWidth(string escapedText, TextStyle style)
-        {
-            var widths = GetStandardFontWidths(style.FontFamily, style.IsBold, style.IsItalic);
+		// Width of already-WinAnsi-escaped text using AFM tables.
+		private float MeasureStandardFontWidth(string escapedText, TextStyle style)
+		{
+			string resolved = ResolveStandardName(style.FontFamily, style.IsBold, style.IsItalic);
+			string baseFamily = resolved.StartsWith("Helvetica", StringComparison.Ordinal) ? "Helvetica"
+				: resolved.StartsWith("Times", StringComparison.Ordinal) ? "Times-Roman"
+				: resolved.StartsWith("Courier", StringComparison.Ordinal) ? "Courier"
+				: resolved;
+			var widths = GetStandardFontWidths(baseFamily, style.IsBold, style.IsItalic);
             if (widths != null)
             {
                 float total = 0f;
@@ -1179,26 +1206,32 @@ namespace Majorsilence.Pdf
 
         // Returns per-character advance widths in 1/1000 em units for the named standard PDF font,
         // or null if the font name is not recognised.
-        private static int[]? GetStandardFontWidths(string family, bool bold, bool italic)
-        {
-            // Helvetica / Helvetica-Bold / Helvetica-Oblique / Helvetica-BoldOblique
-            if (family == "Helvetica" || family == "helvetica")
-                return bold ? HelveticaBoldWidths : HelveticaWidths;
+		private static int[]? GetStandardFontWidths(string family, bool bold, bool italic)
+		{
+			// Helvetica / Helvetica-Bold / Helvetica-Oblique / Helvetica-BoldOblique
+			if (family == "Helvetica" || family == "helvetica")
+				return bold ? HelveticaBoldWidths : HelveticaWidths;
 
-            // Times
-            if (family == "Times-Roman" || family == "Times")
-                return (bold && italic) ? TimesBoldItalicWidths
-                     : bold ? TimesBoldWidths
-                     : italic ? TimesItalicWidths
-                                        : TimesRomanWidths;
+			// Times
+			if (family == "Times-Roman" || family == "Times")
+				return (bold && italic) ? TimesBoldItalicWidths
+				     : bold ? TimesBoldWidths
+				     : italic ? TimesItalicWidths
+				                        : TimesRomanWidths;
 
-            // Courier is monospaced — every glyph is 600
-            if (family == "Courier" || family == "Courier-Bold"
-                || family == "Courier-Oblique" || family == "Courier-BoldOblique")
-                return CourierWidths;
+			// Courier is monospaced — every glyph is 600
+			if (family == "Courier" || family == "Courier-Bold"
+				|| family == "Courier-Oblique" || family == "Courier-BoldOblique")
+				return CourierWidths;
 
-            return null;
-        }
+			if (family == "Symbol")
+				return SymbolWidths;
+
+			if (family == "ZapfDingbats")
+				return ZapfDingbatsWidths;
+
+			return null;
+		}
 
         // AFM widths for WinAnsi positions 0-255 (missing/undefined positions use 278).
         // Source: Adobe Core 14 Fonts AFM files.
@@ -1312,8 +1345,103 @@ namespace Majorsilence.Pdf
             return w;
         }
 
-        private static readonly int[] CourierWidths = BuildCourierWidths();
-        private static int[] BuildCourierWidths()
+		private static readonly int[] CourierWidths = BuildCourierWidths();
+		private static readonly int[] SymbolWidths = BuildSymbolWidths();
+		private static readonly int[] ZapfDingbatsWidths = BuildZapfDingbatsWidths();
+
+		// Adobe Symbol and ZapfDingbats AFM advances, indexed by their built-in encoding slots.
+		private static int[] BuildSymbolWidths()
+		{
+			var w = new int[256];
+			for (int i = 0; i < 256; i++) w[i] = 600;
+			int[] widths = {
+600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600,
+600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600,
+250, 333, 713, 500, 549, 833, 778, 439, 333, 333, 500, 549, 250, 549, 250, 278,
+500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 278, 278, 549, 549, 549, 444,
+549, 722, 667, 722, 612, 611, 763, 603, 722, 333, 631, 722, 686, 889, 722, 722,
+768, 741, 556, 592, 611, 690, 439, 768, 645, 795, 611, 333, 863, 333, 658, 500,
+500, 631, 549, 549, 494, 439, 521, 411, 603, 329, 603, 549, 549, 576, 521, 549,
+549, 521, 549, 603, 439, 576, 713, 686, 493, 686, 494, 480, 200, 480, 549, 600,
+600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600,
+600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600,
+750, 620, 247, 549, 167, 713, 500, 753, 753, 753, 753, 1042, 987, 603, 987, 603,
+400, 549, 411, 549, 549, 713, 494, 460, 549, 549, 549, 549, 1000, 603, 1000, 658,
+823, 686, 795, 987, 768, 768, 823, 768, 768, 713, 713, 713, 713, 713, 713, 713,
+768, 713, 790, 790, 890, 823, 549, 250, 713, 603, 603, 1042, 987, 603, 987, 603,
+494, 329, 790, 790, 786, 713, 384, 384, 384, 384, 384, 384, 494, 494, 494, 494,
+600, 329, 274, 686, 686, 686, 384, 384, 384, 384, 384, 384, 494, 494, 494, 600
+			};
+			Array.Copy(widths, 0, w, 0, widths.Length);
+			return w;
+		}
+
+		private static int[] BuildZapfDingbatsWidths()
+		{
+			var w = new int[256];
+			for (int i = 0; i < 256; i++) w[i] = 700;
+			int[] widths = {
+700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700,
+700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700,
+278, 974, 961, 974, 980, 719, 789, 790, 791, 690, 960, 939, 549, 855, 911, 933,
+911, 945, 974, 755, 846, 762, 761, 571, 677, 763, 760, 759, 754, 494, 552, 537,
+577, 692, 786, 788, 788, 790, 793, 794, 816, 823, 789, 841, 823, 833, 816, 831,
+923, 744, 723, 749, 790, 792, 695, 776, 768, 792, 759, 707, 708, 682, 701, 826,
+815, 789, 789, 707, 687, 696, 689, 786, 787, 713, 791, 785, 791, 873, 761, 762,
+762, 759, 759, 892, 892, 788, 784, 438, 138, 277, 415, 392, 392, 668, 668, 700,
+390, 390, 317, 317, 276, 276, 509, 509, 410, 410, 234, 234, 334, 334, 700, 700,
+700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700, 700,
+700, 732, 544, 544, 910, 667, 760, 760, 776, 595, 694, 626, 788, 788, 788, 788,
+788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788,
+788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788,
+788, 788, 788, 788, 894, 838, 1016, 458, 748, 924, 748, 918, 927, 928, 928, 834,
+873, 828, 924, 924, 917, 930, 931, 463, 883, 836, 836, 867, 867, 696, 696, 874,
+700, 874, 760, 946, 771, 865, 771, 888, 967, 888, 831, 873, 927, 970, 918, 700
+			};
+			Array.Copy(widths, 0, w, 0, widths.Length);
+			return w;
+		}
+
+		// Keep one font selection for measuring a wrapped run and for drawing its lines.
+		private TextStyle ResolveStandardFallbackStyle(string text, TextStyle style)
+		{
+			if (!style.StandardOnly || string.IsNullOrEmpty(text))
+				return style;
+			return RegisteredFontForStandard(text, style) != null
+				? style.WithFamily(style.FontFamily)
+				: style;
+		}
+
+		// A standard Symbol or ZapfDingbats face has no WinAnsi code point for its picture glyphs.
+		// Where a host font registered under the same family name covers the text, keep that font
+		// for the run rather than throwing on the unmappable character.
+		private FontSource? RegisteredFontForStandard(string text, TextStyle style)
+		{
+			if (_registry == null)
+				return null;
+			var src = _registry.Resolve(style.FontFamily, style.IsBold, style.IsItalic);
+			if (src == null)
+				return null;
+			bool unmappable = false;
+			foreach (char c in text)
+				if (c > 0xFF && !Win1252Extras.ContainsKey(c))
+				{
+					unmappable = true;
+					break;
+				}
+			if (!unmappable)
+				return null;
+			try
+			{
+				return CoversText(_fontCache.GetOrLoad(src), text) ? src : null;
+			}
+			catch
+			{
+				return null;
+			}
+		}
+
+		private static int[] BuildCourierWidths()
         {
             var w = new int[256];
             for (int i = 0; i < 256; i++) w[i] = 600; // monospaced

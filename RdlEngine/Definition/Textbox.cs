@@ -20,10 +20,16 @@ namespace Majorsilence.Reporting.Rdl
 	internal class Textbox : ReportItem
 	{
 		Expression _Value;	// (Variant) An expression, the value of which is
+		Expression _HtmlValue;	// rich text converted to html, when the box has one; plain _Value is kept for exports and references
 							// displayed in the text-box.
 							// This can be a constant expression for constant labels.
 		bool _CanGrow;		// Indicates the Textbox size can
 							// increase to accommodate the contents
+		bool _CanGrowSpecified;	// whether the report gave CanGrow
+		bool _OmittedCanGrowOverflow;	// <Custom><OmittedCanGrowOverflow>true</OmittedCanGrowOverflow></Custom>
+							// lets a box that omits CanGrow draw wrapped lines past its height
+		bool _HtmlNoImages;	// the normalizer routed an HTML-marked run here; SSRS HTML has no images
+		bool _HtmlMarkupRun;	// a single HTML-marked run converted to Format=html, whose value is sanitized
 		bool _CanShrink;	// Indicates the Textbox size can
 							// decrease to match the contents
 		string _HideDuplicates;	// Indicates the item should be hidden
@@ -89,8 +95,12 @@ namespace Majorsilence.Reporting.Rdl
 					case "value":
 						_Value = new Expression(r, this, xNodeLoop, ExpressionType.Variant);
 						break;
+					case "htmlvalue":
+						_HtmlValue = new Expression(r, this, xNodeLoop, ExpressionType.Variant);
+						break;
 					case "cangrow":
 						_CanGrow = XmlUtil.Boolean(xNodeLoop.InnerText, OwnerReport.rl);
+						_CanGrowSpecified = true;
 						break;
 					case "canshrink":
 						_CanShrink = XmlUtil.Boolean(xNodeLoop.InnerText, OwnerReport.rl);
@@ -122,7 +132,10 @@ namespace Majorsilence.Reporting.Rdl
 			// before it end. A box that does not ask has that only where its value runs to a second line:
 			// a value of one line is drawn in one piece, at its font's own advances.
 			_PlacedByStretch = OwnerReport.StretchKerningUnits > 0 && IsAsked(Custom, "PlacedByStretch");
+			_OmittedCanGrowOverflow = IsAsked(Custom, "OmittedCanGrowOverflow");
 			_TabStopPoints = TabStopIntervalOf(r, Custom);
+			_HtmlNoImages = IsAsked(Custom, "NoHtmlImages");
+			_HtmlMarkupRun = IsAsked(Custom, "HtmlMarkupRun");
 			ReadLineBreaks(r);
 
 			if (_Value == null)
@@ -244,6 +257,8 @@ namespace Majorsilence.Reporting.Rdl
 			pth.UnkernedCharacters = OwnerReport.UnkernedCharacters;
 			pth.AdvanceUnitsPerInch = OwnerReport.AdvanceUnitsPerInch;
 			pth.StretchKerningUnits = OwnerReport.StretchKerningUnits;
+			pth.NoImageFetch = _HtmlNoImages;
+			pth.AllowOverflow = _OmittedCanGrowOverflow && !_CanGrowSpecified;
 		}
 
 		// Wide enough that a text BreakLines has broken is never broken again.
@@ -254,10 +269,13 @@ namespace Majorsilence.Reporting.Rdl
 		{
             await base.FinalPass().ConfigureAwait(false);
             await _Value.FinalPass().ConfigureAwait(false);
+			if (_HtmlValue != null)
+				await _HtmlValue.FinalPass().ConfigureAwait(false);
             ValueIsConstant = await _Value.IsConstant().ConfigureAwait(false);   // read by DataElementOutput
-			_TotalPagesLater = !InPageHeaderOrFooter() && _Value.Source != null &&
-				(_Value.Source.IndexOf("Globals!TotalPages", StringComparison.OrdinalIgnoreCase) >= 0
-				 || _Value.Source.IndexOf("Globals!OverallTotalPages", StringComparison.OrdinalIgnoreCase) >= 0);
+			string totalPagesSource = (_Value.Source ?? "") + (_HtmlValue?.Source ?? "");
+			_TotalPagesLater = !InPageHeaderOrFooter() &&
+				(totalPagesSource.IndexOf("Globals!TotalPages", StringComparison.OrdinalIgnoreCase) >= 0
+				 || totalPagesSource.IndexOf("Globals!OverallTotalPages", StringComparison.OrdinalIgnoreCase) >= 0);
 
 			if (this.DataElementName == null && this.Name == null)
 			{
@@ -348,9 +366,17 @@ namespace Majorsilence.Reporting.Rdl
             await base.Run(ip, row).ConfigureAwait(false);
 
 			TextboxRuntime tbr = TextboxRuntime.GetTextboxRuntime(rpt, this);
+			if (row == null)
+			{
+				tbr.RunRow = null;
+				tbr.RunValues.Clear();
+			}
 
 			tbr.RunCount++;		// Increment the run count
-			if (!TryRunText(rpt, row, out string t))
+			string t;
+			if (_HtmlValue != null && (ip is RenderHtml || ip is RenderHtmlTable))
+				t = await RunHtmlTextAsync(rpt, row).ConfigureAwait(false);
+			else if (!TryRunText(rpt, row, out t))
 				t = await RunTextAsync(rpt, row).ConfigureAwait(false);
 			bool bDup =	RunTextIsDuplicate(tbr, t, null);
 			if (bDup)
@@ -369,6 +395,11 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			Report r = pgs.Report;
 			TextboxRuntime tbr = TextboxRuntime.GetTextboxRuntime(r, this);
+			if (row == null)
+			{
+				tbr.RunRow = null;
+				tbr.RunValues.Clear();
+			}
 
 			tbr.RunCount++;		// Increment the run count
 
@@ -379,6 +410,8 @@ namespace Majorsilence.Reporting.Rdl
 			string t;
             if (bHidden)
                 t = "";
+            else if (_HtmlValue != null)
+                t = await RunHtmlTextAsync(r, row).ConfigureAwait(false);
             else
             {
                 if (!TryRunText(r, row, out t))
@@ -394,7 +427,7 @@ namespace Majorsilence.Reporting.Rdl
 			}
 			PageText pt;
 			PageTextHtml pth=null;
-			bool html = TryIsHtml(out bool pageIsHtml) ? pageIsHtml : await IsHtml(r, row).ConfigureAwait(false);
+			bool html = _HtmlValue != null || (TryIsHtml(out bool pageIsHtml) ? pageIsHtml : await IsHtml(r, row).ConfigureAwait(false));
 			if (!html && t != null)
 				t = LineBreaksAsLineFeeds(t);
 			string drawn = t;
@@ -418,34 +451,29 @@ namespace Majorsilence.Reporting.Rdl
 				pt.SI.PaddingTop += _LinesDrop;
 				pt.SI.PaddingBottom -= _LinesDrop;
 			}
-			if (this.CanGrow && tbr.RunHeight == 0)	// when textbox is in a DataRegion this will already be called
-			{
-                await RunTextCalcHeight(r, pgs.G, row, pt as PageTextHtml).ConfigureAwait(false);
-			}
-			pt.H = Math.Max(pt.H, tbr.RunHeight);		// reset height
-			if (pt.SI.BackgroundImage != null)
-				pt.SI.BackgroundImage.H = pt.H;		//   and in the background image
-			pt.CanGrow = this.CanGrow;
-			// A box that may not grow keeps its text to its own width. Not a table or matrix
-			// cell: its width is its column's rather than one chosen for the text, and a table
-			// laid out in narrow columns relies on a cell's text running on over the empty cells
-			// beside it - cut to the column, such a cell would print nothing at all.
-			// A box asked not to wrap is cut at its sides wherever it is: it has asked for that.
-			pt.NoWrap = _NoWrap && !this.CanGrow || broken;
-			pt.WrapInset = WrapInsetPoints;
-			if (pth != null)
-				PrepareHtml(pth);
-			pt.ClipSides = !this.CanGrow && (_NoWrap || !this.IsTableOrMatrixCell(r));
 
             // check TextAlign: if General then correct based on data type
             if (pt.SI.TextAlign == TextAlignEnum.General)
             {
                 // The declared/static field type (e.g. from a DataReader schema or <rd:TypeName>) isn't known
                 // for an in-memory DataTable pushed with no declared type, so prefer the actual runtime value's
-                // type. TryEvaluate is already cached from the RunText above, so this costs nothing extra.
+                // type when the value is already available without evaluating the expression again. Rich text
+                // boxes evaluate their RunOnce-wrapped value once here and the html text reuses that cache.
                 TypeCode rtc = this.Value.GetTypeCode();
-                if (!bHidden && TryEvaluate(r, row, out object alignVal) && alignVal != null)
-                    rtc = Type.GetTypeCode(alignVal.GetType());
+                if (!bHidden)
+                {
+                    if (TryEvaluate(r, row, out object alignVal))
+                    {
+                        if (alignVal != null)
+                            rtc = Type.GetTypeCode(alignVal.GetType());
+                    }
+                    else if (_HtmlValue != null)
+                    {
+                        alignVal = await Evaluate(r, row).ConfigureAwait(false);
+                        if (alignVal != null)
+                            rtc = Type.GetTypeCode(alignVal.GetType());
+                    }
+                }
 
                 if (DataType.IsNumeric(rtc) || rtc == TypeCode.DateTime)
                 {
@@ -461,6 +489,26 @@ namespace Majorsilence.Reporting.Rdl
                     }
                 }
             }
+
+			if (this.CanGrow && tbr.RunHeight == 0)	// when textbox is in a DataRegion this will already be called
+			{
+                await RunTextCalcHeight(r, pgs.G, row, pt as PageTextHtml).ConfigureAwait(false);
+			}
+			pt.H = Math.Max(pt.H, tbr.RunHeight);		// reset height
+			if (pt.SI.BackgroundImage != null)
+				pt.SI.BackgroundImage.H = pt.H;		//   and in the background image
+			pt.CanGrow = this.CanGrow;
+			pt.AllowOverflow = _OmittedCanGrowOverflow && !_CanGrowSpecified;
+			// A box that may not grow keeps its text to its own width. Not a table or matrix
+			// cell: its width is its column's rather than one chosen for the text, and a table
+			// laid out in narrow columns relies on a cell's text running on over the empty cells
+			// beside it - cut to the column, such a cell would print nothing at all.
+			// A box asked not to wrap is cut at its sides wherever it is: it has asked for that.
+			pt.NoWrap = _NoWrap && !this.CanGrow || broken;
+			pt.WrapInset = WrapInsetPoints;
+			if (pth != null)
+				PrepareHtml(pth);
+			pt.ClipSides = !this.CanGrow && (_NoWrap || !this.IsTableOrMatrixCell(r));
 
             if (_ToggleTargets != null && !bHidden)
                 await SetPageToggle(r, pt, row).ConfigureAwait(false);
@@ -496,7 +544,7 @@ namespace Majorsilence.Reporting.Rdl
                 {
                     p.AddObject(pt);
                     SubreportRun run = SubreportRun.Of(OwnerReport, pgs.PageRun);
-                    if (!bDup && !html && OwnerReport.ReadsPageGlobals(_Value))
+                    if (!bDup && (OwnerReport.ReadsPageGlobals(_Value) || _HtmlValue != null && OwnerReport.ReadsPageGlobals(_HtmlValue)))
                         pgs.AddTotalPagesText(this, pt, row, run);
                     if (HiddenByPageLater)
                         pgs.AddHiddenByPage(this, pt, row);
@@ -902,7 +950,9 @@ namespace Majorsilence.Reporting.Rdl
 				return false;
 			if (!TryIsHtml(out bool isHtml))
 				return false;
-			return !(isHtml && t != null && t.Contains("<expr>"));   // dynamic expressions take the async path
+			if (_HtmlMarkupRun && t != null)
+				t = FunctionHtmlEncode.Sanitize(t);
+			return _HtmlMarkupRun || !(isHtml && t != null && t.Contains("<expr>"));   // dynamic expressions take the async path
 		}
 
 		internal async Task<string> RunTextAsync(Report rpt, Row row)
@@ -917,7 +967,7 @@ namespace Majorsilence.Reporting.Rdl
                 } 
             }   
 			string t = await Style.GetFormatedString(rpt, Style, row, o, _Value.GetTypeCode()).ConfigureAwait(false);
-            if (await IsHtml(rpt, row).ConfigureAwait(false) && t != null && t.Contains("<expr>"))
+            if (!_HtmlMarkupRun && await IsHtml(rpt, row).ConfigureAwait(false) && t != null && t.Contains("<expr>"))
             {
                 string[] parts = HTMLEXPR.Split(t);
                 StringBuilder sb = new StringBuilder(t.Length);
@@ -934,7 +984,17 @@ namespace Majorsilence.Reporting.Rdl
                 }
                 t = sb.ToString();
             }
+			if (t != null && _HtmlMarkupRun && await IsHtml(rpt, row).ConfigureAwait(false))
+				t = FunctionHtmlEncode.Sanitize(t);
 			return t;
+		}
+
+		internal async Task<string> RunHtmlTextAsync(Report rpt, Row row)
+		{
+			if (_HtmlValue == null)
+				return await RunTextAsync(rpt, row).ConfigureAwait(false);
+			string t = await _HtmlValue.EvaluateString(rpt, row).ConfigureAwait(false);
+			return t ?? string.Empty;
 		}
 
 		internal ValueTask<float> RunTextCalcHeight(Report rpt, Graphics g, Row row)
@@ -951,7 +1011,9 @@ namespace Majorsilence.Reporting.Rdl
 			if (!HiddenByPageLater && await IsHidden(rpt, row).ConfigureAwait(false))
 				return 0;
 
-			object o = TryEvaluate(rpt, row, out object value) ? value : await Evaluate(rpt, row).ConfigureAwait(false);
+			object o = _HtmlValue == null
+				? (TryEvaluate(rpt, row, out object value) ? value : await Evaluate(rpt, row).ConfigureAwait(false))
+				: null;
 
 			TypeCode tc = _Value.GetTypeCode();
 			float wrapPoints = this.WidthPoints(rpt) - WrapInsetPoints;	// the width between the paddings the text breaks in
@@ -964,31 +1026,36 @@ namespace Majorsilence.Reporting.Rdl
 					wrapPoints -= setup.PadLeft + setup.PadRight;
 				else
 					wrapPoints -= await Style.EvalPaddingLeft(rpt, row).ConfigureAwait(false) + await Style.EvalPaddingRight(rpt, row).ConfigureAwait(false);
+			}
 
-				if (TryIsHtml(out bool isHtml) ? isHtml : await IsHtml(rpt, row).ConfigureAwait(false))
+			if (_HtmlValue != null || (TryIsHtml(out bool isHtml) ? isHtml : await IsHtml(rpt, row).ConfigureAwait(false)))
+			{
+				if (pth == null)
 				{
-					if (pth == null)
-					{
-						pth = new PageTextHtml(o==null? "": o.ToString());
-						await SetPagePositionAndStyle(rpt, pth, row).ConfigureAwait(false);
-					}
-					PrepareHtml(pth);
-					await pth.Build(g).ConfigureAwait(false);
-					// In whole pixels rounded up, as plain text's height is (Style.WrappedHeight); cut
-					// down, nine lines 12pt apart came out 107.25pt high, short of the last line.
-					height = RSize.PointsFromPixels(g, (int) Math.Ceiling(pth.TotalHeight * g.DpiX / 72f - 0.01f));
+					string htmlText = _HtmlValue != null
+						? await RunHtmlTextAsync(rpt, row).ConfigureAwait(false)
+						: (o == null ? "" : o.ToString());
+					if (_HtmlValue == null && _HtmlMarkupRun)
+						htmlText = FunctionHtmlEncode.Sanitize(htmlText);
+					pth = new PageTextHtml(htmlText);
+					await SetPagePositionAndStyle(rpt, pth, row).ConfigureAwait(false);
 				}
-				else
+				PrepareHtml(pth);
+				await pth.Build(g).ConfigureAwait(false);
+				// To the point, as plain text's height is (Style.WrappedHeight): in whole pixels
+				// rounded up, nine lines 12pt apart came out 107.25pt high, short of the last line.
+				height = pth.TotalHeight;
+			}
+			else if (this.Style != null)
+			{
+				o = AsLineFeeds(o);
+				if (o is string text && BreakLines(ref text))
 				{
-					o = AsLineFeeds(o);
-					if (o is string text && BreakLines(ref text))
-					{
-						o = text;
-						wrapPoints = UnwrappedPoints;
-					}
-					if (!Style.TryMeasureHeight(rpt, g, o, tc, wrapPoints, out height))
-						height = await Style.MeasureHeight(rpt, g, o, tc, row, wrapPoints).ConfigureAwait(false);
+					o = text;
+					wrapPoints = UnwrappedPoints;
 				}
+				if (!Style.TryMeasureHeight(rpt, g, o, tc, wrapPoints, out height))
+					height = await Style.MeasureHeight(rpt, g, o, tc, row, wrapPoints).ConfigureAwait(false);
 			}
 			else	// call the class static method
 				height = await Style.MeasureHeightDefaults(rpt, g, AsLineFeeds(o), tc, row, wrapPoints).ConfigureAwait(false);
@@ -1086,6 +1153,8 @@ namespace Majorsilence.Reporting.Rdl
 			get { return  _HideDuplicates; }
 			set {  _HideDuplicates = value; }
 		}
+
+		internal bool HasRichHtmlValue => _HtmlValue != null;
 
 		// Whether the Format says html, when the Format is absent or a constant.
 		internal bool TryIsHtml(out bool isHtml)
@@ -1272,8 +1341,10 @@ namespace Majorsilence.Reporting.Rdl
 		internal string PreviousText=null;	// previous text displayed
 		internal Page PreviousPage=null;	//  page previous text was shown on
 		internal object LastObject=null;	// last object calculated
-		internal Row LastRow=null;			// the row LastValue is the textbox's value for
-		internal object LastValue=null;
+			internal Row LastRow=null;			// the row LastValue is the textbox's value for
+			internal object LastValue=null;
+			internal Row RunRow=null;			// the row RunValues belongs to
+			internal Dictionary<int, object> RunValues = new Dictionary<int, object>();
 		internal StyleInfo GeneralStyle=null;	// a numeric cell's style with TextAlign General ...
 		internal StyleInfo RightStyle=null;		//   and its right aligned copy, reused while the style is the same instance
 

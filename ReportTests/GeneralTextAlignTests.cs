@@ -115,6 +115,58 @@ namespace ReportTests
             Assert.That(amountItems[1].SI.TextAlign, Is.EqualTo(TextAlignEnum.Left),
                 "a textbox with an explicit TextAlign must keep it, even on a numeric field");
         }
+
+        [Test]
+        public async Task AggregateOnUntypedField_WithNoRow_StaysGeneralAligned()
+        {
+            const string rdl = @"<?xml version=""1.0"" encoding=""UTF-8""?>
+<Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
+  <Width>6in</Width><PageWidth>8.5in</PageWidth><PageHeight>11in</PageHeight>
+  <DataSources><DataSource Name=""DS1""><ConnectionProperties><DataProvider>xxx</DataProvider><ConnectString>none</ConnectString></ConnectionProperties></DataSource></DataSources>
+  <DataSets><DataSet Name=""Data""><Query><DataSourceName>""DS1""</DataSourceName><CommandText></CommandText></Query>
+    <Fields><Field Name=""Amount""><DataField>Amount</DataField></Field></Fields>
+  </DataSet></DataSets>
+  <Body><Height>1in</Height><ReportItems>
+    <Textbox Name=""AmountBox""><Top>0in</Top><Left>0in</Left><Width>2in</Width><Height>0.2in</Height><Value>=First(Fields!Amount.Value, ""Data"")</Value></Textbox>
+  </ReportItems></Body>
+</Report>";
+            using var report = await new RDLParser(rdl).Parse();
+            var dt = new DataTable();
+            dt.Columns.Add("Amount", typeof(int));
+            dt.Rows.Add(1234567);
+            await report.DataSets["Data"].SetData(dt);
+            await report.RunGetData();
+            Pages pages = await report.BuildPages();
+            var item = pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageText>().Single();
+
+            Assert.That(item.Text, Is.EqualTo("1234567"));
+            Assert.That(item.SI.TextAlign, Is.EqualTo(TextAlignEnum.General));
+        }
+
+        [Test]
+        public async Task UntypedCodeFunction_WithNoRow_IsEvaluatedOnceAndStaysGeneralAligned()
+        {
+            const string code = "Function NextValue() As Integer\r\n    Return 1\r\nEnd Function";
+            int calls = 0;
+            RdlEngineConfig.RegisterPrecompiledCode(RdlCodeHash.Compute(code),
+                _ => new RdlCodeFunctions().Add("NextValue", args => ++calls));
+            string rdl = $@"<?xml version=""1.0"" encoding=""UTF-8""?>
+<Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition"">
+  <Width>6in</Width><PageWidth>8.5in</PageWidth><PageHeight>11in</PageHeight>
+  <Code>{System.Security.SecurityElement.Escape(code)}</Code>
+  <Body><Height>1in</Height><ReportItems>
+    <Textbox Name=""CodeBox""><Top>0in</Top><Left>0in</Left><Width>2in</Width><Height>0.2in</Height><Value>=Code.NextValue()</Value></Textbox>
+  </ReportItems></Body>
+</Report>";
+            using var report = await new RDLParser(rdl).Parse();
+            await report.RunGetData();
+            Pages pages = await report.BuildPages();
+            var item = pages.Cast<Page>().SelectMany(p => p.Cast<PageItem>()).OfType<PageText>().Single();
+
+            Assert.That(item.Text, Is.EqualTo("1"));
+            Assert.That(calls, Is.EqualTo(1), "the value is evaluated once, not again for alignment");
+            Assert.That(item.SI.TextAlign, Is.EqualTo(TextAlignEnum.General), "the static type still decides alignment");
+        }
     }
 }
 #endif

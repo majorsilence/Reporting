@@ -350,6 +350,32 @@ namespace Majorsilence.Reporting.Rdl
 		/// <returns></returns>
 		static public FontWeightEnum GetFontWeight(string v, FontWeightEnum def)
 		{
+			if (v != null)
+			{
+				switch (v.Trim().ToLowerInvariant())
+				{
+					case "thin": return FontWeightEnum.W100;
+					case "extralight":
+					case "ultralight": return FontWeightEnum.W200;
+					case "light": return FontWeightEnum.W300;
+					case "medium": return FontWeightEnum.W500;
+					case "semibold":
+					case "demibold": return FontWeightEnum.W600;
+					case "extrabold":
+					case "ultrabold": return FontWeightEnum.W800;
+					case "heavy":
+					case "black": return FontWeightEnum.W900;
+				}
+
+				string trimmed = v.Trim();
+				if (trimmed.Length == 3 && trimmed.EndsWith("00"))
+				{
+					FontWeightEnum numeric;
+					if (Enum.TryParse("W" + trimmed, out numeric))
+						return numeric;
+				}
+			}
+
 			FontWeightEnum fw;
 
             try

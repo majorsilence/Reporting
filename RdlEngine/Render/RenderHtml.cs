@@ -307,6 +307,8 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			if (a == null)
 				return t;
+			if (tooltip != null)
+				tooltip = System.Net.WebUtility.HtmlEncode(tooltip);
 			
 			string result = t;
 			if (a.Hyperlink != null)
@@ -924,7 +926,7 @@ namespace Majorsilence.Reporting.Rdl
 
 		public async Task Textbox(Textbox tb, string t, Row row)
 		{
-            if (await tb.IsHtml(r, row).ConfigureAwait(false))		// we leave the text as is (except to handle unicode) when request is to treat as html
+            if (tb.HasRichHtmlValue || await tb.IsHtml(r, row).ConfigureAwait(false))		// we leave the text as is (except to handle unicode) when request is to treat as html
             {                               //   this can screw up the generated HTML if not properly formed HTML
                 t = XmlUtil.HtmlAnsi(t);
             }
@@ -933,13 +935,13 @@ namespace Majorsilence.Reporting.Rdl
 				// make all the characters browser readable
 				t = XmlUtil.XmlAnsi(t);
 				t = t.Replace("\r\n", "<br/>").Replace("\r", "<br/>").Replace("\n", "<br/>");
-
-				// handle any specified bookmark
-				t = Bookmark(await tb.BookmarkValue(r, row).ConfigureAwait(false), t);
-
-				// handle any specified actions
-				t = await Action(tb.Action, row, t, await tb.ToolTipValue(r, row).ConfigureAwait(false)).ConfigureAwait(false);
 			}
+
+			// handle any specified bookmark
+			t = Bookmark(await tb.BookmarkValue(r, row).ConfigureAwait(false), t);
+
+			// handle any specified actions
+			t = await Action(tb.Action, row, t, await tb.ToolTipValue(r, row).ConfigureAwait(false)).ConfigureAwait(false);
 			// an interactive sort header: its text, then the sort link (not inside an action's link)
 			string sortLink = UserSortLink(tb);
 			if (sortLink != null)

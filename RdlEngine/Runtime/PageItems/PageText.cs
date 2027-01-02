@@ -48,7 +48,7 @@ namespace Majorsilence.Reporting.Rdl
 			set { _ClipSides = value; }
 		}
 
-		internal bool NoWrap
+		public bool NoWrap
 		{
 			get { return _NoWrap; }
 			set { _NoWrap = value; }
@@ -56,13 +56,17 @@ namespace Majorsilence.Reporting.Rdl
 
 		// How much narrower than the box, on the right, its lines break; they are still drawn
 		// and aligned against the box's full width (Textbox.WrapInsetPoints).
-		internal float WrapInset { get; set; }
+		public float WrapInset { get; set; }
 
 		public bool CanGrow
 		{
 			get { return bGrow; }
 			set { bGrow = value; }
 		}
+
+		// A box whose CanGrow was left out wraps and draws every line (as the Windows
+		// renderer does), without growing the row it sits in. Explicit CanGrow=false clips.
+		public bool AllowOverflow { get; set; }
 		#region ICloneable Members
 
 		new public object Clone()

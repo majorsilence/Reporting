@@ -13,7 +13,8 @@ namespace ReportTests
     /// <summary>
     /// A growing textbox with a LineHeight is as tall as its lines at that height, to the point. Taken up to a
     /// whole pixel, four lines of 9.25pt came out 37.5pt, and each row of a list of such boxes sat half a point
-    /// lower than the one before. Without a LineHeight the height is in whole pixels, as it was.
+    /// lower than the one before. Without a LineHeight the height is the font's ascent and descent per line,
+    /// also to the point.
     /// </summary>
     [TestFixture]
     public class GrownHeightToThePointTests
@@ -57,12 +58,11 @@ namespace ReportTests
             Assert.That(await FourLines("<LineHeight>9.25pt</LineHeight>"), Is.EqualTo(37f).Within(0.1f));
         }
 
+        // Arial's hhea ascent and descent are 2288/2048 em, with no line gap: 7.82pt a line at 7pt.
         [Test]
-        public async Task WithoutOne_TheHeightIsInWholePixels()
+        public async Task WithoutOne_TheHeightIsTheFontsAscentAndDescent()
         {
-            float pixels = await FourLines("") * 96f / 72f;
-
-            Assert.That(pixels, Is.EqualTo(Math.Round(pixels)).Within(0.01));
+            Assert.That(await FourLines(""), Is.EqualTo(4f * 7f * 2288f / 2048f).Within(0.05));
         }
     }
 }
