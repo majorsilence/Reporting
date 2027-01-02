@@ -176,31 +176,94 @@ namespace Majorsilence.Reporting.Rdl
 		private async Task RunPageContents(Pages pgs, Row row)
 		{
 			Report r = pgs.Report;
+			if (await IsHidden(r, row).ConfigureAwait(false))
+			{
+				SetPagePositionBegin(pgs);
+				SetPagePositionEndHidden(pgs, RelativeY(r));
+				RemoveValue(r);
+				return;
+			}
+
+            if (!(KeepTogether && Parent?.Parent is Body))
+            {
+                await RunPageOnce(pgs, row).ConfigureAwait(false);
+                return;
+            }
+
+            // KeepTogether: the List's height is known only once it has run. Run it; if it ran
+            // past the bottom of a page that holds something above it, take it off and run it
+            // from the top of the next page. A List taller than a page stays where it was.
+			SetPagePositionBegin(pgs);
+			PagePlace place = MarkPlace(pgs);
+			bool lastPage = place.Page == pgs.LastPage;
+			var first = await RunPageOnce(pgs, row).ConfigureAwait(false);
+			if (!first.Overflowed || first.StartedEmpty)
+				return;
+
+			// Only pages this list started can be taken back.
+			if (pgs.LastPage != place.Page && !(lastPage && OwnerReport.Body.Columns <= 1))
+				return;
+
+			Pages.LayoutSnapshot firstLayout = pgs.SnapshotLayout();
+			ReturnToPlace(pgs, place);
+			StartNextPageAtTop(pgs);
+			SetPlacedAtPageTop(r, true);
+			bool overflowedAtTop;
+			try
+			{
+				overflowedAtTop = (await RunPageOnce(pgs, row).ConfigureAwait(false)).Overflowed;
+			}
+			finally
+			{
+				SetPlacedAtPageTop(r, false);
+			}
+			// Taller than a page: the first layout (in its old place) is put back rather
+			// than laying the list out a third time.
+			if (overflowedAtTop)
+				pgs.RestoreLayout(firstLayout);
+		}
+
+		private async Task<(bool Overflowed, bool StartedEmpty)> RunPageOnce(Pages pgs, Row row)
+		{
+            bool overflowed = false;
+            bool startedEmpty = false;
+			Report r = pgs.Report;
 			WorkClass wc = GetValue(r);
 			wc.Data = await GetFilteredData(r, row).ConfigureAwait(false);
 
 			if (await IsHidden(r, row).ConfigureAwait(false))
 			{
 				RemoveValue(r);
-				return;
+				return (false, false);
 			}
 
-			SetPagePositionBegin(pgs);
+			if (!IsPlacedAtPageTop(r))
+				SetPagePositionBegin(pgs);
 
-			if (!await AnyRowsPage(pgs, wc.Data).ConfigureAwait(false))		// if no rows return
-				return;						//   nothing left to do
+			(bool hasRows, bool printedNoRows) = await AnyRowsPageResult(pgs, wc.Data).ConfigureAwait(false);
+			if (!hasRows)		// if no rows return
+			{
+				if (!printedNoRows)
+					SetPagePositionEndHidden(pgs, RelativeY(r));
+				RemoveValue(r);
+				return (false, false);						//   nothing left to do
+			}
 
 			await RunPageRegionBegin(pgs).ConfigureAwait(false);
+            Page startPage = pgs.CurrentPage;
+            startedEmpty = startPage.IsEmpty();
 
             await RunSetGrouping(pgs.Report, wc).ConfigureAwait(false);
 
-            await RunPageGroups(pgs, wc, wc.Groups).ConfigureAwait(false);
+            overflowed = await RunPageGroups(pgs, wc, wc.Groups).ConfigureAwait(false);
+            if (pgs.CurrentPage == startPage && startPage.YOffset > pgs.BottomOfPage + 0.5f)
+                overflowed = true;
 
 			await RunPageRegionEnd(pgs).ConfigureAwait(false);
 			SetPagePositionEnd(pgs, pgs.CurrentPage.YOffset);
 			RemoveValue(r);
 
-			return;
+			return (overflowed, startedEmpty);
 		}
 
 		private async Task RunSetGrouping(Report rpt, WorkClass wc)
@@ -392,8 +455,9 @@ namespace Majorsilence.Reporting.Rdl
 			}
 		}
 
-		private async Task RunPageGroups(Pages pgs, WorkClass wc, List<GroupEntry> groupEntries)
+		private async Task<bool> RunPageGroups(Pages pgs, WorkClass wc, List<GroupEntry> groupEntries)
 		{
+            bool overflowed = false;
 			Report rpt = pgs.Report;
 			Page p = pgs.CurrentPage;
 			float pagebottom = OwnerReport.BottomOfPage;
@@ -404,8 +468,10 @@ namespace Majorsilence.Reporting.Rdl
 			float height;	
 			Row row;
 
-			foreach (GroupEntry ge in groupEntries)
+			for (int gi = 0; gi < groupEntries.Count; gi++)
 			{
+				GroupEntry ge = groupEntries[gi];
+				bool last = gi == groupEntries.Count - 1;
 				// set the group entry value
 				int index;
 				if (ge.Group != null)	// groups?
@@ -427,7 +493,10 @@ namespace Majorsilence.Reporting.Rdl
 						height = await HeightOfList(rpt, pgs.G, row).ConfigureAwait(false);
                         
                         if (p.YOffset + height > pagebottom && !p.IsEmpty())		// need another page for this row?
+                        {
+                            overflowed = true;
                             p = RunPageNew(pgs, p);					// yes; if at end this page is empty
+                        }
 
                         float saveYoffset = p.YOffset;              // this can be affected by other page items
                         PageRectangle border = null;
@@ -440,6 +509,8 @@ namespace Majorsilence.Reporting.Rdl
                         int firstItem = p.Count;
                         if (_ReportItems != null)
                             await _ReportItems.RunPage(pgs, row, listoffset).ConfigureAwait(false);
+                        if (p != pgs.CurrentPage)
+                            overflowed = true;
 
                         if (p == pgs.CurrentPage)       // did subitems force new page?
                         {   // no use the height of the list
@@ -469,7 +540,10 @@ namespace Majorsilence.Reporting.Rdl
 					height = await HeightOfList(rpt, pgs.G, row).ConfigureAwait(false);
                     
                     if (p.YOffset + height > pagebottom && !p.IsEmpty())		// need another page for this row?
+                    {
+                        overflowed = true;
                         p = RunPageNew(pgs, p);					// yes; if at end this page is empty
+                    }
                     float saveYoffset = p.YOffset;              // this can be affected by other page items
 
                     int firstItem = p.Count;
@@ -485,6 +559,8 @@ namespace Majorsilence.Reporting.Rdl
                             rpt.EndDocumentMapScope(documentMap);
                         }
                     }
+                    if (p != pgs.CurrentPage)
+                        overflowed = true;
 
 
                     if (p == pgs.CurrentPage)       // did subitems force new page?
@@ -501,14 +577,20 @@ namespace Majorsilence.Reporting.Rdl
                         }
                     }
 					
-                    if (ge.Group.PageBreakAtEnd ||					// need another page for next group?
-						p.YOffset + height > pagebottom)
+					bool between = ge.Group.PageBreak?.Between == true;
+					if ((ge.Group.PageBreakAtEnd && !p.IsEmpty() && (!between || !last)) ||
+							(!last && p.YOffset + height > pagebottom))
 					{
+                        bool doesNotFit = p.YOffset + height > pagebottom;
+                        Page before = p;
 						p = RunPageNew(pgs, p);						// yes; if at end empty page will be cleaned up later
+                        if (doesNotFit && !ge.Group.PageBreakAtEnd && p != before)
+                            overflowed = true;
 					}
 				}
                 RemoveWC(rpt);
 			}
+            return overflowed;
 		}
 
         internal override void RemoveWC(Report rpt)
@@ -593,7 +675,9 @@ namespace Majorsilence.Reporting.Rdl
 		// instance was still closed off at its designed height: the next instance was drawn over the
 		// rows that did not fit (a department list whose employees subreport ran into the next
 		// department). The instance grows by however far the items it just placed reach below their
-		// designed bottom, so the space designed under them is kept.
+		// designed bottom, so the space designed under them is kept. When the report consumes container
+		// whitespace, that growth uses the blank space below the items first and the instance keeps its
+		// designed height until they pass it.
 		private float GrownHeight(Page p, int firstItem, float top, float height)
 		{
 			if (_ReportItems == null || firstItem >= p.Count)
@@ -607,7 +691,9 @@ namespace Majorsilence.Reporting.Rdl
 			for (int i = firstItem; i < p.Count; i++)
 				actualBottom = Math.Max(actualBottom, BottomOf(p[i]));
 
-			float spaceBelow = Math.Max(0, this.HeightOrOwnerHeight - designedBottom);
+			float spaceBelow = OwnerReport.ConsumeContainerWhitespace
+				? 0
+				: Math.Max(0, this.HeightOrOwnerHeight - designedBottom);
 			return Math.Max(height, actualBottom - top + spaceBelow);
 		}
 

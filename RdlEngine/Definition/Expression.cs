@@ -396,7 +396,15 @@ namespace Majorsilence.Reporting.Rdl
 				{
 					Rows rows = rpt.GetPageExpressionRows(UniqueName);
 					if (rows != null && rows.Data != null && rows.Data.Count > 0)
+					{
 						row = rows.Data[0];
+						foreach (Row candidate in rows.Data)
+							if (candidate != null)
+							{
+								row = candidate;
+								break;
+							}
+					}
 				}
 
 				return await _Expr.Evaluate(rpt, row).ConfigureAwait(false);

@@ -177,6 +177,13 @@ namespace Majorsilence.Reporting.Rdl
 			return _CurrentPage.GetPageExpressionRows(exprname);
 		}
 
+		internal Rows GetPageExpressionRows(string exprname, Textbox item)
+		{
+			if (_CurrentPage == null)
+				return null;
+			return _CurrentPage.GetPageExpressionRows(exprname, item);
+		}
+
         public async Task<bool> RunGetData()
         {
             return await RunGetData(null).ConfigureAwait(false);
@@ -557,6 +564,7 @@ namespace Majorsilence.Reporting.Rdl
                     await _Report.PageHeader.RunPage(pgs).ConfigureAwait(false);
 				if (_Report.PageFooter != null)
                     await _Report.PageFooter.RunPage(pgs).ConfigureAwait(false);
+				_CurrentPage = null;
 				// clear out any runtime clutter
 				foreach (Page pg in pgs)
 					pg.ResetPageExpressions();
@@ -962,6 +970,14 @@ namespace Majorsilence.Reporting.Rdl
 			_Cache = new RCache();
 			old.TransferRunDataTo(_Cache);
 		}
+
+		internal List<(int Id, ReportItem.WorkClass WorkClass, Page Page, float Bottom)> SnapshotItemPlacements()
+			=> _Cache.SnapshotPlacements();
+
+		internal void RestoreItemPlacements(List<(int Id, ReportItem.WorkClass WorkClass, Page Page, float Bottom)> placements)
+			=> _Cache.RestorePlacements(placements);
+
+		internal void ResetTextboxValues() => _Cache?.ResetTextboxValues();
 	}
 
     internal class RCache
@@ -984,11 +1000,37 @@ namespace Majorsilence.Reporting.Rdl
             _RunCache.AddOrUpdate(key, o, (k, v) => o);
         }
 
-        internal object Get(ReportLink rl, string name)
-        {
-            _RunCache.TryGetValue(GetKey(rl, name), out var value);
-            return value;
-        }
+		internal object Get(ReportLink rl, string name)
+		{
+			_RunCache.TryGetValue(GetKey(rl, name), out var value);
+			return value;
+		}
+
+		internal List<(int Id, ReportItem.WorkClass WorkClass, Page Page, float Bottom)> SnapshotPlacements()
+		{
+			var placements = new List<(int, ReportItem.WorkClass, Page, float)>();
+			foreach (var entry in _RunCache)
+				if (entry.Key.Name == "riwc" && entry.Value is ReportItem.WorkClass wc)
+					placements.Add((entry.Key.Id, wc, wc.CurrentPage, wc.BottomPosition));
+			return placements;
+		}
+
+		internal void RestorePlacements(List<(int Id, ReportItem.WorkClass WorkClass, Page Page, float Bottom)> placements)
+		{
+			if (placements == null)
+				return;
+			foreach (var (id, wc, page, bottom) in placements)
+			{
+				RCacheKey key = GetKey(id, "riwc");
+				ReportItem.WorkClass target = wc;
+				if (_RunCache.TryGetValue(key, out object current) && current is ReportItem.WorkClass currentWc)
+					target = currentWc;
+				else
+					_RunCache[key] = wc;
+				target.CurrentPage = page;
+				target.BottomPosition = bottom;
+			}
+		}
 
         internal void Remove(ReportLink rl, string name)
         {
@@ -1078,11 +1120,14 @@ namespace Majorsilence.Reporting.Rdl
             readonly int _id;
             readonly string _name;
 
-            internal RCacheKey(int id, string name)
-            {
-                _id = id;
-                _name = name;
-            }
+			internal RCacheKey(int id, string name)
+			{
+				_id = id;
+				_name = name;
+			}
+
+			internal string Name => _name;
+			internal int Id => _id;
 
             internal bool IsParameterValue =>
                 _name == ReportParameter.RuntimeValueKey || _name == ReportParameter.RuntimeValuesKey;
@@ -1095,14 +1140,28 @@ namespace Majorsilence.Reporting.Rdl
         // What one render leaves for the next after a single RunGetData: the rows fetched, and
         // the report parameters' values, which every render reads again, and passes to each
         // subreport as it runs it. Without them every render after the first saw none.
-        internal void TransferRunDataTo(RCache target)
-        {
-            foreach (var kvp in _RunCache)
-            {
-                if (kvp.Value is Rows || kvp.Key.IsParameterValue)
-                    target._RunCache.TryAdd(kvp.Key, kvp.Value);
-            }
-        }
+		internal void TransferRunDataTo(RCache target)
+		{
+			foreach (var kvp in _RunCache)
+			{
+				if (kvp.Value is Rows || kvp.Key.IsParameterValue)
+					target._RunCache.TryAdd(kvp.Key, kvp.Value);
+			}
+		}
+
+		internal void ResetTextboxValues()
+		{
+			foreach (var kvp in _RunCache)
+			{
+				if (kvp.Value is TextboxRuntime tbr)
+				{
+					tbr.LastRow = null;
+					tbr.LastValue = null;
+					tbr.LastObject = null;
+					tbr.RunHeight = 0;
+				}
+			}
+		}
     }
 
 	// holder objects for value types

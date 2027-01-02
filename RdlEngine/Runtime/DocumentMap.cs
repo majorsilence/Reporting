@@ -123,5 +123,17 @@ namespace Majorsilence.Reporting.Rdl
 			_pendingDocumentMap = null;
 			_documentMapDepth = 0;
 		}
+
+		internal (int Depth, List<DocumentMapLabel> Pending) SnapshotDocumentMap()
+		{
+			return (_documentMapDepth,
+				_pendingDocumentMap == null ? null : new List<DocumentMapLabel>(_pendingDocumentMap));
+		}
+
+		internal void RestoreDocumentMap(int depth, List<DocumentMapLabel> pending)
+		{
+			_documentMapDepth = depth;
+			_pendingDocumentMap = pending == null ? null : new List<DocumentMapLabel>(pending);
+		}
 	}
 }

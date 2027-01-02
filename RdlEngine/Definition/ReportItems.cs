@@ -1,4 +1,4 @@
-
+﻿
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -158,16 +158,67 @@ namespace Majorsilence.Reporting.Rdl
 			DrawingContainer around = BeginContents(pgs);
 			try
 			{
+				// Inside a container (rectangle, list cell or table cell), every item with nothing above
+				// it starts at the container's own top, beside any taller item to its left. When all are
+				// run, the page is left at the furthest bottom any of them reached.
+				bool container = Parent is Rectangle || Parent is List || Parent is TableCell;
+				if (!container)
+				{
+					foreach (ReportItem ri in _Items)
+					{
+						await ri.RunPage(pgs, row).ConfigureAwait(false);
+					}
+					return;
+				}
+
+				Page startPage = pgs.CurrentPage;
+				float startOffset = startPage.YOffset;
+				Page furthestPage = null;
+				float furthestBottom = float.MinValue;
 				foreach (ReportItem ri in _Items)
 				{
+					if (ri.YParents == null)
+					{
+						pgs.CurrentPage = startPage;
+						startPage.YOffset = startOffset;
+					}
+					int pageCountBefore = pgs.Count;
+					int[] emptyBefore = new int[pageCountBefore];
+					bool[] hadContentBefore = new bool[pageCountBefore];
+					for (int i = 0; i < pageCountBefore; i++)
+					{
+						emptyBefore[i] = pgs[i].EmptyItems;
+						hadContentBefore[i] = !pgs[i].IsEmpty();
+					}
 					await ri.RunPage(pgs, row).ConfigureAwait(false);
+					for (int i = 0; i < pageCountBefore && i < pgs.Count; i++)
+						if (hadContentBefore[i])
+							pgs[i].EmptyItems = Math.Min(pgs[i].EmptyItems, emptyBefore[i]);
+
+					if (!ri.TryGetPagePlacement(pgs.Report, out Page itemPage, out float itemBottom))
+					{
+						itemPage = pgs.CurrentPage;
+						itemBottom = itemPage.YOffset;
+					}
+					if (furthestPage == null || itemPage.PageNumber > furthestPage.PageNumber
+						|| (itemPage.PageNumber == furthestPage.PageNumber && itemBottom > furthestBottom))
+					{
+						furthestPage = itemPage;
+						furthestBottom = itemBottom;
+					}
 				}
+
+				if (furthestPage != null)
+				{
+					pgs.CurrentPage = furthestPage;
+					furthestPage.YOffset = furthestBottom;
+				}
+				return;
 			}
 			finally
 			{
 				pgs.Container = around;
 			}
-			return;
 		}
 
 		// What the items draw goes over the box of the rectangle or list they are in, and with it.
@@ -183,6 +234,18 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			OFloat of = rpt.Cache.Get(this, "xoffset") as OFloat;
 			return of == null? 0: of.f;
+		}
+
+		// An item that starts at or below a page header or footer's bottom is not printed.
+		internal static void RemoveItemsBelow(Page p, int firstItem, float bottom)
+		{
+			for (int i = p.Count - 1; i >= firstItem; i--)
+			{
+				PageItem pi = p[i];
+				bool boundaryLine = pi is PageLine line && line.Y == line.Y2 && Math.Abs(pi.Y - bottom) < 0.01f;
+				if (pi.Y >= bottom && !boundaryLine)
+					p.RemoveObject(pi);
+			}
 		}
 
 		internal void SetXOffset(Report rpt, float f)

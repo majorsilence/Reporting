@@ -474,21 +474,89 @@ namespace Majorsilence.Reporting.Rdl
             return counts;
         }
 
-        // Takes back what was put on the pages after the given one since CountsAfter was read:
-        // pages added since are removed, pages that were there keep the items they had, and the
-        // given page is the current one again.
-        internal void CutBackTo(Page p, int[] countsAfter)
-        {
-            int keep = p.PageNumber + countsAfter.Length;
-            while (_pages.Count > keep)
-                _pages.RemoveAt(_pages.Count - 1);
-            for (int i = 0; i < countsAfter.Length; i++)
-                _pages[p.PageNumber + i].RemoveObjectsFrom(countsAfter[i]);
-            _currentPage = p;
-            Report.PageNumber = LogicalPageNumber(p);
-            Report.OverallPageNumber = p.PageNumber;
-            Report.PageName = p.PageName;
-        }
+		// Takes back what was put on the pages after the given one since CountsAfter was read:
+		// pages added since are removed, pages that were there keep the items they had, and the
+		// given page is the current one again.
+		internal void CutBackTo(Page p, int[] countsAfter)
+		{
+			int keep = p.PageNumber + countsAfter.Length;
+			while (_pages.Count > keep)
+				_pages.RemoveAt(_pages.Count - 1);
+			for (int i = 0; i < countsAfter.Length; i++)
+				_pages[p.PageNumber + i].RemoveObjectsFrom(countsAfter[i]);
+			_currentPage = p;
+			Report.PageNumber = LogicalPageNumber(p);
+			Report.OverallPageNumber = p.PageNumber;
+			Report.PageName = p.PageName;
+		}
+
+		internal sealed class LayoutSnapshot
+		{
+			internal List<Page> Pages;
+			internal List<Page.PageSnapshot> PageStates;
+			internal Page CurrentPage;
+			internal int DrawingOrder;
+			internal int PageNumber, TotalPages, OverallPageNumber, OverallTotalPages;
+			internal string PageName;
+			internal List<(Textbox Textbox, PageText Text, Row Row, SubreportRun Run)> TotalPagesTexts;
+			internal List<(ReportItem Item, PageItem Drawn, Row Row)> HiddenByPage;
+			internal int DocumentMapDepth;
+			internal List<DocumentMapLabel> PendingDocumentMap;
+			internal List<(int Id, ReportItem.WorkClass WorkClass, Page Page, float Bottom)> ItemPlacements;
+			internal Body Body;
+			internal int BodyColumn;
+			internal bool HasBodyColumn;
+		}
+
+		internal LayoutSnapshot SnapshotLayout()
+		{
+			var s = new LayoutSnapshot
+			{
+				Pages = new List<Page>(_pages),
+				PageStates = new List<Page.PageSnapshot>(),
+				CurrentPage = _currentPage,
+				DrawingOrder = _drawingOrder,
+				PageNumber = _report.PageNumber,
+				TotalPages = _report.TotalPages,
+				OverallPageNumber = _report.OverallPageNumber,
+				OverallTotalPages = _report.OverallTotalPages,
+				PageName = _report.PageName,
+				TotalPagesTexts = _totalPagesTexts == null ? null : new List<(Textbox, PageText, Row, SubreportRun)>(_totalPagesTexts),
+				HiddenByPage = _hiddenByPage == null ? null : new List<(ReportItem, PageItem, Row)>(_hiddenByPage)
+			};
+			foreach (Page p in _pages)
+				s.PageStates.Add(p.TakeSnapshot());
+			(s.DocumentMapDepth, s.PendingDocumentMap) = _report.SnapshotDocumentMap();
+			s.ItemPlacements = _report.SnapshotItemPlacements();
+			s.Body = _report.ReportDefinition?.Body;
+			if (s.Body != null)
+			{
+				s.HasBodyColumn = true;
+				s.BodyColumn = s.Body.GetCurrentColumn(_report);
+			}
+			return s;
+		}
+
+		internal void RestoreLayout(LayoutSnapshot s)
+		{
+			foreach (Page.PageSnapshot ps in s.PageStates)
+				ps.Page.Restore(ps);
+			_pages.Clear();
+			_pages.AddRange(s.Pages);
+			_currentPage = s.CurrentPage;
+			_drawingOrder = s.DrawingOrder;
+			_report.PageNumber = s.PageNumber;
+			_report.TotalPages = s.TotalPages;
+			_report.OverallPageNumber = s.OverallPageNumber;
+			_report.OverallTotalPages = s.OverallTotalPages;
+			_report.PageName = s.PageName;
+			_totalPagesTexts = s.TotalPagesTexts == null ? null : new List<(Textbox, PageText, Row, SubreportRun)>(s.TotalPagesTexts);
+			_hiddenByPage = s.HiddenByPage == null ? null : new List<(ReportItem, PageItem, Row)>(s.HiddenByPage);
+			_report.RestoreDocumentMap(s.DocumentMapDepth, s.PendingDocumentMap);
+			_report.RestoreItemPlacements(s.ItemPlacements);
+			if (s.HasBodyColumn && s.Body != null)
+				s.Body.SetCurrentColumn(_report, s.BodyColumn);
+		}
 
         public void RemoveLastPage()
         {

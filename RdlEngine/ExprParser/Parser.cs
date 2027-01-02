@@ -636,7 +636,7 @@ namespace Majorsilence.Reporting.Rdl
 					}
 					if (me == null)
 						throw new ParserException("Me.Value is only available inside a report item.");
-					result = new FunctionTextbox(me, idLookup.ExpressionName);
+						result = new FunctionTextbox(me, idLookup.ExpressionName, true);
 					return (true, result);
 				case "reportitems":
 					Textbox t = idLookup.LookupReportItem(method);

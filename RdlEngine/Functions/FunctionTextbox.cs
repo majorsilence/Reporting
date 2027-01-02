@@ -16,15 +16,21 @@ namespace Majorsilence.Reporting.Rdl
 	internal class FunctionTextbox : IExpr
 	{
 		Textbox t;	
+		string _expressionName;	 // name of the page header/footer expression that references this textbox
+		readonly bool _isMe;		 // Me.Value of the enclosing textbox, not a ReportItems! lookup
+
+		internal Textbox Item => t;
 
 		/// <summary>
 		/// obtain value of Textbox
 		/// </summary>
-		public FunctionTextbox(Textbox tb, string uniquename) 
+		public FunctionTextbox(Textbox tb, string uniquename, bool meValue = false) 
 		{
 			t=tb;
+			_isMe = meValue;
 			if (uniquename == null)	
 				return;
+			_expressionName = uniquename;
 			// We need to register this expression with the Textbox
 			tb.AddExpressionReference(uniquename);
 		}
@@ -47,6 +53,32 @@ namespace Majorsilence.Reporting.Rdl
 		// Evaluate the value for the expression
 		public async Task<object> Evaluate(Report rpt, Row row)
 		{
+			if (_expressionName != null && !_isMe && rpt != null && rpt.CurrentPage != null)
+			{
+				// A page header/footer sees only the instance of the textbox on the page
+				// being drawn; it has no value there when the textbox was not on it. Instances
+				// are kept per textbox so a standalone textbox and a table textbox in the same
+				// header expression do not take each other's rows.
+				Rows rows = rpt.GetPageExpressionRows(_expressionName, t);
+				if (rows == null || rows.Data == null || rows.Data.Count == 0)
+					return null;
+				if (row == null || !rows.Data.Contains(row))
+				{
+					Row match = null;
+					if (row != null && row.Data != null)
+					{
+						foreach (Row candidate in rows.Data)
+						{
+							if (candidate != null && ReferenceEquals(candidate.Data, row.Data))
+							{
+								match = candidate;
+								break;
+							}
+						}
+					}
+					row = match ?? rows.Data[0];
+				}
+			}
 			return await t.Evaluate(rpt, row).ConfigureAwait(false);
 		}
 		

@@ -93,16 +93,13 @@ namespace ReportTests
 
         // 8 lead rows leave room for the heading but not its first row; 9 and 10 leave room for
         // neither, and the heading runs onto the bottom of the body.
-        [TestCase(8, false)]
-        [TestCase(9, false)]
-        [TestCase(10, false)]
-        [TestCase(8, true)]
-        [TestCase(9, true)]
-        [TestCase(10, true)]
-        public async Task A_textbox_in_a_body_rectangle_moves_to_the_next_page_as_it_does_without_the_rectangle(int leadRows, bool keepTogether)
+        [TestCase(8)]
+        [TestCase(9)]
+        [TestCase(10)]
+        public async Task A_textbox_in_a_body_rectangle_moves_to_the_next_page_as_it_does_without_the_rectangle(int leadRows)
         {
             var flat = await Pages(Flat(), leadRows);
-            var boxed = await Pages(InRectangle(keepTogether), leadRows);
+            var boxed = await Pages(InRectangle(false), leadRows);
             var flatHeading = Find(flat, "HEADING");
             var boxedHeading = Find(boxed, "HEADING");
             var flatRow = Find(flat, "TAIL-0");
@@ -115,6 +112,25 @@ namespace ReportTests
                 Assert.That(boxedRow.Page, Is.EqualTo(flatRow.Page), "the first row's page");
                 Assert.That(boxedRow.Text.Y, Is.EqualTo(flatRow.Text.Y).Within(0.5f), "the first row's position on that page");
                 Assert.That(boxedHeading.Text.Y + boxedHeading.Text.H, Is.LessThanOrEqualTo(BodyBottom + 0.5f), "the heading ends above the footer");
+            });
+        }
+
+        // A rectangle kept together that does not fit in what is left of a page moves whole to
+        // the top of the next one, its heading and table together (ENG-21b).
+        [TestCase(8)]
+        [TestCase(9)]
+        [TestCase(10)]
+        public async Task A_kept_together_rectangle_moves_whole_to_the_next_page(int leadRows)
+        {
+            var boxed = await Pages(InRectangle(true), leadRows);
+            var heading = Find(boxed, "HEADING");
+            var row = Find(boxed, "TAIL-0");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(heading.Page, Is.EqualTo(2), "the heading's page");
+                Assert.That(heading.Text.Y, Is.EqualTo(18f).Within(0.5f), "the heading at the top of the page");
+                Assert.That(row.Page, Is.EqualTo(2), "the first row's page");
             });
         }
 

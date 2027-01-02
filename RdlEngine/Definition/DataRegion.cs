@@ -233,9 +233,16 @@ namespace Majorsilence.Reporting.Rdl
 
 		internal async Task<bool> AnyRowsPage(Pages pgs, Rows data)
 		{
+			return (await AnyRowsPageResult(pgs, data).ConfigureAwait(false)).hasRows;
+		}
+
+		// Also says whether a NoRows message was printed: that occupies space, unlike an empty
+		// region with nothing to show.
+		internal async Task<(bool hasRows, bool printedNoRows)> AnyRowsPageResult(Pages pgs, Rows data)
+		{
 			if (data != null && data.Data != null &&
 				data.Data.Count > 0)
-				return true;
+				return (true, false);
 
 			string msg;
 			if (this.NoRows != null)
@@ -244,7 +251,7 @@ namespace Majorsilence.Reporting.Rdl
 				msg = null;
 
 			if (msg == null)
-				return false;
+				return (false, false);
 
 			// OK we have a message we need to put out
 			await RunPageRegionBegin(pgs).ConfigureAwait(false);				// still perform page break if needed
@@ -261,7 +268,7 @@ namespace Majorsilence.Reporting.Rdl
 
             SetPagePositionEnd(pgs, pt.Y + pt.H);
             
-            return false;
+            return (false, true);
 		}
 
 		internal async Task<Rows> GetFilteredData(Report rpt, Row row)

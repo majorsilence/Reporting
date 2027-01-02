@@ -311,12 +311,62 @@ namespace Majorsilence.Reporting.Rdl
                 if (_PageBreak != null)
                     await _PageBreak.AfterBreak(pgs, row).ConfigureAwait(false);
             }
+            string pageNameBefore = pgs.CurrentPage.PageName;
+            string reportPageNameBefore = pgs.Report.PageName;
             if (!bHidden && !IsTableOrMatrixCell(r))
                 await RunPageName(pgs, row).ConfigureAwait(false);
 
+            if (bHidden || !_KeepTogether || !IsInBody)
+            {
+                await RunPageBody(pgs, row, bHidden).ConfigureAwait(false);
+                return;
+            }
+
+            // KeepTogether: what the rectangle holds can grow, so its height is known only once
+            // it has run. Run it; if it ran past the bottom of a page that holds something above
+            // it, take it off and run it whole from the top of the next page.
+			PagePlace place = MarkPlace(pgs);
+			place.PageName = pageNameBefore;
+			place.ReportPageName = reportPageNameBefore;
+			bool startedEmpty = place.Page.IsEmpty();
+			bool lastPage = place.Page == pgs.LastPage;
+			bool overflowed = await RunPageBody(pgs, row, bHidden).ConfigureAwait(false);
+			if (!overflowed || startedEmpty)
+				return;
+			// Only pages this rectangle started can be taken back.
+			if (pgs.LastPage != place.Page && !(lastPage && OwnerReport.Body.Columns <= 1))
+				return;
+
+			Pages.LayoutSnapshot firstLayout = pgs.SnapshotLayout();
+			ReturnToPlace(pgs, place);
+			StartNextPageAtTop(pgs);
+			if (!IsTableOrMatrixCell(r))
+				await RunPageName(pgs, row).ConfigureAwait(false);
+			SetPlacedAtPageTop(r, true);
+			bool overflowedAtTop;
+			try
+			{
+				overflowedAtTop = await RunPageBody(pgs, row, bHidden).ConfigureAwait(false);
+			}
+			finally
+			{
+				SetPlacedAtPageTop(r, false);
+			}
+			// Taller than a page: the first layout (in its old place) is put back rather
+			// than laying the rectangle out a third time.
+			if (overflowedAtTop)
+				pgs.RestoreLayout(firstLayout);
+		}
+
+        // Lays the rectangle out where the page is positioned, and says whether it ran past the
+        // bottom of the page it started on.
+        private async Task<bool> RunPageBody(Pages pgs, Row row, bool bHidden)
+        {
+            Report r = pgs.Report;
 			PageRectangle pr = new PageRectangle();
             await SetPagePositionAndStyle(r, pr, row).ConfigureAwait(false);
             float? bottom = null;       // set when the rectangle ends on a later page
+            bool overflowed = false;
 			if (pr.SI.BackgroundImage != null)
 				pr.SI.BackgroundImage.H = pr.H;		//   and in the background image
 
@@ -354,6 +404,7 @@ namespace Majorsilence.Reporting.Rdl
                     else
                         bottom = SplitAcrossPages(pgs, pageIndex, itemsBefore, pr);
                 }
+                overflowed = bottom.HasValue || pgs.CurrentPage != p || pr.Y + pr.H > pgs.BottomOfPage + 0.5f;
                 if (_ResetPageNumberAfter)
                     pgs.CurrentPage.EndPageNumbering();
 
@@ -374,7 +425,7 @@ namespace Majorsilence.Reporting.Rdl
             else
                 SetPagePositionEnd(pgs, bottom ?? pr.Y + pr.H);
 
-			return;
+			return overflowed;
         }
 
         // A rectangle grows with what it holds, as in SSRS: a subreport or a growing text box

@@ -98,13 +98,15 @@ namespace Majorsilence.Reporting.Rdl
 				p.XOffset = 0;
 				pgs.CurrentPage = p;
 				pgs.SetPageGlobals(p);
-				if (p.PageNumber == 1 && pgs.Count > 1 && !_PrintOnFirstPage)
+                if (p.PageNumber == 1 && !_PrintOnFirstPage)
 					continue;		// Don't put header on the first page
-				if (p.PageNumber == pgs.Count && !_PrintOnLastPage)
+				if (p.PageNumber == pgs.Count && pgs.Count > 1 && !_PrintOnLastPage)
 					continue;       // Don't put header on the last page
-				int before = p.Count;
+				int firstItem = p.Count;
                 await _ReportItems.RunPage(pgs, null, OwnerReport.LeftMargin.Points).ConfigureAwait(false);
-				p.RemoveItemsPast(OwnerReport.PageWidth.Points, before);
+				p.RemoveItemsPast(OwnerReport.PageWidth.Points, firstItem);
+                ReportItems.RemoveItemsBelow(p, firstItem,
+                    OwnerReport.TopMargin.Points + (_Height == null ? 0 : _Height.Points));
 			}
 		}
 

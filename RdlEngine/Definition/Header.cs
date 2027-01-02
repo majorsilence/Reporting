@@ -1,6 +1,7 @@
 
 
 using System;
+using System.Collections.Generic;
 using System.Xml;
 using System.IO;
 using System.Threading.Tasks;
@@ -63,11 +64,14 @@ namespace Majorsilence.Reporting.Rdl
 			return;
 		}
 
-		internal async Task RunPage(Pages pgs, Row row)
+		internal async Task RunPage(Pages pgs, Row row, bool repeatOnly = false)
 		{
 			WorkClass wc = this.GetValue(pgs.Report);
 
-			if (wc.OutputRow == row && wc.OutputPage == pgs.CurrentPage && wc.OutputXOffset == pgs.CurrentPage.XOffset)
+			if (repeatOnly && wc.SkipRepeatOutput)
+				return;
+			if (wc.OutputRow == row && wc.OutputPage == pgs.CurrentPage && wc.OutputXOffset == pgs.CurrentPage.XOffset
+				&& (repeatOnly || wc.OutputComplete || wc.OutputRows == null))
 				return;
 
 			Page p = pgs.CurrentPage;
@@ -81,12 +85,12 @@ namespace Majorsilence.Reporting.Rdl
 			// page can genuinely help with. Otherwise, render on this page as-is and let
 			// the content overflow rather than loop forever.
 			bool currentPageAlreadyHasContent = !pgs.CurrentPage.IsEmpty();
-			float height = p.YOffset + await HeightOfRows(pgs, row).ConfigureAwait(false);
+			float height = p.YOffset + await HeightOfRows(pgs, row, repeatOnly).ConfigureAwait(false);
             height += await OwnerTable.GetPageFooterHeight(pgs, row).ConfigureAwait(false);
 			// Rows not kept together are placed one by one on a page with nothing on it too: the
 			// first prints there and the first that does not fit under it starts the next page.
 			if (height > pgs.BottomOfPage
-				&& Parent is TableGroup && !RepeatOnNewPage && !OwnerTable.KeepsGroupHeaderRowsTogether)
+				&& Parent is TableGroup && !RepeatOnNewPage && !repeatOnly && !OwnerTable.KeepsGroupHeaderRowsTogether)
 			{
 				await RunPageRowByRow(pgs, row, 0).ConfigureAwait(false);
 				wc.OutputRow = row;
@@ -97,18 +101,70 @@ namespace Majorsilence.Reporting.Rdl
 			if (height > pgs.BottomOfPage && currentPageAlreadyHasContent)
 			{
 				Table t = OwnerTable;
-                await t.RunPageFooter(pgs, row, false).ConfigureAwait(false);
+				await t.RunPageFooter(pgs, row, false).ConfigureAwait(false);
 				p = t.RunPageNew(pgs, p);
-                await t.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
-				if (this.RepeatOnNewPage)
-					return;		// should already be on the page
+				if (RepeatOnNewPage)
+				{
+					await t.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
+					return;
+				}
+				TableGroup stop = Parent as TableGroup;
+				bool skipRepeat = false;
+				if (stop == null && HasRepeatingRows)
+				{
+					skipRepeat = true;
+					var groups = t.TableGroups?.Items;
+					if (groups != null && groups.Count > 0)
+						stop = groups[0];
+				}
+				wc.SkipRepeatOutput = skipRepeat;
+				try
+				{
+					await t.RunPageHeader(pgs, row, false, stop).ConfigureAwait(false);
+				}
+				finally
+				{
+					wc.SkipRepeatOutput = false;
+				}
 			}
 
+			bool sameOutput = wc.OutputRow == row && wc.OutputPage == pgs.CurrentPage && wc.OutputXOffset == pgs.CurrentPage.XOffset;
+			bool completing = sameOutput && !repeatOnly && wc.OutputRows != null && !wc.OutputComplete;
 			int firstChecked = _TableRows.FirstBelowRowAlone(_TableRows.Items.Count);
 			if (firstChecked < _TableRows.Items.Count)
 				await RunPageRowByRow(pgs, row, firstChecked).ConfigureAwait(false);
+			else if (repeatOnly && !RepeatOnNewPage)
+			{
+				wc.OutputRows = new HashSet<int>();
+				for (int i = 0; i < _TableRows.Items.Count; i++)
+				{
+					TableRow tr = _TableRows.Items[i];
+					if (!tr.RepeatOnNewPage)
+						continue;
+					await _TableRows.PlaceAtBottom(pgs, row, i, _TableRows.Items.Count).ConfigureAwait(false);
+					await tr.RunPage(pgs, row).ConfigureAwait(false);
+					wc.OutputRows.Add(i);
+				}
+				wc.OutputComplete = false;
+			}
+			else if (completing)
+			{
+				for (int i = 0; i < _TableRows.Items.Count; i++)
+				{
+					if (wc.OutputRows.Contains(i))
+						continue;
+					await _TableRows.PlaceAtBottom(pgs, row, i, _TableRows.Items.Count).ConfigureAwait(false);
+					await _TableRows.Items[i].RunPage(pgs, row).ConfigureAwait(false);
+					wc.OutputRows.Add(i);
+				}
+				wc.OutputComplete = true;
+			}
 			else
+			{
 				await _TableRows.RunPage(pgs, row).ConfigureAwait(false);
+				wc.OutputRows = null;
+				wc.OutputComplete = true;
+			}
 			wc.OutputRow = row;
 			wc.OutputPage = pgs.CurrentPage;
 			wc.OutputXOffset = pgs.CurrentPage.XOffset;
@@ -123,6 +179,7 @@ namespace Majorsilence.Reporting.Rdl
 		{
 			Table t = OwnerTable;
 			float footerHeight = await t.GetPageFooterHeight(pgs, row).ConfigureAwait(false);
+			bool printed = false;
 			for (int i = 0; i < _TableRows.Items.Count; i++)
 			{
 				TableRow tr = _TableRows.Items[i];
@@ -130,12 +187,16 @@ namespace Majorsilence.Reporting.Rdl
 				float h = await tr.HeightOfRow(pgs, row).ConfigureAwait(false);
 				if (i >= firstChecked && h > 0 && p.YOffset + h + footerHeight > pgs.BottomOfPage && !p.IsEmpty())
 				{
-					await t.RunPageFooter(pgs, row, false).ConfigureAwait(false);
+					if (printed)
+						await t.RunPageFooter(pgs, row, false).ConfigureAwait(false);
 					p = t.RunPageNew(pgs, p);
-					await t.RunPageHeader(pgs, row, false, null).ConfigureAwait(false);
+					await t.RunPageHeader(pgs, row, false, Parent as TableGroup).ConfigureAwait(false);
 					await tr.HeightOfRow(pgs, row).ConfigureAwait(false);
+					printed = false;
 				}
 				await _TableRows.RunPageRow(pgs, row, i, _TableRows.Items.Count).ConfigureAwait(false);
+				if (h > 0)
+					printed = true;
 			}
 		}
 
@@ -159,9 +220,41 @@ namespace Majorsilence.Reporting.Rdl
 			set {  _TableRows = value; }
 		}
  
-		internal async Task<float> HeightOfRows(Pages pgs, Row r)
+		internal async Task<float> HeightOfRows(Pages pgs, Row r, bool repeatOnly = false)
 		{
-			return await _TableRows.HeightOfRows(pgs, r).ConfigureAwait(false);
+			if (!repeatOnly || RepeatOnNewPage)
+				return await _TableRows.HeightOfRows(pgs, r).ConfigureAwait(false);
+			float height = 0;
+			foreach (TableRow tr in _TableRows.Items)
+				if (tr.RepeatOnNewPage)
+					height += await tr.HeightOfRow(pgs, r).ConfigureAwait(false);
+			return height;
+		}
+
+		internal bool HasRepeatingRows
+		{
+			get
+			{
+				if (_TableRows == null)
+					return false;
+				foreach (TableRow tr in _TableRows.Items)
+					if (tr.RepeatOnNewPage)
+						return true;
+				return false;
+			}
+		}
+
+		internal bool HasKeepWithGroupAfter
+		{
+			get
+			{
+				if (_TableRows == null)
+					return false;
+				foreach (TableRow tr in _TableRows.Items)
+					if (tr.KeepWithGroupAfter)
+						return true;
+				return false;
+			}
 		}
 
 		internal bool RepeatOnNewPage
@@ -199,10 +292,15 @@ namespace Majorsilence.Reporting.Rdl
 			internal Row OutputRow;		// the previous outputed row
 			internal float OutputXOffset;	// body column the header was last output in
 			internal Page OutputPage;	// the previous outputed row
+			internal HashSet<int> OutputRows;	// rows printed when only part of the header has run
+			internal bool OutputComplete;	// all header rows printed for OutputRow/OutputPage
+			internal bool SkipRepeatOutput;	// caller is moving the first full header itself
 			internal WorkClass()
 			{
 				OutputRow = null;
 				OutputPage = null;
+				OutputRows = null;
+				OutputComplete = false;
 			}
 		}
 	}

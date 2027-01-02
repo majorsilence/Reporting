@@ -765,6 +765,8 @@ namespace Majorsilence.Reporting.Rdl
 		/// <param name="pgs"></param>
 		internal void SetPagePositionBegin(Pages pgs)
 		{
+			if (IsPlacedAtPageTop(pgs.Report))
+				return;
 			// Update the current page
 			if (this._YParents != null)
 			{	
@@ -823,6 +825,21 @@ namespace Majorsilence.Reporting.Rdl
 			wc.BottomPosition = pos;
 		}
 
+		// The page and bottom this item ended at, when it recorded them.
+		internal bool TryGetPagePlacement(Report rpt, out Page page, out float bottom)
+		{
+			WorkClass wc = rpt == null ? null : rpt.Cache.Get(this, "riwc") as WorkClass;
+			if (wc == null || wc.CurrentPage == null || float.IsNaN(wc.BottomPosition))
+			{
+				page = null;
+				bottom = 0;
+				return false;
+			}
+			page = wc.CurrentPage;
+			bottom = wc.BottomPosition;
+			return true;
+		}
+
 		// A hidden item keeps its place: the items below it are placed from the bottom it would
 		// have had. Its position is relative to the page's offset, which only adding an item to
 		// the page applies, so the offset is added here. Without it the items placed below a
@@ -839,6 +856,8 @@ namespace Majorsilence.Reporting.Rdl
 		/// </summary>
 		internal float Gap(Report rpt)
 		{
+			if (IsPlacedAtPageTop(rpt))
+				return 0;
 			float top = _Top == null? 0: _Top.Points;
 			ReportItem saveri=GetReportItemAbove(rpt);
 			if (saveri == null)
@@ -863,6 +882,8 @@ namespace Majorsilence.Reporting.Rdl
 		/// </summary>
 		internal float RelativeY(Report rpt)
 		{
+			if (IsPlacedAtPageTop(rpt))
+				return 0;
 			float top = _Top == null? 0: _Top.Points;
 			ReportItem saveri=GetReportItemAbove(rpt);
 			if (saveri == null)
@@ -1064,6 +1085,69 @@ namespace Majorsilence.Reporting.Rdl
             }
         }
 
+        // Where an item began on its page, and what the page held then, so that a layout that ran
+        // past the bottom can be taken off again and run at the top of the next page (KeepTogether).
+        internal sealed class PagePlace
+        {
+            internal Page Page;
+            internal float X, Y;
+            internal Page.Contents Contents;
+            internal string PageName, ReportPageName;
+            internal int DocumentMapDepth;
+            internal List<DocumentMapLabel> PendingDocumentMap;
+        }
+
+        internal static PagePlace MarkPlace(Pages pgs)
+        {
+            Page p = pgs.CurrentPage;
+            var documentMap = pgs.Report.SnapshotDocumentMap();
+            return new PagePlace
+            {
+                Page = p, X = p.XOffset, Y = p.YOffset, Contents = p.MarkContents(),
+                PageName = p.PageName, ReportPageName = pgs.Report.PageName,
+                DocumentMapDepth = documentMap.Depth, PendingDocumentMap = documentMap.Pending
+            };
+        }
+
+        internal static void ReturnToPlace(Pages pgs, PagePlace place)
+        {
+            while (pgs.LastPage != place.Page)
+                pgs.RemoveLastPage();
+            pgs.CurrentPage = place.Page;
+            place.Page.RemoveContentsAfter(place.Contents);
+            place.Page.XOffset = place.X;
+            place.Page.YOffset = place.Y;
+            place.Page.PageName = place.PageName;
+			pgs.Report.PageName = place.ReportPageName;
+			pgs.Report.RestoreDocumentMap(place.DocumentMapDepth, place.PendingDocumentMap);
+			pgs.Report.ResetTextboxValues();
+        }
+
+        // Whether an item that ran on a page starts its own next page at the top: taken back and
+        // moved for KeepTogether.
+        internal void StartNextPageAtTop(Pages pgs)
+        {
+            if (OwnerReport?.Body != null)
+                OwnerReport.Body.SetCurrentColumn(pgs.Report, 0);
+            pgs.NextOrNew();
+            pgs.CurrentPage.YOffset = OwnerReport.TopOfPage;
+            pgs.CurrentPage.XOffset = 0;
+        }
+
+        // A kept-together item that was taken back to its first page is run again at the top of
+        // the next one: its own Top is ignored, it starts at the page's top (KeepTogether).
+        // Held per report so concurrent renders of one parsed definition do not see each other.
+        internal bool IsPlacedAtPageTop(Report rpt)
+        {
+            return rpt != null && GetWC(rpt).PlacedAtPageTop;
+        }
+
+        internal void SetPlacedAtPageTop(Report rpt, bool value)
+        {
+            if (rpt != null)
+                GetWC(rpt).PlacedAtPageTop = value;
+        }
+
         // Whether an item in the body's flow that runs past the bottom of the page moves to the
         // next one. Not from an empty page, where it would print no higher. Nor, in a rectangle,
         // when it already prints where the next page would put it: in a rectangle that starts
@@ -1098,12 +1182,13 @@ namespace Majorsilence.Reporting.Rdl
 			rpt.Cache.Remove(this, "riwc");
 		}
 
-		class WorkClass
+		internal class WorkClass
 		{
 			internal MatrixCellEntry MC;	// matrix cell entry
 			internal float BottomPosition;	// used when calculating position of objects below this one.
 											// this must be initialized by the inheriting class.
 			internal Page CurrentPage;		// the page this reportitem was last put on; 
+			internal bool PlacedAtPageTop;	 // this report's keep-together item placed at the page top
 			internal StyleInfo DefaultStyle;	// the style of every row when the item has no Style
 			internal WorkClass()
 			{

@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using System.Xml;
 using System.IO;
@@ -446,6 +446,66 @@ namespace Majorsilence.Reporting.Rdl
 		private async Task RunPageContents(Pages pgs, Row row)
 		{	
 			Report r = pgs.Report;
+			if (await IsHidden(r, row).ConfigureAwait(false))
+			{
+				SetPagePositionBegin(pgs);
+				SetPagePositionEndHidden(pgs, RelativeY(r));
+				RemoveValue(r);
+				return;
+			}
+
+            if (!(KeepTogether && Parent?.Parent is Body))
+            {
+                await RunPageOnce(pgs, row).ConfigureAwait(false);
+                return;
+            }
+
+            // KeepTogether: the table's height is known only once it has run. Run it; if it ran
+            // past the bottom of a page that holds something above it, take it off and run it
+            // from the top of the next page. A table taller than a page stays where it was.
+			SetPagePositionBegin(pgs);
+			PageMark mark = MarkPage(pgs);
+			bool lastPage = mark.Page == pgs.LastPage;
+			var first = await RunPageOnce(pgs, row).ConfigureAwait(false);
+			if (!first.Overflowed || first.StartedEmpty)
+				return;
+
+			// Only pages this table started can be taken back.
+			if (pgs.LastPage != mark.Page && !(lastPage && OwnerReport.Body.Columns <= 1))
+				return;
+
+			Pages.LayoutSnapshot firstLayout = pgs.SnapshotLayout();
+			var bottomRowsAfterFirst = new List<(TableWorkClass, Page, float)>();
+			foreach (var (wc, _, _) in mark.BottomRows)
+				bottomRowsAfterFirst.Add((wc, wc.BottomRowsPage, wc.BottomRowsXOffset));
+			TakeBackTo(pgs, mark);
+			StartNextPageAtTop(pgs);
+			SetPlacedAtPageTop(r, true);
+			bool overflowedAtTop;
+			try
+			{
+				overflowedAtTop = (await RunPageOnce(pgs, row).ConfigureAwait(false)).Overflowed;
+			}
+			finally
+			{
+				SetPlacedAtPageTop(r, false);
+			}
+			// Taller than a page: the first layout (in its old place) is put back rather
+			// than laying the table out a third time; the bottom rows printed since are
+			// part of that layout.
+			if (overflowedAtTop)
+			{
+				pgs.RestoreLayout(firstLayout);
+				RestoreBottomRows(bottomRowsAfterFirst);
+			}
+		}
+
+		private async Task<(bool Overflowed, bool StartedEmpty)> RunPageOnce(Pages pgs, Row row)
+		{
+            bool overflowed = false;
+            bool startedEmpty = false;
+			Report r = pgs.Report;
+
 			TableWorkClass wc = GetValue(r);
             if (_IsGrid)
                 wc.Data = Rows.CreateOneRow(r);
@@ -455,21 +515,27 @@ namespace Majorsilence.Reporting.Rdl
 			if (await IsHidden(r, row).ConfigureAwait(false))
 			{
 				RemoveValue(r);
-				return;
+				return (false, false);
 			}
 
-			SetPagePositionBegin(pgs);
+			if (!IsPlacedAtPageTop(r))
+				SetPagePositionBegin(pgs);
 
-			if (!await AnyRowsPage(pgs, wc.Data).ConfigureAwait(false))		// if no rows return
+			(bool hasRows, bool printedNoRows) = await AnyRowsPageResult(pgs, wc.Data).ConfigureAwait(false);
+			if (!hasRows)		// if no rows return
 			{
 				// With no NoRows message the table's layout stands in for one, as the RDL
 				// specification describes NoRows: "a message to display ... instead of the
 				// region layout". So the header and footer print over no rows, and there are
 				// no detail or group rows between them.
-				if (NoRows == null && (_Header != null || _Footer != null))
+				if (!printedNoRows && NoRows == null && (_Header != null || _Footer != null))
 					await RunPageWithNoRows(pgs, row).ConfigureAwait(false);
+				else if (!printedNoRows)
+				{	// an empty table takes no room: the items below it move up
+					SetPagePositionEndHidden(pgs, RelativeY(r));
+				}
 				RemoveValue(r);
-				return;
+				return (false, false);
 			}
 
             await RunPrep(r, row, wc).ConfigureAwait(false);
@@ -478,6 +544,7 @@ namespace Majorsilence.Reporting.Rdl
 			await RunPageRegionBegin(pgs).ConfigureAwait(false);
 
 			Page p = pgs.CurrentPage;
+            startedEmpty = p.IsEmpty();
 			p.YOffset += this.RelativeY(r);
 			if (Parent?.Parent is Body)
 				p.ColumnTop = p.YOffset;	// the body's later columns can start here (ReportItem.RunPageNew)
@@ -486,9 +553,23 @@ namespace Majorsilence.Reporting.Rdl
             // Calculate the xpositions of the columns
             await TableColumns.CalculateXPositions(r, GetOffsetCalc(r) + LeftCalc(r), row).ConfigureAwait(false);
 
-            // A header run on an empty page leaves the page taken as empty, so that a first row
-            // that does not fit under it is not moved off a page that holds only the header.
-            Page headerPage = pgs.CurrentPage;
+			// A heading row is not left alone at the foot of a page page already holding
+			// something: it starts the next page with the first group's header and first row
+			// (or the first detail row), so the page break happens before the header prints.
+			if (_Header != null && _Header.HasKeepWithGroupAfter && !pgs.CurrentPage.IsEmpty() && wc.Data.Data.Count > 0)
+			{
+				Row first = FirstGroupsRow(r, wc);
+				float needed = await _Header.HeightOfRows(pgs, first).ConfigureAwait(false)
+					+ await FirstBlockHeight(pgs, wc, first).ConfigureAwait(false);
+				if (p.YOffset + needed > pgs.BottomOfPage)
+				{
+					p = RunPageNew(pgs, p);
+				}
+			}
+
+			// A header run on an empty page leaves the page taken as empty, so that a first row
+			// that does not fit under it is not moved off a page that holds only the header.
+			Page headerPage = pgs.CurrentPage;
             int emptyItems = headerPage.EmptyItems;
             await RunPageHeader(pgs, FirstGroupsRow(r, wc), true, null).ConfigureAwait(false);
 
@@ -536,11 +617,33 @@ namespace Majorsilence.Reporting.Rdl
             if (Parent?.Parent is Body && pgs.CurrentPage == headerPage && headerPage.EmptyItems > emptyItems)
                 headerPage.EmptyItems = emptyItems;
 
+            overflowed = pgs.CurrentPage != p || pgs.CurrentPage.YOffset > pgs.BottomOfPage + 0.5f;
+
 			await RunPageRegionEnd(pgs).ConfigureAwait(false);
 
 			SetPagePositionEnd(pgs, pgs.CurrentPage.YOffset);
 			RemoveValue(r);
-			return;
+			return (overflowed, startedEmpty);
+		}
+
+		// The first content printed under the table header: the visible group headers along
+		// the first shown group path, then the first record's detail rows.
+		private async Task<float> FirstBlockHeight(Pages pgs, TableWorkClass wc, Row first)
+		{
+			float height = 0;
+			if (wc.ShownGroups != null && wc.ShownGroups.Count > 0)
+			{
+				GroupEntry ge = wc.ShownGroups[0];
+				while (ge != null)
+				{
+					if (ge.Group?.Parent is TableGroup tg && tg.Header != null)
+						height += await tg.Header.HeightOfRows(pgs, first).ConfigureAwait(false);
+					ge = ge.ShownGroups != null && ge.ShownGroups.Count > 0 ? ge.ShownGroups[0] : null;
+				}
+			}
+			if (_Details != null && wc.ShownGroups != null && wc.ShownGroups.Count > 0)
+				height += await _Details.TableRows.HeightOfRows(pgs, first).ConfigureAwait(false);
+			return height;
 		}
 
         // The header and footer bands of a table that has no rows. Their expressions see no
@@ -701,16 +804,16 @@ namespace Majorsilence.Reporting.Rdl
 		private async Task<float> HeightOfRepeatedHeaders(Pages pgs, Row row, TableGroup stoptg)
 		{
 			float height = 0;
-			if (_Header != null && _Header.RepeatOnNewPage)
-				height += await _Header.HeightOfRows(pgs, row).ConfigureAwait(false);
+			if (_Header != null && (_Header.RepeatOnNewPage || _Header.HasRepeatingRows))
+				height += await _Header.HeightOfRows(pgs, row, true).ConfigureAwait(false);
 			if (_TableGroups != null)
 			{
 				foreach (TableGroup tg in _TableGroups.Items)
 				{
 					if (stoptg != null && tg == stoptg)
 						break;
-					if (tg.Header != null && tg.Header.RepeatOnNewPage && RepeatedHeaderRow(pgs.Report, tg, row, out Row headerRow))
-						height += await tg.Header.HeightOfRows(pgs, headerRow).ConfigureAwait(false);
+					if (tg.Header != null && (tg.Header.RepeatOnNewPage || tg.Header.HasRepeatingRows) && RepeatedHeaderRow(pgs.Report, tg, row, out Row headerRow))
+						height += await tg.Header.HeightOfRows(pgs, headerRow, true).ConfigureAwait(false);
 				}
 			}
 			return height;
@@ -884,9 +987,9 @@ namespace Majorsilence.Reporting.Rdl
 			// Do the table headers
 			bool isEmpty = pgs.CurrentPage.IsEmpty();
 
-			if (_Header != null && (_Header.RepeatOnNewPage || bFirst))
+			if (_Header != null && (_Header.RepeatOnNewPage || _Header.HasRepeatingRows || bFirst))
 			{
-                await _Header.RunPage(pgs, frow).ConfigureAwait(false);
+                await _Header.RunPage(pgs, frow, !bFirst).ConfigureAwait(false);
 				if (isEmpty)
 					pgs.CurrentPage.SetEmpty();		// Consider this empty of data
 			}
@@ -907,9 +1010,9 @@ namespace Majorsilence.Reporting.Rdl
 					break;
 				if (tg.Header != null)
 				{
-					if (tg.Header.RepeatOnNewPage && RepeatedHeaderRow(pgs.Report, tg, frow, out Row headerRow))
+					if ((tg.Header.RepeatOnNewPage || tg.Header.HasRepeatingRows) && RepeatedHeaderRow(pgs.Report, tg, frow, out Row headerRow))
 					{
-                        await tg.Header.RunPage(pgs, headerRow).ConfigureAwait(false);
+                        await tg.Header.RunPage(pgs, headerRow, true).ConfigureAwait(false);
 					}
 				}
 			}
@@ -1671,16 +1774,22 @@ namespace Majorsilence.Reporting.Rdl
 			internal float X, Y;
 			internal List<(TableWorkClass Wc, Page Page, float XOffset)> BottomRows;
 			internal Page.Contents Contents;
+			internal string PageName, ReportPageName;
+			internal int DocumentMapDepth;
+			internal List<DocumentMapLabel> PendingDocumentMap;
 		}
 
 		internal PageMark MarkPage(Pages pgs)
 		{
 			Page page = pgs.CurrentPage;
+			var documentMap = pgs.Report.SnapshotDocumentMap();
 			return new PageMark
 			{
 				Page = page, LastPage = page == pgs.LastPage, X = page.XOffset, Y = page.YOffset,
 				BottomRows = MarkBottomRows(pgs),
-				Contents = page.MarkContents()
+				Contents = page.MarkContents(),
+				PageName = page.PageName, ReportPageName = pgs.Report.PageName,
+				DocumentMapDepth = documentMap.Depth, PendingDocumentMap = documentMap.Pending
 			};
 		}
 
@@ -1693,6 +1802,10 @@ namespace Majorsilence.Reporting.Rdl
 			mark.Page.RemoveContentsAfter(mark.Contents);
 			mark.Page.XOffset = mark.X;
 			mark.Page.YOffset = mark.Y;
+			mark.Page.PageName = mark.PageName;
+			pgs.Report.PageName = mark.ReportPageName;
+			pgs.Report.RestoreDocumentMap(mark.DocumentMapDepth, mark.PendingDocumentMap);
+			pgs.Report.ResetTextboxValues();
 			RestoreBottomRows(mark.BottomRows);	// the bottom rows printed since were taken off too
 		}
 
@@ -1883,7 +1996,12 @@ namespace Majorsilence.Reporting.Rdl
 							p = RunPageNew(pgs, p);
                             await RunPageHeader(pgs, r, false, null).ConfigureAwait(false);
 							if (!header.RepeatOnNewPage)
-                                await header.RunPage(pgs, r).ConfigureAwait(false);
+							{
+								Row headerRow = r;
+								if (tg != null)
+									RepeatedHeaderRow(pgs.Report, tg, r, out headerRow);
+								await header.RunPage(pgs, headerRow).ConfigureAwait(false);
+							}
 						}
 						else
                             await header.RunPage(pgs, r).ConfigureAwait(false);

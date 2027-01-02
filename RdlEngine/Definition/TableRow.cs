@@ -24,6 +24,8 @@ namespace Majorsilence.Reporting.Rdl
 		Visibility _Visibility;		// Indicates if the row should be hidden		
 		bool _CanGrow;			// indicates that row height can increase in size
 		bool _CanShrink;		// indicates that row height can decrease in size
+		internal bool RepeatOnNewPage;	// a heading row repeated on each page (RDL 2008 member)
+		internal bool KeepWithGroupAfter;	// a heading row kept with the group after it (RDL 2008 member)
 		List<Textbox> _GrowList;	// list of TextBox's that need to be checked for growth
 		List<TableCell> _Covering;	// cells of rows above that span into this row
 		List<TableCell> _SpanEnds;	// those of them whose span ends with this row
@@ -32,8 +34,10 @@ namespace Majorsilence.Reporting.Rdl
 		/// A Tablix row: its TablixRow's height, a visibility (the row's own, else its hierarchy
 		/// member's), and the cells from their CellContents (null for a position a span covers).
 		/// </summary>
-		internal TableRow(ReportDefn r, ReportLink p, XmlNode height, XmlNode visibility, IEnumerable<XmlNode> cellContents) : base(r, p)
+		internal TableRow(ReportDefn r, ReportLink p, XmlNode height, XmlNode visibility, IEnumerable<XmlNode> cellContents, bool repeatOnNewPage = false, bool keepWithGroupAfter = false) : base(r, p)
 		{
+			RepeatOnNewPage = repeatOnNewPage;
+			KeepWithGroupAfter = keepWithGroupAfter;
 			_TableCells = new TableCells(r, this, cellContents);
 			if (height != null)
 				_Height = new RSize(r, height);
@@ -51,6 +55,10 @@ namespace Majorsilence.Reporting.Rdl
 			_CanGrow = false;
 			_CanShrink = false;
 			_GrowList = null;
+			RepeatOnNewPage = xNode.Attributes != null
+				&& string.Equals(xNode.Attributes["RepeatOnNewPage"]?.Value, "true", StringComparison.OrdinalIgnoreCase);
+			KeepWithGroupAfter = xNode.Attributes != null
+				&& string.Equals(xNode.Attributes["KeepWithGroup"]?.Value, "After", StringComparison.OrdinalIgnoreCase);
 
 			// Loop thru all the child nodes
 			foreach(XmlNode xNodeLoop in xNode.ChildNodes)
@@ -138,7 +146,9 @@ namespace Majorsilence.Reporting.Rdl
 			// breaks, which it does not act on itself in a table cell, break the table before or
 			// after the row. A header repeated on each new page runs again on the page a break
 			// starts, so its rows neither break the page nor move to another.
-			bool repeated = this.Parent?.Parent is Header h && h.RepeatOnNewPage;
+			bool repeated = false;
+			if (this.Parent?.Parent is Header header)
+				repeated = this.RepeatOnNewPage || header.RepeatOnNewPage;
 			Rectangle band = repeated ? null : BandRectangle();
 			if (band != null && (band.PageBreakAtStart || band.PageBreakAtEnd)
 				&& await band.IsHidden(pgs.Report, row).ConfigureAwait(false))
@@ -261,7 +271,7 @@ namespace Majorsilence.Reporting.Rdl
 			// Not a header repeated on each page, nor a row kept at the bottom of it: those print on
 			// the pages the table starts and leaves, and a subreport too tall for one, leaving the
 			// page itself, would print it again without end.
-			bool encloses = before != null && !(this.Parent?.Parent is Header { RepeatOnNewPage: true }) && !IsBottomRow();
+			bool encloses = before != null && !(this.Parent?.Parent is Header header && (header.RepeatOnNewPage || this.RepeatOnNewPage)) && !IsBottomRow();
 			if (encloses)
                 pgs.EnclosingRows.Add(new Pages.EnclosingRow { Table = this.Table, TableRow = this, Row = row,
                     Definition = pgs.Report.ReportDefinition, StartPage = page, Container = pgs.Container,
